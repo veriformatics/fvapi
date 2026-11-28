@@ -2,6 +2,7 @@
 paths:
   - "tests/store/tierb/m4-*"
   - "tests/store/tierb/M4ReaderProbe.lean"
+  - "tests/store/tierb/M4MeaningProbe.lean"
   - "tests/store/tierb/state-diff.py"
   - "tests/store/tierb/native-records.sh"
 ---
@@ -45,9 +46,10 @@ paths:
 - `native-records.sh`: builds `fvapi` + `fvapi-store-input-probe` first (a failed build = exit 1 before any child);
   c8b children take their identity env from the caller (`.claude/rules/c8b.md`); absent ⇒ no `c8b` line ⇒ that child
   fails.
-- Qualification = `m4-qual.sh STOCK BLIND PROBE PLANT MINI ARM ARMPLANT OUT`: 55 checks, each `qual NAME rc want
+- Qualification = `m4-qual.sh STOCK BLIND PROBE PLANT MINI ARM ARMPLANT OUT MPROBE`: 60 checks, each `qual NAME rc want
   ok|FAIL`; PLANT = STOCK's tree with `attemptCount` + 1 (`Fvapi/Store/Model.lean`), kept built at
   `~/gate/fvapi-sd-plant-d0c6b4e` (identity = sha256 prefix 446fbcdd; no SHA256SUMS); ARM = the frozen arm driver;
+  MPROBE = a `fvapi-store-m4-meaning-probe` build (frozen `~/gate/fvapi-a6probe-SHA16`: SHA256SUMS + SOURCE);
   ARMPLANT = ARM's tree + `m4-armplant.py apply` (both allocators gate `candidate == "f"×32 && used candidate`: valid
   hex outside the fixture tape, U + B stay compiled + reachable, never entered; built with `lake build fvapi` alone,
   restore = the tree's files, rebuilt driver = ARM's hash; `check` confirms the gate in both files); R14 plants grade
@@ -196,6 +198,23 @@ paths:
   cost = the attR cells; QA-attD clean = pre-A7 at 8 and 32 (UR 2, attemptHeadBy 1, historyHeadBy 2,
   appendDirectory fold 4, writeDirectory 1). Qualification #16 (the m4-probe.py edit alone) + #17 (lane
   9e2713ff: + this registration; same STOCK, PLANT, MINI, ARM, ARMPLANT): `m4-qual fails=0`, 55/55 each.
+- SW-A6 meaning probe (lane a4650119; `tests/store/tierb/M4MeaningProbe.lean`, exe `fvapi-store-m4-meaning-probe`;
+  `m4-probe.py mp REGION FAMILY CASE X… PROBE`): per family a synthetic step (X OLD items + one NEW item appended by
+  `extend`) whose World binds the NEW root's ref to its exact payload (pos), a wrong payload of the right kind (bad:
+  the NEW witness fails), no record (none), a wrong-kind ref (kind) or, for descriptors alone, an absent ref (absent:
+  a synthetic control); region `m4_mp_meaning` = the frozen `logicalMeaningBy`, called twice under `m4_mp_run`; one
+  observer window per pin (HIT = the family loop's per-element head load; the window stays open across both calls ⇒
+  per call = (cold, warm − cold), required equal); `MP_CELLS` asserts each pin's level (flat K | S·X + C, 0 included).
+  Pins `MP_PIN`: audit, origin, answer, entry = `meaning_spec__{4,1,5,0}`, row = `meaningBy_spec__0`, admission,
+  delivery, descriptor = loops clang inlined into `meaning` (+0x1418, +0x15aa, +0x87a), bound on the driver 08a57500
+  and in the probe (the same object code). The frozen `Hist` scans run newest-first ⇒ a reached step meets its NEW
+  item first: positive routes read 1 at every X (no driver red ∝ OLD: derived; the driver's positive routes are
+  measured before the A6c freeze); the cost = the false tail. Red record (probe ~/gate/fvapi-a6probe-ec6ab61d, X = 8,
+  32, 128): bad = X + 1 for audit, origin, row, entry, answer, admission, delivery; pos = 1 for all eight; none + kind
+  = 0; descriptor bad = 1 (membership precedes the founder check: no false tail), none = 0, absent = X + 1 (the step's
+  X OLD + the NEW descriptor scanned; a frozen X was a form miss). Qualification #18 (60/60) + #19 (lane a4650119,
+  after the absent level edit; same STOCK, PLANT, MINI, ARM, ARMPLANT; MPROBE = the frozen probe): `m4-qual fails=0`,
+  60/60; plants mp-clean 0, mp-level 1 (every level + 1), mp-exit 1, mp-once 1, mp-usage 2.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
