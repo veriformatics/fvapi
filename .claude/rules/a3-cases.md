@@ -25,7 +25,10 @@ paths:
   f1ffee5a; SW-A2 edited A3Overlay.lean + reconstruct): clean b3dd2ba3 T1–T3 pass; the four mutants re-derived as
   `~/gate/fvapi-a2a3mut-NAME` (moved anchors: startpos `positions := PositionIndex.ofState state` → `{}`; observe =
   `ov.extend { StateDelta.of pre next with revisions := [] }`, NEW revisions hidden alone): startpos 6144f5cf T1,
-  sealpos 397fc6f0 T1, oldest 640fbe22 T1 T2 T3, observe ca60ae7b T1 + T3 FAIL = the record above.
+  sealpos 397fc6f0 T1, oldest 640fbe22 T1 T2 T3, observe ca60ae7b T1 + T3 FAIL = the record above. Rerun on the
+  SW-A4 tree (lane 7ca4ba73; SW-A4 switched the a3Oracle `overflowing` field; anchors unchanged): clean b9ebbd02
+  T1–T3 pass; `~/gate/fvapi-a4a3mut-NAME`: startpos e9b80594 T1, sealpos d5d9a481 T1, oldest 16bd4585 T1 T2 T3,
+  observe da8901e0 T1 + T3 FAIL = the record above.
 - Change law: an edit to a3-cases.py, or to the overlay, position or seal code it covers (`Fvapi/Store/A3Overlay.lean`,
   `Fvapi/Store/AttemptPositions.lean`, `sealBatchA3`, `reconstruct`'s positions), reruns it on the clean driver and on
   every mutant: each case still passes clean and still fails on its mutant. An edit to the covered code that is

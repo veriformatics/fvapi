@@ -135,5 +135,30 @@ paths:
   runner prints every failing check, beside INCOMPLETE roles too); the forbid on the dropped lookup = vacuous there.
   The red shapes QA-replay / QA-alloc = the red record (lane 3694acc8, qualification #11 55/55). Qualification #12
   (lane f1ffee5a; same STOCK, PLANT, MINI, ARM, ARMPLANT): `m4-qual fails=0`, 55/55.
+- SW-A4 post-fix cells (lane 7ca4ba73): QA-ovf-fix (h fresh requests, then one more), QA-ovfn-fix (claim + attempt
+  over n OLD revisions), QA-ovfa-fix (claim + attempt over a attempts, N = 40), QA-ovfB-fix (measurement: b creates,
+  then an update; `predict` (0, b+1, b+1)) = census:S + countsweep:S, grid 8,32. Roles `A4_READ` =
+  `overflowingNewFast` + `anyFirst___redArg` + the five `overflowingNew___lam__N___boxed` predicates (each entered once
+  per walked element ⇒ entry counts = the walks' lengths); `appendedAny` + `appendedCount` stay out (inlined and
+  linker-dropped on a plant's build). forbid_re `OLD_A4` = the frozen check's route (`overflowChecks` lam6–10,
+  `overflowingFast`, its `List.find?` spec; startup replay keeps it compiled). A plant that leaves a binder unused
+  makes the compiler emit `___redArg` copies with renamed closures and the linker drop the originals ⇒ each plant
+  keeps every binder used, and `nm` checks each plant for every role before a graded run. Firing record (frozen
+  drivers ~/gate/fvapi-a4-b9ebbd02 clean, ~/gate/fvapi-a2-b3dd2ba3 pre-A4, ~/gate/fvapi-a4plant-{outer,nested} =
+  in-twin cost plants): clean all four pass at the frozen values (ovfB-fix (0,9,9) → (0,33,33)); pre-A4 all four FAIL
+  (A4 roles absent; `overflowingFast` entered); outer (`newCount` = every revision) = ovf-fix + ovfn-fix NOT-FLAT +
+  ovfB-fix prediction missed, ovfa-fix pass (not its axis); nested (the NEW row's every attempt) = ovfa-fix NOT-FLAT
+  alone. No cell measures a proposal without a NEW revision (k = 0) ⇒ a k = 0 WORK cell is owed (`.agent/review.md`
+  section A row; owner = the combined checkpoint). The red shapes QA-ovf / QA-ovfn / QA-ovfa /
+  QA-ovfB = the red record (lane 59f32b6b, qualification #13 55/55). Qualification #14 (lane 7ca4ba73; same STOCK,
+  PLANT, MINI, ARM, ARMPLANT): `m4-qual fails=0`, 55/55.
+- Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
+  traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
+  writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
+  records/ranks kept" + the A4c freeze); `m4-arm.json`'s T2 stays (it serves arm 06a8a520). Firing record (lane 7ca4ba73): `sweep:T2` +
+  `repeat:T2` on b9ebbd02 = 0 B born at every CHECK (the frozen check: 528 B per call); T2 controls re-derived on the
+  twin, ~/gate/fvapi-a4plant-t2parse (a literal 2^53 − 1 in a per-row predicate: 16 B born per CHECK at H 100, 200
+  + 300) + t2copy (a copied revision spine: 2,424 | 5,064 | 7,704 B at the first CHECK at H 100 | 200 | 300), FAIL
+  at each H.
 - Change law: an edit to any of these runners reruns `m4-qual.sh` in its commit (every plant at its expected exit);
   an edit to a §2 shape or §3 region also reruns its stock cell (`m4-run.sh … CELL`) + compares it to the stock record.
