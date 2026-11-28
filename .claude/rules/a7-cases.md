@@ -1,6 +1,7 @@
 ---
 paths:
   - "tests/store/model/a7-cases.py"
+  - "tests/store/model/A7Seam.lean"
   - "Fvapi/Store/AttemptFacts.lean"
   - "Fvapi/Store/PointSidecars.lean"
   - "Fvapi/Store/A3Overlay.lean"
@@ -32,9 +33,20 @@ paths:
   appended-event ordinal off by one) = T1–T7 FAIL; anyattempt 9040425c (both twins accept any shape-valid attempt:
   the decision's ordinal + evolution checks and the shape twin's ordinal check skipped) = T1 T2 T5 T6 T7 FAIL; noobserve deda98dc (the per-evaluation overlay keeps its facts) = T3 T4 FAIL; noseal e47d4ac7
   (the shipped seal keeps the root's facts) = T1–T7 FAIL; every other case passes on each mutant.
-- The `| SW-A7 |` clause "malformed shape" has no case here: the row-attempt codec refuses a malformed attempt
-  before a typed `Attempt` reaches the decision (researcher-32 T4) ⇒ its executed check = an in-process seam over
-  the twins (owed: `.agent/review.md` row 69).
+- Seam `tests/store/model/A7Seam.lean` (exe `fvapi-store-a7-seam`) = the `| SW-A7 |` clause "malformed
+  shape/ordinal" (the row-attempt codec refuses a malformed attempt before a typed `Attempt` reaches the decision,
+  researcher-32 T4): `lake build fvapi-store-a7-seam && .lake/build/bin/fvapi-store-a7-seam` on vflab; rc 0 = all
+  35 cases pass. Each case = the twin (`attemptAppendA7` over startup's facts | `updateShapeA7` / `admitShapeA7`) =
+  the frozen decision (`AttemptAppend` | `Row.Shape` of `updateRow` / `admitRow`) = the expectation read off
+  `AttemptEvolution` / `Attempt.Shape` / `Row.Shape`. Firing record (lane c6285d29; mutants = workspace-only edits
+  of `A3Overlay.lean`): clean 35/35; noshape (attemptAppendA7 without its shape check) = the 6 shape-only append
+  cases FAIL; noshapeU | noordU (appendedShape's attempt arm without its shape | ordinal check) = the update + admit
+  shape-bad | ordinal-bad pair; noscalar (the successor's scalar shape skipped) = the 3 reason/state cases; noclaim
+  (an existing number's claim window unchecked) = the 2 moved-window cases; every other case passes on each.
+  noshapeU + noordU change no driver outcome (the update/admit guard conjoins `attemptAppend` on the same event) ⇒
+  the seam alone kills them. Change law: an edit to A7Seam.lean or to the twins in `A3Overlay.lean` reruns the seam
+  clean + on each mutant (recipes: `.scratch/u4/w3/storewalk/a7/a7d-seam-job.sh`); a comment-only edit reruns
+  nothing.
 - Mutants (+ the SW-A7 M4 plants + the a2/a3 re-derivations) regenerate from
   `.scratch/u4/w3/storewalk/a7/a7c-plants-job.sh` (workspace-only patches, each built + frozen with its SHA256SUMS);
   scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
