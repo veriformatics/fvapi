@@ -208,8 +208,8 @@ paths:
   Pins `MP_PIN`: audit, origin, answer, entry = `meaning_spec__{4,1,5,0}`, row = `meaningBy_spec__0`, admission,
   delivery, descriptor = loops clang inlined into `meaning` (+0x1418, +0x15aa, +0x87a), bound on the driver 08a57500
   and in the probe (the same object code). The frozen `Hist` scans run newest-first ⇒ a reached step meets its NEW
-  item first: positive routes read 1 at every X (no driver red ∝ OLD: derived; the driver's positive routes are
-  measured before the A6c freeze); the cost = the false tail. Red record (probe ~/gate/fvapi-a6probe-ec6ab61d, X = 8,
+  item first: positive routes read 1 at every X (no driver red ∝ OLD on a positive route: derived; measured at A6c;
+  a refusal route with a caller-staged mismatch can reach the false tail: reviewer-43's candidates, A6c); the cost = the false tail. Red record (probe ~/gate/fvapi-a6probe-ec6ab61d, X = 8,
   32, 128): bad = X + 1 for audit, origin, row, entry, answer, admission, delivery; pos = 1 for all eight; none + kind
   = 0; descriptor bad = 1 (membership precedes the founder check: no false tail), none = 0, absent = X + 1 (the step's
   X OLD + the NEW descriptor scanned; a frozen X was a form miss). Qualification #18 (60/60) + #19 (lane a4650119,
