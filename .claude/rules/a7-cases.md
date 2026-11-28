@@ -1,0 +1,46 @@
+---
+paths:
+  - "tests/store/model/a7-cases.py"
+  - "Fvapi/Store/AttemptFacts.lean"
+  - "Fvapi/Store/PointSidecars.lean"
+  - "Fvapi/Store/A3Overlay.lean"
+  - "Fvapi/Store/GraphValues.lean"
+  - "Fvapi/Store/Prepare.lean"
+  - "Fvapi/Store/Seal.lean"
+  - "Fvapi/Store/Startup.lean"
+---
+
+# SW-A7 targeted cases (`tests/store/model/a7-cases.py`)
+
+- Run on vflab from the repo root with the blind tree staged at `.lake/blind`:
+  `python3 -I tests/store/model/a7-cases.py DRIVER .lake/blind [T1 … T7]`; rc 0 = every selected case passed, 1 = a
+  case failed (its error printed), 2 = usage. Cases = the `| SW-A7 |` test clauses the blind suite of record leaves
+  undriven (researcher-32 map): T1 = a non-head event (pure: 1v1, 1v2, 2v1; 1v2' carrying number 2's claimed/expires
+  → invalid; 1v3 → accepted, attempt_count 2, attempt_events 4), T2 = refused → accepted in one batch (an event gap →
+  invalid, then 1v2 accepted; then 2v1), T3 = a same-number pair in one batch [1v2, 1v3], T4 = that pair through a cut
+  (model: stopped before a fresh request's id draw; continue = the uninterrupted run in a fresh session), T5 = refusal
+  rank (raw: structure before conflicts + caller binding; a schema-valid attempt on a missing row → missing_row), T6 =
+  an attached admit with an attempt (model, raw: a version gap → invalid; the next version → added, 1 / 2), T7 =
+  post-reopen (model: close + open rebuilds the facts from the row heads; 1v2 again → invalid; 2v1 → 2 / 3; 1v3 → 2 /
+  4). Oracle-checked batches go through the blind suite's World; T5 + T6 send raw batches with contract-derived
+  expectations (the blind SerialOracle checks caller + CAS before attempt evolution and ignores an admit's attempt).
+- A7 is a proved refactor, so the cases pass on pre-A7 drivers too (b9ebbd02: T1–T7 pass): their credit = the mutants
+  they kill. Firing record (lane 9e2713ff; mutants = workspace-only patches of the final SW-A7 tree, frozen in
+  `~/gate/fvapi-a7mut-NAME`): clean 08a57500 = T1–T7 pass; oldest df1badaa (startup folds the spine oldest first ⇒
+  each key's oldest revision) = T7 FAIL; version 16d9917c (a number's facts keep its first event) = T1 T3 T4 T7 FAIL;
+  count 065b2f2d (`countAfter` ignores the appended attempts) = T1–T7 FAIL; ordinal c6225145 (the decision twin's
+  appended-event ordinal off by one) = T1–T7 FAIL; anyattempt 9040425c (both twins accept any shape-valid attempt:
+  the decision's ordinal + evolution checks and the shape twin's ordinal check skipped) = T1 T2 T5 T6 T7 FAIL; noobserve deda98dc (the per-evaluation overlay keeps its facts) = T3 T4 FAIL; noseal e47d4ac7
+  (the shipped seal keeps the root's facts) = T1–T7 FAIL; every other case passes on each mutant.
+- The `| SW-A7 |` clause "malformed shape" has no case here: the row-attempt codec refuses a malformed attempt
+  before a typed `Attempt` reaches the decision (researcher-32 T4) ⇒ its executed check = an in-process seam over
+  the twins (owed: `.agent/review.md` row 69).
+- Mutants (+ the SW-A7 M4 plants + the a2/a3 re-derivations) regenerate from
+  `.scratch/u4/w3/storewalk/a7/a7c-plants-job.sh` (workspace-only patches, each built + frozen with its SHA256SUMS);
+  scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
+- Change law: an edit to a7-cases.py, or to the code it covers (`Fvapi/Store/AttemptFacts.lean`, `PointSidecars.facts` +
+  `extend` + `ofState`, the A7 twins `attemptAppendA7` / `updateShapeA7` / `admitShapeA7` / `prepareRecordsA7` +
+  `observe` in `A3Overlay.lean`, `rowValueWith`, `prepareRecordsCountBy`, the shipped seal's `points` extension,
+  startup's points), reruns it on the clean driver and on every mutant: each case still passes clean and still fails on
+  its mutant. An edit to the covered code that is comment-only (its diff touches comment lines alone) or leaves the
+  clean driver's sha256 unchanged reruns nothing: the cases grade compiled behavior alone.

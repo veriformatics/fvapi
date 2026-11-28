@@ -26,6 +26,12 @@ paths:
   noidem = C21-batch-created-replay-reject-following-success FAIL; noorig fails D06-shared too; noans, startnone + ovpoints pass all 4). T3 (C15) kills none =
   characterization, uncredited: no SW-A2 line reaches it (the refused miss yields no proposal; `preparedLoopBy`
   keeps `state` + `ov` on a refused decision).
+  Rerun on the SW-A7 tree (lane 9e2713ff; SW-A7 edited PointSidecars.lean + A3Overlay.lean: the sidecars also carry the
+  attempt facts): clean 08a57500 T1–T3 pass; mutants re-derived as `~/gate/fvapi-a7a2mut-NAME` (noans' anchor moved:
+  the answers fold now ends in a comma; sealnone, startnone + ovpoints keep the A2 id sets alone, the facts
+  untouched): noorig 4480d7f9 T1 + T2, noans 0ed885af T1, startnone c68f2750 T1, ovpoints 46bfaa31 T2 FAIL; sealnone
+  88dcc0b9 + noidem af58578f pass T1–T3; blind4: sealnone = D06-shared-committed-staged-namespace FAIL alone, noidem =
+  C21-batch-created-replay-reject-following-success FAIL alone = the record above.
 - The 4 blind cases = C01-caller-idempotency-isolation, C21-batch-created-replay-reject-following-success,
   D06-miss-row-then-answer-failure-atomic + D06-shared-committed-staged-namespace of the suite of record
   (`wt/tester-12` @ 934bc19), run by `tests/store/tierb/blind-lane.sh` (`.claude/rules/tierb-reversal.md`) with
@@ -33,6 +39,8 @@ paths:
   3511ab38c80317f8b9b310758aa90e7b2eaab7da1413924b3530c1346a431720, EXPECT=4, CASES = `^(` + the 4 ids joined by
   `|` + `)$`. Its log names a failed case by its row + failure text alone (noidem's C21 printed `T2 ''`) ⇒ case ids +
   statuses = `.lake/blind/run.jsonl` (rewritten each run).
+  A grep for `FAIL|fail` over `suite.out` also matches the suite's result JSON line (`"fail": N` + every id listed
+  under `slowest`) ⇒ take ids + statuses from run.jsonl alone.
 - Change law: an edit to a2-cases.py, or to the point-sidecar, overlay or seal code it covers
   (`Fvapi/Store/PointSidecars.lean`, `A3Overlay.extend`/`observe`, `sealBatchPoints`, `reconstruct`'s points),
   reruns it on the clean driver and on every mutant, + the 4 blind cases on sealnone + noidem: each case still

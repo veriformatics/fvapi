@@ -98,8 +98,8 @@ paths:
   (semantic + reopen check, RV − BC recorded); `graded()` gives `pair` the RV/BC/C windows of `tail-op`.
 - §9 controls (b2526c3 tree, workspace-only `Seal.lean` patches; `plantKeep` = an opaque `@[noinline]` consumer that
   keeps the planted work in the emitted C; archive `.scratch/u4/w3/tierb-preflight/kp-job.tgz`), each prediction
-  declared before its run and met: tailcopy + reencode → T1, T1-opN, T1-opC, T1-by rc 1; ckptonly → T1-opN rc 0, T1-opC
-  + T1-by rc 1; wholehist → T1 + both cohorts rc 1 (flat in t, +2·192·ΔH B); preguard → rp:t1err + @4 rc 1 (+24·ΔH B,
+  declared before its run and met: tailcopy + reencode → T1, T1-opN, T1-opC, T1-by rc 1; ckptonly → T1-opN rc 0, T1-opC +
+  T1-by rc 1; wholehist → T1 + both cohorts rc 1 (flat in t, +2·192·ΔH B); preguard → rp:t1err + @4 rc 1 (+24·ΔH B,
   `.corrupt .graph` kept); total1 → c2-check build rc 1 + reopen `.corrupt .graph` ⇒ T1 rc 1; sealhoist → T1 rc 0, and
   the §4 G3 seal-boundary row rejects it (blind review: both hoisted seals fail NO-OLD, both clean seals pass).
 - SW-A3 post-fix cells (lane eaa54d44): QA-obp-fix (R open misses), QA-coal-fix (k coalesces, m = 1), QA-coalm-fix
@@ -167,15 +167,42 @@ paths:
   eventsChain+0x3e 9 | 33, Attempt_shapeFast 10 | 34, attemptCount+0x3a 18 | 66 in all three; +0x7e atte 1 | 1,
   atth 8 | 32, attn 8 | 32; +0x1ee attn 8 | 32 (0 in atte + atth); flat: updateRow 2, AAD = AE = RS = EVC 1,
   rowValue = attemptCount 2 (abbreviations = m4-probe.py's role constants). SW-A7 drivers fail these by design;
-  the post-fix cells = A7c. Qualification #15 (lane 66e8a43f; same STOCK, PLANT, MINI, ARM, ARMPLANT):
+  the post-fix cells = the next bullet. Qualification #15 (lane 66e8a43f; same STOCK, PLANT, MINI, ARM, ARMPLANT):
   `m4-qual fails=0`, 55/55.
+- SW-A7 post-fix cells (lane 9e2713ff; `m4-run.sh` grid 8,32 + aorder): QA-atte-fix / QA-atth-fix / QA-attn-fix
+  (the red shapes' setups over a; measured = the same update), QA-attk-fix (k attempt-free revisions,
+  `qa_arev`; a = 2 fixed), QA-attx-fix (`qa_attx`: numbers 1..a; measured = number 1 at version 3 with the
+  right ordinal → error:invalid), QA-attR-e / QA-attR-n (measurement: the checker's R15 meaning fold, `predict`
+  (a + 1, 0, 0)) = census:S + countsweep:S; QA-attD (`A7_DIR` = `attemptHeadBy`, `historyHeadBy`,
+  `appendDirectory`'s fold, `writeDirectory` + its fold; writer `updateRow` = UR) = a two-driver equality of
+  counts, outside `m4-run.sh`. Roles `A7_FIX_READ` = `attemptAppendA7` (AA7) + `updateShapeA7` (US7) (+
+  `___boxed`), `rowValueWith` (RVW), `AttemptFacts_countAfter` (CNT), `AttemptFacts_push` (PUSH) + its foldl
+  spec (PUSHF), SFAST, RVAL, AC; `A7_FACT_PINS` = PUSHF+0x6c + the `attemptCount` foldl spec +0x3a (sole caller
+  CNT) = one hit per element folded (Hist's dropLoop has 20+ callers: no pin); forbid_re `OLD_A7` = AAD, AE,
+  RS, ASD, EVC + `latestAttempt` (LA) (abbreviations = m4-probe.py's role constants; the red-shapes bullet
+  names the rest). Firing record (~/gate/fvapi-a7-08a57500 clean, ~/gate/fvapi-a4-b9ebbd02 pre-A7,
+  ~/gate/fvapi-a7plant-{decide,shape,build,cursor2}): census clean = missing 0 ×7; census pre-A7 = the five
+  A7_FIX_READ cells missing 10 (8 roles absent + both pins unbound), attR 0 (their red = the forbid in count
+  mode); countsweep clean = every frozen value (UR 2, AA7 1, US7 1, RVW 1, CNT 1, PUSH 3, SFAST 2, RVAL 1, AC
+  1, pins 3 + 1; attx AA7 1 + SFAST 1, error:invalid; attR 9 | 33); pre-A7 all seven FAIL (A7 roles INCOMPLETE;
+  the frozen chain entered: AAD 1, AE 1, RS 1, ASD a + 1, EVC 1; attx AAD + AE alone; attR by forbid alone,
+  attemptCount+0x3a 18 = 2(a + 1)); decide (the oracle's attemptAppend back to the frozen decision) = the five
+  flat cells INCOMPLETE + AAD + AE, attR forbid; shape (updateShape back to Row.Shape) = atte/atth/attn/attk
+  INCOMPLETE + RS, ASD a + 1, EVC, attx INCOMPLETE alone, attR forbid; build (the driver's build sites back to
+  prepareRecordsA3) = the five flat cells INCOMPLETE (RVW + CNT absent, the CNT-fold pin's symbol with them),
+  attR MISSED 18 | 66 = 2(a + 1); cursor2 (the facts writer + CNT refold the whole history; `x - x`: an `x * 0`
+  plant folds to 0 and CNT compiles as `___redArg`) = atte/atth/attn NOT-FLAT on the pins 27 | 99 + 9 | 33,
+  attk + attx + attR pass (not their axis); the build plant reaches the flat cells by role absence alone, its
+  cost = the attR cells; QA-attD clean = pre-A7 at 8 and 32 (UR 2, attemptHeadBy 1, historyHeadBy 2,
+  appendDirectory fold 4, writeDirectory 1). Qualification #16 (the m4-probe.py edit alone) + #17 (lane
+  9e2713ff: + this registration; same STOCK, PLANT, MINI, ARM, ARMPLANT): `m4-qual fails=0`, 55/55 each.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
   records/ranks kept" + the A4c freeze); `m4-arm.json`'s T2 stays (it serves arm 06a8a520). Firing record (lane 7ca4ba73): `sweep:T2` +
   `repeat:T2` on b9ebbd02 = 0 B born at every CHECK (the frozen check: 528 B per call); T2 controls re-derived on the
-  twin, ~/gate/fvapi-a4plant-t2parse (a literal 2^53 − 1 in a per-row predicate: 16 B born per CHECK at H 100, 200
-  + 300) + t2copy (a copied revision spine: 2,424 | 5,064 | 7,704 B at the first CHECK at H 100 | 200 | 300), FAIL
+  twin, ~/gate/fvapi-a4plant-t2parse (a literal 2^53 − 1 in a per-row predicate: 16 B born per CHECK at H 100, 200 +
+  300) + t2copy (a copied revision spine: 2,424 | 5,064 | 7,704 B at the first CHECK at H 100 | 200 | 300), FAIL
   at each H.
 - Change law: an edit to any of these runners reruns `m4-qual.sh` in its commit (every plant at its expected exit);
   an edit to a §2 shape or §3 region also reruns its stock cell (`m4-run.sh … CELL`) + compares it to the stock record.

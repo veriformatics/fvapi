@@ -29,6 +29,9 @@ paths:
   SW-A4 tree (lane 7ca4ba73; SW-A4 switched the a3Oracle `overflowing` field; anchors unchanged): clean b9ebbd02
   T1–T3 pass; `~/gate/fvapi-a4a3mut-NAME`: startpos e9b80594 T1, sealpos d5d9a481 T1, oldest 16bd4585 T1 T2 T3,
   observe da8901e0 T1 + T3 FAIL = the record above.
+  Rerun on the SW-A7 tree (lane 9e2713ff; SW-A7 added the A7 twins + the facts to A3Overlay.lean; anchors unchanged):
+  clean 08a57500 T1–T3 pass; `~/gate/fvapi-a7a3mut-NAME`: startpos 06f6dec7 T1, sealpos aa7b4a5b T1, oldest c07d3862
+  T1 T2 T3, observe 0d62582f T1 + T3 FAIL = the record above.
 - Change law: an edit to a3-cases.py, or to the overlay, position or seal code it covers (`Fvapi/Store/A3Overlay.lean`,
   `Fvapi/Store/AttemptPositions.lean`, `sealBatchA3`, `reconstruct`'s positions), reruns it on the clean driver and on
   every mutant: each case still passes clean and still fails on its mutant. An edit to the covered code that is
