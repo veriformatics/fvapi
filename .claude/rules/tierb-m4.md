@@ -148,10 +148,27 @@ paths:
   in-twin cost plants): clean all four pass at the frozen values (ovfB-fix (0,9,9) → (0,33,33)); pre-A4 all four FAIL
   (A4 roles absent; `overflowingFast` entered); outer (`newCount` = every revision) = ovf-fix + ovfn-fix NOT-FLAT +
   ovfB-fix prediction missed, ovfa-fix pass (not its axis); nested (the NEW row's every attempt) = ovfa-fix NOT-FLAT
-  alone. No cell measures a proposal without a NEW revision (k = 0) ⇒ a k = 0 WORK cell is owed (`.agent/review.md`
-  section A row; owner = the combined checkpoint). The red shapes QA-ovf / QA-ovfn / QA-ovfa /
+  alone. QA-ovf0-fix (k = 0, lane 66e8a43f: a keyed request K, then a row with a attempts = the state's newest
+  revision; measured = a replay of K, no NEW revision = the nested plant's route no other cell measures): clean
+  overflowingNewFast (1,0,0) + anyFirst (5,0,0), lam0–4 0, flat; nested lam3–4 (8,0,0) → (32,0,0) NOT-FLAT; outer
+  lam0–2 (10,0,0) → (34,0,0) NOT-FLAT; forbid 0 on all three; pre-A4 b3dd2ba3 FAIL (A4 roles INCOMPLETE; the frozen
+  check, `overflowingFast` + its find? spec entered once each). The red shapes QA-ovf / QA-ovfn / QA-ovfa /
   QA-ovfB = the red record (lane 59f32b6b, qualification #13 55/55). Qualification #14 (lane 7ca4ba73; same STOCK,
   PLANT, MINI, ARM, ARMPLANT): `m4-qual fails=0`, 55/55.
+- SW-A7 red shapes (lane 66e8a43f; `expect="grow"`, count at X = 8, 32 on the pre-A7 driver
+  ~/gate/fvapi-a4-b9ebbd02): QA-atte (number 1 with a versions via claims (1, v, v); measured = version a + 1 = a
+  head hit), QA-atth (numbers 1..a; measured = version 2 of number 1 = non-head), QA-attn (numbers 1..a; measured =
+  number a + 1 = a miss). Roles `A7_READ` = `attemptAppendDecidable___boxed`, `attemptEvolutionDecidable`,
+  `rowShapeDecidable`, `attemptShapeDecidable___boxed`, `eventsChain`, `rowValue`, `attemptCount`,
+  `Attempt_shapeFast`; HIT pins attemptEvolutionDecidable+0x7e (latestAttempt's find, per element walked), +0x1ee
+  (the none-arm fold, per attempt), eventsChain+0x3e (per event), attemptCount+0x3a (per attempt). Row.Shape's
+  ∀-attempt walk = the generic Hist ∀ instance applying the static closure `attemptShapeDecidable___boxed` (its sole
+  user) per attempt ⇒ an entry role, no pin. Red record (phase E increments, F = R = 0; X = 8 | 32): ASD 9 | 33,
+  eventsChain+0x3e 9 | 33, Attempt_shapeFast 10 | 34, attemptCount+0x3a 18 | 66 in all three; +0x7e atte 1 | 1,
+  atth 8 | 32, attn 8 | 32; +0x1ee attn 8 | 32 (0 in atte + atth); flat: updateRow 2, AAD = AE = RS = EVC 1,
+  rowValue = attemptCount 2 (abbreviations = m4-probe.py's role constants). SW-A7 drivers fail these by design;
+  the post-fix cells = A7c. Qualification #15 (lane 66e8a43f; same STOCK, PLANT, MINI, ARM, ARMPLANT):
+  `m4-qual fails=0`, 55/55.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
