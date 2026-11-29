@@ -248,6 +248,27 @@ paths:
   (bad/headbad/absent at X + 2), frozen 10 (shared pins X + 2; distinct: the frozen pin > 0). Qualification #20 (the
   graded tree) + #21 (lane ec73ff31; same STOCK, PLANT, MINI, ARM, ARMPLANT; MPROBE
   ~/gate/fvapi-a6probe-ea41c7771f2210ce): `m4-qual fails=0`, 60/60 each.
+- SW-A1 red shapes (lane 38e167b4; `count` at X = 8, 32 on ~/gate/fvapi-a6-d06d0ce9): axis A = X admitted entries
+  and no deliveries (`a1_entries`), axis B = one entry + X receipts (`a1_receipts`). QA-enthit / QA-entchk /
+  QA-entchkc (lookup | check noncertificate | certificate arm on the oldest entry e_1 → answer), QA-enthitn (lookup
+  on the newest entry → answer), QA-entmiss (an unadmitted identity → error:missing_entry), QA-entadm (e_1 revision
+  2) + QA-entadmn (a new id) → admitted, QA-entdup ((e_1, 1) again, expected 1 → error:duplicate), QA-issold
+  (issue-reference for e_1 → issued), QA-issmiss (an unretained entry → error:caller_reference), QA-rcptnew (a new
+  receipt → issued), QA-rcptdup (the oldest receipt again → error:duplicate). Roles `A1_READ` (11); HIT pins
+  `A1_PINS` (7) = each loop's head load: ENT = `Hist_findScan…entryAt_spec__0` +0x4e (findScan) + +0xda (the
+  inlined `oldest` pass after a first match); LER = `latestEntryRevision` +0x4a + LER_B = its `___boxed` copy +0x4a
+  (the oracle's field closure runs the boxed wrapper, which inlines its own foldl; the unboxed copy reads 0 on every
+  cell); IER = C07's `List_any…issueEntryRetainedFast_spec__0` +0x4e; DB = P17's `List_any…deliveryBinding_spec__0`
+  +0x5e; DD = the receipt duplicate test `List_any…Apply_0…conflicts_spec__0` +0x1a. Red record (increments E,
+  F − E, R − F of the cumulative hitn; X = 8 | 32; a pin not named = 0): enthit/entchk/entchkc ENT+0x4e (24|96, 0,
+  0) DB (0, 16|64, 16|64); enthitn ENT+0x4e (3, 0, 0) ENT+0xda (21|93, 0, 0) DB (0, 2, 2); entmiss ENT+0x4e (24|96,
+  0, 0); entadm/entadmn/entdup ENT+0x4e = LER_B (8|32, 0, 0); issold IER (8|32, 0, 0) DB (16|64, 0, 0); issmiss
+  IER (8|32, 0, 0); rcptnew DD (8|32, 0, 0) IER (1, 0, 0) DB (2, 0, 0); rcptdup DD (8|32, 0, 0) IER (1, 0, 0).
+  P17's two calls per checker run = derived from source (per-site evidence = A1c). `count` rc grades the minima
+  alone ⇒ the exact table = the scratch grader `.scratch/u4/w3/storewalk/a1/a1r-grade.py` (`python3 -I
+  a1r-grade.py LOGDIR 8 32` → `graded cells=24 bad=0`; it regenerates from this table + the increments rule; port
+  = `.agent/deferred.md` "SW-A1 red grader"). SW-A1 drivers fail these by design; the post-fix cells = A1c.
+  Qualification #22 (lane 38e167b4; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual fails=0`, 60/60.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
