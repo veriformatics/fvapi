@@ -208,13 +208,46 @@ paths:
   Pins `MP_PIN`: audit, origin, answer, entry = `meaning_spec__{4,1,5,0}`, row = `meaningBy_spec__0`, admission,
   delivery, descriptor = loops clang inlined into `meaning` (+0x1418, +0x15aa, +0x87a), bound on the driver 08a57500
   and in the probe (the same object code). The frozen `Hist` scans run newest-first ⇒ a reached step meets its NEW
-  item first: positive routes read 1 at every X (no driver red ∝ OLD on a positive route: derived; measured at A6c;
-  a refusal route with a caller-staged mismatch can reach the false tail: reviewer-43's candidates, A6c); the cost = the false tail. Red record (probe ~/gate/fvapi-a6probe-ec6ab61d, X = 8,
+  item first: positive routes read 1 at every X (no driver red ∝ OLD on a positive route: measured at A6c, no
+  positive cell NOT-FLAT on 08a57500; a reached refusal with a caller-staged mismatch walks the false tail:
+  QA-meanxe's entries pin X + 1 on 08a57500); the cost = the false tail. Red record (probe
+  ~/gate/fvapi-a6probe-ec6ab61d, X = 8,
   32, 128): bad = X + 1 for audit, origin, row, entry, answer, admission, delivery; pos = 1 for all eight; none + kind
   = 0; descriptor bad = 1 (membership precedes the founder check: no false tail), none = 0, absent = X + 1 (the step's
   X OLD + the NEW descriptor scanned; a frozen X was a form miss). Qualification #18 (60/60) + #19 (lane a4650119,
   after the absent level edit; same STOCK, PLANT, MINI, ARM, ARMPLANT; MPROBE = the frozen probe): `m4-qual fails=0`,
   60/60; plants mp-clean 0, mp-level 1 (every level + 1), mp-exit 1, mp-once 1, mp-usage 2.
+- SW-A6 post-fix cells (lane ec73ff31; `m4-run.sh` grid 8,32 + aorder): QA-meanq (`qa_replay`: a fresh keyed
+  request = audit, origin + row roots), QA-meana (`qa_meana`: h lookup misses with fresh keys; + answer), QA-meanr
+  (`qa_arev`: an update), QA-meanf (f3a: admit then issue = entry, admission, audit, delivery), QA-meand (f3b: two
+  provisions = descriptor + the held provision's empty delta), QA-meanxe (`qa_meanxe`: an admit whose staged entry
+  names R′ = R with its first evidence record's first kernel `wall_ms` + 1 while the command carries R →
+  error:caller_reference), QA-meanxd (`qa_meanxd`: the descriptor founder test → error:caller_reference),
+  QA-attR6-e / QA-attR6-n (measurement: the row arm's R15 items check, `predict` (a + 1, 0, 0) on `R15_PINS` = the
+  attempts-map foldl meaning_spec__2+0x5e + relatedLists+0x7f) = census:S + countsweep:S. Roles `A6_READ` =
+  constructionValidA6K (A6K), logicalMeaningStep (LMS), meaningStep (MS); iter = `A6_PINS` (audit, origin, answer,
+  entry = the frozen `meaning`'s own specialized loops, which the twin reuses = shared pins; row
+  `meaningStep_spec__0`, admission, delivery, descriptor = distinct; QA-meand + QA-meanxd unpinned: the descriptor
+  loop is shared with the provision guard's membership scan); forbid_re `OLD_A6` = logicalMeaningBy, meaningBy,
+  constructionValidStepK, meaning (+ OLD_A7 + attemptCount on QA-attR6). Firing record (~/gate/fvapi-a6-d06d0ce9
+  clean, ~/gate/fvapi-a7-08a57500 pre-A6, ~/gate/fvapi-a6plant-{eager,tail,frozen,rel2} + their probes): clean all
+  nine pass (q A6K (0,1,1) LMS + MS (0,3,3); a (0,1,1) + (0,4,4); r (1,0,0) + (2,0,0); f (2,0,0) + (4,0,0); d
+  (2,0,0) + (1,0,0); xe (1,0,0) + (2,0,0); xd (1,0,0) + (1,0,0); twin pins 1; attR6 9 | 33); pre-A6 all nine FAIL
+  (A6 roles INCOMPLETE + the frozen chain entered; QA-meanxe entries X + 1 = the driver reach of the legacy false
+  tail; attR6 by forbid); eager (`drop (n - n)`: every list arm walks OLD first) = q/a/r/f + xe NOT-FLAT at the
+  pins; tail (a rescan after a failed NEW check) + frozen (the fallback = meaningBy) = xe X + 2 (frozen: + xd and
+  xe forbid entered), positive cells pass (near-head successes: non-discriminating); rel2 (the items comparison
+  twice) = attR6 relatedLists 2(a + 1) MISSED, q/a/r fail closed on the moved row pin. QA-attR-e/-n stay in the
+  aorder, failing by design on SW-A6 drivers (their fold left the checker; firing = `count` X = 8 on d06d0ce9 with
+  the exploration runner 2185dc33; `.agent/review.md` row 71). Aorder on d06d0ce9 (34 cells): 26 pass (9 SW-A6 +
+  17 earlier) / the 6 SW-A3 cells INCOMPLETE (row 71: the unboxed observe is absent from b3dd2ba3 on) / those 2.
+  Probe: region `m4_mp_step` = logicalMeaningStep over the step's prestate (count = attemptCount), case `headbad`
+  (row: the payload exact, its attempts head nonempty with an absent root), `MP_TWIN` pins, `mp_step` levels (the
+  twin pin + each distinct frozen pin at 0) = 66 cells; clean ea41c777 failed 0 (frozen region = the red record +
+  headbad X + 1; step 1 | 0); plant probes × the 33 step cells: eager 18 FAIL (bad + pos at X + 1), tail 10
+  (bad/headbad/absent at X + 2), frozen 10 (shared pins X + 2; distinct: the frozen pin > 0). Qualification #20 (the
+  graded tree) + #21 (lane ec73ff31; same STOCK, PLANT, MINI, ARM, ARMPLANT; MPROBE
+  ~/gate/fvapi-a6probe-ea41c7771f2210ce): `m4-qual fails=0`, 60/60 each.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
