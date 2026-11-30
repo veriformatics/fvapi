@@ -33,6 +33,11 @@ paths:
   appended-event ordinal off by one) = T1–T7 FAIL; anyattempt 9040425c (both twins accept any shape-valid attempt:
   the decision's ordinal + evolution checks and the shape twin's ordinal check skipped) = T1 T2 T5 T6 T7 FAIL; noobserve deda98dc (the per-evaluation overlay keeps its facts) = T3 T4 FAIL; noseal e47d4ac7
   (the shipped seal keeps the root's facts) = T1–T7 FAIL; every other case passes on each mutant.
+  Rerun on the SW-A1 tree (lane 3316b281; SW-A1 edited PointSidecars.lean + A3Overlay.lean; noobserve's anchor
+  moved: the points field now ends in a comma): clean 4ca56f8e T1–T7 pass; `~/gate/fvapi-a1a7mut-NAME` (patch rows
+  a7oldest = oldest, version, count, ordinal, anyattempt, noobserve, noseal): oldest f8a194fe T7, version c89df161
+  T1 T3 T4 T7, count 09f5394d T1–T7, ordinal c4c691d4 T1–T7, anyattempt a751b777 T1 T2 T5 T6 T7, noobserve
+  13781935 T3 T4, noseal 620f82be T1–T7 FAIL = the record above.
 - Seam `tests/store/model/A7Seam.lean` (exe `fvapi-store-a7-seam`) = the `| SW-A7 |` clause "malformed
   shape/ordinal" (the row-attempt codec refuses a malformed attempt before a typed `Attempt` reaches the decision,
   researcher-32 T4): `lake build fvapi-store-a7-seam && .lake/build/bin/fvapi-store-a7-seam` on vflab; rc 0 = all
@@ -46,10 +51,14 @@ paths:
   noshapeU + noordU change no driver outcome (the update/admit guard conjoins `attemptAppend` on the same event) ⇒
   the seam alone kills them. Change law: an edit to A7Seam.lean or to the twins in `A3Overlay.lean` reruns the seam
   clean + on each mutant (recipes: `.scratch/u4/w3/storewalk/a7/a7d-seam-job.sh`); a comment-only edit reruns
-  nothing.
+  nothing. Rerun on the SW-A1 tree (lane 3316b281; A1a added the overlay's `entryHeads` field ⇒ A7Seam.lean's
+  literal overlay carries `{}` for it): clean 35/35; noshape 6, noshapeU 2, noordU 2, noscalar 3, noclaim 2 FAIL =
+  the record; clean after 35 (recipe `.scratch/u4/w3/storewalk/a1/a1c-build-job.sh`).
 - Mutants (+ the SW-A7 M4 plants + the a2/a3 re-derivations) regenerate from
   `.scratch/u4/w3/storewalk/a7/a7c-plants-job.sh` (workspace-only patches, each built + frozen with its SHA256SUMS);
-  scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
+  on the SW-A1 tree (moved anchors) `.scratch/u4/w3/storewalk/a1/a1c-patches.py` (`a7mut` rows; recipe
+  `a1c-build-job.sh`); scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants"
+  lands.
 - Change law: an edit to a7-cases.py, or to the code it covers (`Fvapi/Store/AttemptFacts.lean`, `PointSidecars.facts` +
   `extend` + `ofState`, the A7 twins `attemptAppendA7` / `updateShapeA7` / `admitShapeA7` / `prepareRecordsA7` +
   `observe` in `A3Overlay.lean`, `rowValueWith`, `prepareRecordsCountBy`, the shipped seal's `points` extension,

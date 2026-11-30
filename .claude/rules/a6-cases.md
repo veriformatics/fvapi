@@ -22,9 +22,13 @@ paths:
   they kill. Firing record (lane ec73ff31; mutant = a workspace-only patch of the final SW-A6 tree, frozen in
   `~/gate/fvapi-a6mut-NAME`): clean d06d0ce9 = T1–T3 pass; noadm 929a1004 (meaningStep's entry arm without its
   `admission` binding) = T1 + T3 FAIL (actual admitted), T2 PASS. T2 = the control (R′ valid alone, so T1's refusal
-  = the binding): no mutant kills it ⇒ uncredited (`.agent/review.md` row 69).
+  = the binding): no mutant kills it ⇒ uncredited (`.agent/review.md` row 69). Rerun on the SW-A1 tree (lane
+  3316b281; SW-A1 rebound DevRuntime's three checker sites to `constructionValidA1`, whose chain keeps
+  `meaningStep`; anchor unchanged): clean 4ca56f8e T1–T3 pass; `~/gate/fvapi-a1a6mut-noadm` 80109857 = T1 + T3
+  FAIL, T2 PASS = the record above.
 - The mutant regenerates from `.scratch/u4/w3/storewalk/a6/a6c-plants-job.sh` (beside the SW-A6 M4 plants + the
-  a3-cases re-derivations); scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
+  a3-cases re-derivations; on the SW-A1 tree: `.scratch/u4/w3/storewalk/a1/a1c-patches.py` row noadm);
+  scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
 - Change law: an edit to a6-cases.py, or to the code it covers (`meaningStep`, `logicalMeaningStep` +
   `constructionValidA6K` in `GraphBy.lean`, `constructionValidA6` in `A3Overlay.lean`, DevRuntime's three checker
   sites), reruns it on the clean driver and on the mutant: each case still passes clean and T1 + T3 still fail on it.

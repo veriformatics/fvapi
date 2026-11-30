@@ -32,6 +32,12 @@ paths:
   untouched): noorig 4480d7f9 T1 + T2, noans 0ed885af T1, startnone c68f2750 T1, ovpoints 46bfaa31 T2 FAIL; sealnone
   88dcc0b9 + noidem af58578f pass T1–T3; blind4: sealnone = D06-shared-committed-staged-namespace FAIL alone, noidem =
   C21-batch-created-replay-reject-following-success FAIL alone = the record above.
+  Rerun on the SW-A1 tree (lane 3316b281; SW-A1 added the entries + receipts sidecars to PointSidecars.lean and the
+  `.entryHeads` join to `A3Overlay.extend`): clean 4ca56f8e T1–T3 pass; mutants re-derived as
+  `~/gate/fvapi-a1a2mut-NAME` (`.scratch/u4/w3/storewalk/a1/a1c-patches.py` rows; ovpoints' anchor moved: the points
+  field now ends in a comma): noorig 835c649a T1 + T2, noans 5f40aefe T1, startnone 641bd4ee T1, ovpoints c66d8adb
+  T2 FAIL; sealnone 30177684 + noidem 40335ff0 pass T1–T3; blind4: sealnone = D06-shared-committed-staged-namespace
+  FAIL alone, noidem = C21-batch-created-replay-reject-following-success FAIL alone = the record above.
 - The 4 blind cases = C01-caller-idempotency-isolation, C21-batch-created-replay-reject-following-success,
   D06-miss-row-then-answer-failure-atomic + D06-shared-committed-staged-namespace of the suite of record
   (`wt/tester-12` @ 934bc19), run by `tests/store/tierb/blind-lane.sh` (`.claude/rules/tierb-reversal.md`) with

@@ -21,6 +21,12 @@ paths:
   `SYM+OFF` (`.claude/rules/observer.md`): one count program per point (hitn per phase + `count iter total E,F,R`),
   each pinned to its instruction by `Shape.pins` (objdump text, whitespace-collapsed; census + count print `pin … ok|
   FAIL`, FAIL = bad) ⇒ a rebuild that moves code fails closed; rebind offsets + pins from the new disassembly.
+  A shape's `levels` (X → exact per-pin increments (E, F − E, R − F)) grade inside `count` (`count level KEY have
+  want ok|FAIL`; an absent pin = FAIL); `grade-log SHAPE X LOG` grades a kept `count` log against them (rc 0 all
+  equal, 1 a level differs or a pin line is absent (`have=None`), 2 NO-LEVELS | NO-LINES | usage); `fire SHAPE X
+  DRIVER BLIND SELECT` = plant detection: each of the shape's forbidden scans on DRIVER that fully matches the ERE
+  SELECT, probed alone at X → `FIRED | quiet` per symbol (rc 1 iff any fired, 0 all quiet, 2 NONE selected |
+  INCOMPLETE | PROBLEM | usage).
   `--profile lazy-alloc` (M4 §9
   R14; default `stock`) = the arm's allocator floors: alloc role exactly [U `allocatedHas`, B `allocatedHas___boxed`]
   (else rc 1), per-entry U|B floors f1r (0,1,1)|(0,1,1), W3 (0,1,1)|(0,2,2), f3c (0,0,0)|(0,2,2), f1r-pure P 1|1,
@@ -46,8 +52,9 @@ paths:
 - `native-records.sh`: builds `fvapi` + `fvapi-store-input-probe` first (a failed build = exit 1 before any child);
   c8b children take their identity env from the caller (`.claude/rules/c8b.md`); absent ⇒ no `c8b` line ⇒ that child
   fails.
-- Qualification = `m4-qual.sh STOCK BLIND PROBE PLANT MINI ARM ARMPLANT OUT MPROBE`: 60 checks, each `qual NAME rc want
-  ok|FAIL`; PLANT = STOCK's tree with `attemptCount` + 1 (`Fvapi/Store/Model.lean`), kept built at
+- Qualification = `m4-qual.sh STOCK BLIND PROBE PLANT MINI ARM ARMPLANT OUT MPROBE`: 65 checks, each `qual NAME rc want
+  ok|FAIL` (a `qg` row also needs an ERE on its log: an exit alone cannot tell a crash or a usage error
+  from the graded outcome); PLANT = STOCK's tree with `attemptCount` + 1 (`Fvapi/Store/Model.lean`), kept built at
   `~/gate/fvapi-sd-plant-d0c6b4e` (identity = sha256 prefix 446fbcdd; no SHA256SUMS); ARM = the frozen arm driver;
   MPROBE = a `fvapi-store-m4-meaning-probe` build (frozen `~/gate/fvapi-a6probe-SHA16`: SHA256SUMS + SOURCE);
   ARMPLANT = ARM's tree + `m4-armplant.py apply` (both allocators gate `candidate == "f"×32 && used candidate`: valid
@@ -264,11 +271,39 @@ paths:
   0) DB (0, 16|64, 16|64); enthitn ENT+0x4e (3, 0, 0) ENT+0xda (21|93, 0, 0) DB (0, 2, 2); entmiss ENT+0x4e (24|96,
   0, 0); entadm/entadmn/entdup ENT+0x4e = LER_B (8|32, 0, 0); issold IER (8|32, 0, 0) DB (16|64, 0, 0); issmiss
   IER (8|32, 0, 0); rcptnew DD (8|32, 0, 0) IER (1, 0, 0) DB (2, 0, 0); rcptdup DD (8|32, 0, 0) IER (1, 0, 0).
-  P17's two calls per checker run = derived from source (per-site evidence = A1c). `count` rc grades the minima
-  alone ⇒ the exact table = the scratch grader `.scratch/u4/w3/storewalk/a1/a1r-grade.py` (`python3 -I
-  a1r-grade.py LOGDIR 8 32` → `graded cells=24 bad=0`; it regenerates from this table + the increments rule; port
-  = `.agent/deferred.md` "SW-A1 red grader"). SW-A1 drivers fail these by design; the post-fix cells = A1c.
+  P17's two calls per checker run = one per site (plants p17a + p17b, SW-A1 post-fix bullet). The table = each red
+  shape's `levels` (`a1_red`): `count` grades it exactly; `grade-log` over the 24 kept raw logs
+  (`.scratch/u4/w3/storewalk/a1/a1r-raw/`; scratch `a1r-grade.py` = its first grader) = 24/24 rc 0 (lane 3316b281).
+  QA-p17terms (lane 3316b281; axis A: e_1's tuple with other terms ⇒ C07 passes, P17 refuses at the command-values
+  site → error:caller_reference; the refusal short-circuits the reachable-record site) = IER+0x4e + DB+0x5e (8|32,
+  0, 0). SW-A1 drivers fail these by design.
   Qualification #22 (lane 38e167b4; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual fails=0`, 60/60.
+- SW-A1 post-fix cells (lane 3316b281; `m4-run.sh` grid 8,32 + aorder): QA-<red>-fix for the 12 red shapes +
+  QA-p17terms = census:S + countsweep:S. Roles `A1_FIX_READ` (12) = the five lookups' twins, the A1 checker chain
+  (crossRecordA1, recordCrossValidA1, constructionValidA1K), `IndexChunks_applyEntry` (the `.entryHeads` edit) +
+  missingBy, conflictsBy, callerBindingsByDecidable; iter = `A1_FOLD_PINS` = the maintenance folds at EXACT levels:
+  PS8 `PointSidecars_extend_spec__8+0x4e` (entries-map insert), PS9 `…spec__9+0x5e` (receipt-set insert), OVX
+  `A3Overlay_extend_spec__2+0x5e` (`.entryHeads`); minima = each switched twin's entries; forbid_re `OLD_A1` (7
+  patterns = the red scans + `entryAt(___boxed)?` + `latestEntryRevision(___boxed)?` + `issueEntryRetainedFast`; 9
+  symbols on 4ca56f8e). Firing record (~/gate/fvapi-a1-4ca56f8e clean, ~/gate/fvapi-a6-d06d0ce9 pre-A1,
+  ~/gate/fvapi-a1plant-NAME = `.scratch/u4/w3/storewalk/a1/a1c-patches.py` plant rows): clean 13/13 census
+  missing=0 + countsweep rc 0, flat 8 → 32, OLD_A1 0 calls: lookups ×4 entryAtA1 (3,0,0) + deliveryBindingA1
+  (0,2,2), PS9 (0,3,3); entmiss entryAtA1 (3,0,0); entadm/entadmn entryAtA1 + latestEntryRevisionA1 (1,0,0), PS8
+  (3,0,0) + OVX (2,0,0); entdup the same twins (1,0,0); issold/rcptnew deliveryDuplicateA1 + issueEntryRetainedA1
+  (1,0,0) + deliveryBindingA1 (2,0,0), PS9 (3,0,0); issmiss issueEntryRetainedA1 (1,0,0); rcptdup
+  deliveryDuplicateA1 + issueEntryRetainedA1 (1,0,0); p17terms the three (1,0,0), PS9 (1,0,0) = the refused
+  proposal's tentative observe; every other pin 0. Pre-A1: 13/13 census rc 1 (missing 8) + `fire` rc 1, each red
+  scan FIRED. Plants ent, cas, c07, dup (one oracle field back to the frozen closure), p17a (site 1: crossRecordA1 →
+  crossRecordBy), p17b (site 2: recordCrossValidA1 → recordCrossValidBy) fire on: lookups ent + p17a + p17b;
+  entmiss ent; entadm/entadmn/entdup ent + cas; issold/rcptnew c07 + dup + p17a + p17b; issmiss c07; rcptdup c07 +
+  dup; p17terms c07 + dup + p17a; quiet elsewhere (78/78 as frozen); one `count 8` rc 1 each (forbid-re FAIL); per
+  site p17a + p17b DB (0,1,1) on the lookups, (1,0,0) on the issues. A plant's route = its F cells: each enters
+  through a caller the clean binary already holds, so the direct-caller census of the scans shows no new site. Route
+  multiplicities = E-A40 terms, never a universal count; map depth + receipt byte width = named terms.
+  Qualification #23 (lane 3316b281; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual fails=0`, 65/65 =
+  60 + gl-clean/corrupt/absent/empty (`grade-log` over a log written from QA-enthit's red levels: clean | one value
+  + 1 | a pin line dropped | empty; fixtures in OUT/gl-in/, since `qg` writes OUT/NAME.log) + fire-usage (a
+  selection naming no scan → rc 2 NONE).
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
