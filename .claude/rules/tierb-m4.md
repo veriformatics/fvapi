@@ -21,8 +21,9 @@ paths:
   `SYM+OFF` (`.claude/rules/observer.md`): one count program per point (hitn per phase + `count iter total E,F,R`),
   each pinned to its instruction by `Shape.pins` (objdump text, whitespace-collapsed; census + count print `pin … ok|
   FAIL`, FAIL = bad) ⇒ a rebuild that moves code fails closed; rebind offsets + pins from the new disassembly.
-  A shape's `levels` (X → exact per-pin increments (E, F − E, R − F)) grade inside `count` (`count level KEY have
-  want ok|FAIL`; an absent pin = FAIL); `grade-log SHAPE X LOG` grades a kept `count` log against them (rc 0 all
+  A shape's `levels` (X → exact per-pin increments (E, F − E, R − F); `None` = a phase left ungraded: a shared
+  pin whose other callers drive it) grade inside `count` (`count level KEY have want ok|FAIL`; an absent pin =
+  FAIL); `grade-log SHAPE X LOG` grades a kept `count` log against them (rc 0 all
   equal, 1 a level differs or a pin line is absent (`have=None`), 2 NO-LEVELS | NO-LINES | usage); `fire SHAPE X
   DRIVER BLIND SELECT` = plant detection: each of the shape's forbidden scans on DRIVER that fully matches the ERE
   SELECT, probed alone at X → `FIRED | quiet` per symbol (rc 1 iff any fired, 0 all quiet, 2 NONE selected |
@@ -304,6 +305,31 @@ paths:
   60 + gl-clean/corrupt/absent/empty (`grade-log` over a log written from QA-enthit's red levels: clean | one value
   + 1 | a pin line dropped | empty; fixtures in OUT/gl-in/, since `qg` writes OUT/NAME.log) + fire-usage (a
   selection naming no scan → rc 2 NONE).
+- SW-A5 red shapes (lane 3258a86a; `count` at X = 8, 32 on ~/gate/fvapi-a1-4ca56f8e = the pre-A5 driver): axis X =
+  X catalog-neutral requests after provision + admit e_1 (`a5_setup`, batches of 64) ⇒ H = X + 3 committed events,
+  3X + 5 roots, catalog 1. QA-bascur / QA-baschk / QA-bassem (lookup, check noncertificate, semantic failure at the
+  committed head → answer, answer, recorded_failure), QA-bashisd (lookup at e_1's boundary (2, 3), op distance X),
+  QA-bashiso (the boundary after X events, distance 4), QA-basmid (the head group's interior op →
+  error:stale_basis), QA-baswork (two requests, then a lookup at the working basis → created created answer),
+  QA-basstale (admit e_2, then a lookup at the old head → admitted error:stale_basis). Roles `A5_READ` (9); HIT pins
+  `A5_PINS` = CAT `List_foldl…catalogAtPrefix_spec__1` +0x4e (per event) + +0x9e (per root), BND
+  `Hist_boundaryLoop…generationBoundary_spec__0` +0x4e (per event), DROP `l_List_drop___redArg` +0x4a (per skipped
+  cell; shared). Red record (increments E, F − E, R − F; `a5_red`; – = None): bascur/baschk CAT (H, 0, 0) + (3X +
+  5, 0, 0), BND (H, 0, 0), DROP (0, –, –); bassem the same, DROP (2, –, –); bashisd CAT (3, 0, 0) + (5, 0, 0), BND
+  (H, 0, 0), DROP (2X, –, –); bashiso CAT as bascur, BND (H + 4, 0, 0), DROP (8, –, –); basmid CAT (H − 1, 0, 0) +
+  (3X + 2, 0, 0), BND (H, 0, 0), DROP (1, 0, 0); baswork CAT (0, H + 1, H + 1) + (0, 3X + 8, 3X + 8), BND (0, H +
+  2, H + 2), DROP (0, –, –); basstale CAT as bascur, BND (H + 1, 0, 0), DROP (4, –, –). Role levels name each
+  refusal's conjunct: prefixGeneration (1, 0, 0) (bassem 2 = + its current-op conjunct; basmid 0 = the boundary
+  equality refuses first; baswork (0, 1, 1)), generationBoundary (1, 0, 0) (baswork (0, 1, 1)). The guard runs
+  once per run that evaluates its command: E when no id draw precedes it in the batch, else F + R once each
+  (QA-baswork) ⇒ DROP's F + R (other `List.drop` callers, ∝ X) stay ungraded; the seek's red evidence = bashisd,
+  bashiso, basmid. Minima: basisInvalidDecidable, basisDenotesDecidable, CAT, BND ≥ (1, 0, 0) (baswork ≥ (0, 1,
+  1)). Graded run: census 8/8 missing 0, count 16/16 rc 0 bad 0; `grade-log` on QA-bashisd's X = 32 log rc 0, a copy
+  with DROP + 1 rc 1 = the `None` skip's firing record (the clean log's ungraded F + R pass, the corrupted E fails;
+  scratch job `.scratch/u4/w3/storewalk/a5/a5r-graded-job.sh`); its qualification row = owed at A5c. Owed at A5c:
+  QA-basold (an older committed group's interior op → error:stale_basis), red-first on 4ca56f8e. SW-A5 drivers fail
+  these by design. Qualification #24 (lane 3258a86a; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual
+  fails=0`, 65/65.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
