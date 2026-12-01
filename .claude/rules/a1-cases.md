@@ -48,6 +48,14 @@ paths:
   41 of 41. Uncredited: T9's expected = MAX case, T10's two retained-tuple controls + its outside-the-quantifier guard
   case. p17-reordered / -extra-member survive tupleorder / tupleextra and p17/site1/site2-absent survive rev: the
   identity conjunct `entryValue entry.identity = field payload "entry"` refuses the wrong entry a lossy key returns.
+  Rerun on the SW-A5 tree (lane 56ec1760; SW-A5 edited `A3Overlay.extend`'s tail + A1Seam.lean's overlay literal ⇒
+  ovheads re-anchored: the entry-heads line now ends in a comma; `~/gate/fvapi-a5a1mut-NAME` = the `a1mut` rows of
+  `.scratch/u4/w3/storewalk/a5/a5c-patches.py`; shas = driver | seam): clean ae34a130 | eb716ec5 all pass; rev
+  48a54034 | 6492488d, terms 56a9f837 | b07703d1, startent dda5d4bc | 66121c6d, startrcpt 01dd6936 | 0582f310,
+  tupleorder cdba01e3 | 3a4d7ef8, tupleextra 5fb4929d | f9540795, cas0 f31003e3 | 6ba7bb7c, casoff 772a86f2 |
+  2b878448, newest 35163942 | 0b93ac40, prefix 9334d0f2 | fef04053, ovent 601254f8 | eb716ec5, ovrcpt fc6fd281 |
+  eb716ec5, ovheads 50996c66 | 3a99775c, c07miss 85013c5e | dad3cd59, p17miss 3a0993fa | ddaa9118, offer cf5e7a49 |
+  34759057, idcmp 0821987f | bb52b5a8 = the kill sets above, case + seam row alike.
 - The mutants regenerate from `.scratch/u4/w3/storewalk/a1/a1c-patches.py` (`list | check DIR | apply NAME`; build +
   freeze recipes `a1c-build-job.sh` + `a1c-post-job.sh`, beside the SW-A1 M4 plants and the a2/a3/a6/a7
   re-derivations); scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.

@@ -326,10 +326,39 @@ paths:
   bashiso, basmid. Minima: basisInvalidDecidable, basisDenotesDecidable, CAT, BND ≥ (1, 0, 0) (baswork ≥ (0, 1,
   1)). Graded run: census 8/8 missing 0, count 16/16 rc 0 bad 0; `grade-log` on QA-bashisd's X = 32 log rc 0, a copy
   with DROP + 1 rc 1 = the `None` skip's firing record (the clean log's ungraded F + R pass, the corrupted E fails;
-  scratch job `.scratch/u4/w3/storewalk/a5/a5r-graded-job.sh`); its qualification row = owed at A5c. Owed at A5c:
-  QA-basold (an older committed group's interior op → error:stale_basis), red-first on 4ca56f8e. SW-A5 drivers fail
-  these by design. Qualification #24 (lane 3258a86a; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual
+  scratch job `.scratch/u4/w3/storewalk/a5/a5r-graded-job.sh`); its qualification rows = gl-none-skip + gl-none-int
+  (A5c, below). QA-basold (A5c) = an older committed group's interior op (op 6 of group 3 = ops 4–7, X events after
+  it ⇒ H = X + 7) → error:stale_basis; red on 4ca56f8e at X = 8, 32: CAT (6, 0, 0) + (14, 0, 0), BND (X + 7, 0, 0),
+  DROP (X + 1, 0, 0) (the catalog's keepPrefix drop of H − 6), prefixGeneration (0, 0, 0) (the boundary equality
+  refuses first). SW-A5 drivers fail the 9 red cells by design: their roles stay linked (census missing 0 on
+  ae34a130) while the frozen guard leaves the route (the -fix cells' OLD_A5 scans = 0 calls on the same fixtures) ⇒
+  their minima fail. Qualification #24 (lane 3258a86a; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual
   fails=0`, 65/65.
+- SW-A5 post-fix cells (lane 56ec1760; `countsweep` 8,32 on ~/gate/fvapi-a5-ae34a130 = the clean A5 driver):
+  QA-bascur … QA-basstale + QA-basold `-fix` = the red cells' fixtures; roles `A5_TWINS` (basisInvalidA5(___boxed),
+  basisLiveA5, BasisIndex.committedAt, headGenerationA5, BasisIndex.observe + step); minima = the twin's per-phase
+  entries (E; QA-baswork twin (1, 2, 2) + basisLiveA5 (0, 1, 1): the guard after an id draw runs in F + R;
+  QA-basstale twin (2, 0, 0); QA-bassem + headGenerationA5); forbid_re `OLD_A5` (8 patterns: basisInvalid /
+  ValidAt / Denotes, generationBoundary, prefixGeneration, CAT, BND, a3Oracle's frozen field closure
+  `StateOracle_frozen___lam__4___boxed`); levels = the two index-maintenance pins exactly, flat in X: EXT5 = the
+  seal's `BasisIndex.extend` insert fold, one step per NEW authority event ((0, 1, 1) after a lookup's / check's
+  answer-id draw; (1, 0, 0) for bassem + basstale; (0, 3, 3) for baswork's three accepted commands), OBS5 = the
+  overlay's observe fold, 2 per accepted step's NEW event (the tentative observe + the loop's); a refusal at the guard
+  folds nothing (basmid + basold (0, 0, 0) both). Firing record: clean 9/9 countsweep rc 0 (levels 4/4, forbids
+  16/16 calls 0, flat 8 → 32, bad 0); red-first on 4ca56f8e: census rc 1 missing 9 + `fire` rc 1 (the frozen scans
+  FIRED) on all 9. Plants (`.scratch/u4/w3/storewalk/a5/a5c-patches.py` plant rows, `~/gate/fvapi-a5plant-NAME`):
+  guard 425eff28 (a3Oracle's field back to the frozen closure), fold fbfd10a4 (the catalog fold in the twin), bnd
+  a4ae8d29 (the boundary loop in the committed arm), seek 8489aede (prefixGeneration after a committed hit)
+  fire on: bascur, baschk, bassem, bashisd + bashiso all four; basmid + basold guard, fold + bnd; baswork
+  guard + fold; basstale guard alone; quiet elsewhere (36/36 as frozen); one `count 8` rc 1 each, its forbid-re FAIL
+  lines naming the restored scans (guard QA-bascur-fix bad=17: the 8 OLD_A5 scans + the twin's minima; fold
+  QA-bashisd-fix bad=1: CAT; bnd QA-basold-fix bad=5: generationBoundary + BND + committedAt's minimum; seek
+  QA-bashisd-fix bad=1: prefixGeneration).
+  Each plant enters through a caller the clean binary already holds or names its new caller (bnd + seek:
+  basisLiveA5 → generationBoundary | prefixGeneration). Index-maintenance multiplicities = E-A40 terms, never a
+  universal count. Qualification #25 (lane 56ec1760; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE):
+  `m4-qual fails=0`, 67/67 = 65 + gl-none-skip (rc 0: the `None` phase skipped) + gl-none-int (rc 1: a corrupted
+  E level of the `None`-graded DROP pin).
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2

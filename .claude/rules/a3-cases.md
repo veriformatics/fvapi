@@ -39,6 +39,10 @@ paths:
   unchanged): clean 4ca56f8e T1–T3 pass; `~/gate/fvapi-a1a3mut-NAME` (`.scratch/u4/w3/storewalk/a1/a1c-patches.py`
   rows): startpos f93d4da7 T1, sealpos b501b240 T1, oldest 5184854b T1 T2 T3, observe 03025ff3 T1 + T3 FAIL = the
   record above.
+  Rerun on the SW-A5 tree (lane 56ec1760; SW-A5 edited A3Overlay.lean, Seal.lean + Startup.lean; anchors
+  unchanged): clean ae34a130 T1–T3 pass; `~/gate/fvapi-a5a3mut-NAME` (`.scratch/u4/w3/storewalk/a5/a5c-patches.py`
+  rows): startpos 3dfce261 T1, sealpos 254b15eb T1, oldest 4566e396 T1 T2 T3, observe 15efa14d T1 + T3 FAIL = the
+  record above.
 - Change law: an edit to a3-cases.py, or to the overlay, position or seal code it covers (`Fvapi/Store/A3Overlay.lean`,
   `Fvapi/Store/AttemptPositions.lean`, `sealBatchA3`, `reconstruct`'s positions), reruns it on the clean driver and on
   every mutant: each case still passes clean and still fails on its mutant. An edit to the covered code that is
