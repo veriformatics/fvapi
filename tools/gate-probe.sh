@@ -193,6 +193,61 @@ cached_tool() {
 }
 probe tool-identity plant_marker "corrupt cached binary replaced" cached_tool
 
+# G3: a transient HTTP error outside curl's default retry list is retried: fetch-tools installs a
+# probe tool from a local server that answers its first request with 618 (planted: every request).
+fetch_retry() {
+    local dir port rc server fails=1
+    [[ -e .planted ]] && fails=99
+    dir="$(mktemp -d)"
+    printf '#!/bin/sh\nexit 0\n' >"$dir/probe-tool"
+    chmod +x "$dir/probe-tool"
+    tar -C "$dir" -czf "$dir/probe-tool-1.0.0.tar.gz" probe-tool
+    python3 -I -c '
+import http.server
+import sys
+
+fails, data = int(sys.argv[1]), open(sys.argv[2], "rb").read()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    seen = 0
+
+    def do_GET(self):
+        Handler.seen += 1
+        if Handler.seen <= fails:
+            self.send_response(618)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+print(server.server_address[1], flush=True)
+server.serve_forever()' "$fails" "$dir/probe-tool-1.0.0.tar.gz" >"$dir/port" &
+    server=$!
+    for _ in $(seq 100); do
+        [[ -s "$dir/port" ]] && break
+        sleep 0.1
+    done
+    port="$(cat "$dir/port")"
+    sed -i '/^probe-tool /d' tools/tools.lock
+    printf 'probe-tool 1.0.0 linux-x86_64 %s http://127.0.0.1:%s/probe-tool-1.0.0.tar.gz\n' \
+        "$(sha256sum "$dir/probe-tool-1.0.0.tar.gz" | cut -d' ' -f1)" "$port" >>tools/tools.lock
+    rm -f .tools/cache/probe-tool-1.0.0.tar.gz .tools/bin/probe-tool .tools/bin/.probe-tool.stamp
+    bash tools/fetch-tools.sh probe-tool
+    rc=$?
+    kill "$server" 2>/dev/null
+    rm -rf -- "$dir"
+    return "$rc"
+}
+probe fetch-retry plant_marker "error: 618" fetch_retry
+
 # python: both pinned scanners fire inside unannotated helpers; a missing config stays red.
 python_stage() { bash -c 'source tools/gate.sh; python'; }
 plant_python_lint() {

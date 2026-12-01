@@ -62,7 +62,10 @@ while read -r name version plat digest url; do
     archive="$cache/$(basename "$url")"
     if [[ ! -f "$archive" || "$(sha256 "$archive")" != "$digest" ]]; then
         # Bounded: a server that stalls mid-transfer fails the fetch (tools/install-lean.sh retries).
-        curl -fsSL --retry 3 --connect-timeout 30 --max-time 300 -o "$archive.part" "$url"
+        # --retry-all-errors: curl's default retry list is 408/429/5xx + timeouts alone, and a CDN's
+        # non-standard status (e.g. 618) is transient too; the pinned sha256 still decides the bytes.
+        curl -fsSL --retry 3 --retry-all-errors --connect-timeout 30 --max-time 300 \
+            -o "$archive.part" "$url"
         mv "$archive.part" "$archive"
     fi
     got="$(sha256 "$archive")"
