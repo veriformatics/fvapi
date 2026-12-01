@@ -359,6 +359,29 @@ paths:
   universal count. Qualification #25 (lane 56ec1760; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE):
   `m4-qual fails=0`, 67/67 = 65 + gl-none-skip (rc 0: the `None` phase skipped) + gl-none-int (rc 1: a corrupted
   E level of the `None`-graded DROP pin).
+- SW-A8 red shapes (lane cd31ba13; `count` at X = 8, 32 on ~/gate/fvapi-a5-ae34a130 = the pre-A8 driver): setup
+  `a8_setup(d, h)` = provision P + C, d challenges provisioned after C, h catalog-neutral requests (batches of 64); the
+  frozen `Hist` scans walk newest-first ⇒ the padding sits after the queried item. QA-chalm (d = X: a C06 admit naming
+  a staged-only challenge → error:caller_reference), QA-chalh (h = X: C06 naming C → admitted), QA-chald (d = X: C06
+  naming C → admitted; both loops = the coupled cell), QA-chalnew (h = X: one batch [C09 of a staged challenge, C06
+  naming it] → provisioned, error:caller_reference), QA-provd (d = X: C09 repeat of the oldest descriptor P →
+  provisioned, a no-op), QA-provm (d = X: C09 of a new challenge → provisioned), QA-provh (h = X: C09 repeat of P →
+  provisioned; the H control). Roles `A8_READ` (7) = `committedChallengeFast`, CHF0 / CHF1 / CHF11 = its authority,
+  descriptor + later-descriptor loops, MEM = `List_elem…meaning_spec__8` (C09's membership; shared with the SW-A6
+  twin's NEW-descriptor membership), `StateOracle_frozen___lam__2___boxed` + `…lam__5___boxed` (a3Oracle's inherited
+  C06 + C09 fields); HIT pins `A8_PINS` = CHF1+0x24 (the first descriptor), CHF11+0x6e (each later one), CHF0+0x4e
+  (per authority event), CHF0+0xae (per root of an event passing command + generation), MEM+0x1a (per membership
+  element). Red record (`a8_red`: exact increments, every cell in phase E alone = (v, 0, 0); pins in that order):
+  chalm (1, X + 1, 0, 0, 0); chalh (1, 0, X + 1, 1, 0); chald (1, X, X + 1, X + 1, 0); chalnew (1, 2, X + 3, 2, 3);
+  provd (0, 0, 0, 0, X + 2); provm (0, 0, 0, 0, X + 3); provh (0, 0, 0, 0, 2) = flat. Entry levels name each route: the
+  C06 field 1 on chal*, the C09 field 1 on prov* + chalnew, CHF0 1 on chalh / chald / chalnew, CHF11 1 on chalm / chald
+  / chalnew, MEM entries provd 1, provh 1, provm 2, chalnew 2 (an accepted provision adds the SW-A6 twin's
+  NEW-descriptor membership: + 1 entry, + 1 element). Minima: chal cells the C06 field, `committedChallengeFast`, CHF1
+  ≥ (1, 0, 0); prov cells the C09 field, MEM ≥ (1, 0, 0). Graded run: census 7/7 missing 0, count 14/14 rc 0 bad 0
+  (10 levels each); `grade-log` on QA-chald's X = 32 log rc 0, a copy with CHF0+0x4e + 1 rc 1 (scratch job
+  `.scratch/u4/w3/storewalk/a8/a8r-graded-job.sh`); the exploration at X = 8, 32, 128 = the same table. SW-A8 drivers
+  fail these by design. Qualification #26 (lane cd31ba13; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual
+  fails=0`, 67/67.
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2
