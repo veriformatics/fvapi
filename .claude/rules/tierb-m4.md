@@ -382,6 +382,29 @@ paths:
   `.scratch/u4/w3/storewalk/a8/a8r-graded-job.sh`); the exploration at X = 8, 32, 128 = the same table. SW-A8 drivers
   fail these by design. Qualification #26 (lane cd31ba13; same STOCK, PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual
   fails=0`, 67/67.
+- SW-A8 post-fix cells (lane 466767b5; `countsweep` 8,32 on ~/gate/fvapi-a8-1f57a8f6 = the clean A8 driver):
+  QA-chalm … QA-provh `-fix` = the red cells' fixtures; roles `A8_TWINS` (committedChallengeA8 + descriptorHasA8
+  (+ `___boxed`), KeySet_note, the overlay's observe folds OBS8E (a step's NEW events) + OBS8R (each event's roots))
+  + MEM on QA-chalnew + QA-provm (an accepted provision runs the SW-A6 twin's NEW-descriptor membership once);
+  minima `A8_FIX_MIN` (the C06 twin on chal*, the C09 twin on prov* + chalnew); forbid_re `OLD_A8`
+  (committedChallengeFast + CHF0 / CHF1 / CHF11 + any `StateOracle_frozen___lam__N___boxed`: a3Oracle overrides all 16
+  fields from SW-A8 on) + MEM on the 5 cells without an accepted provision; levels `A8_FIX_LEVELS` EXACT, phase E
+  alone, flat in X: (C06 twin, C09 twin, KeySet_note, OBS8E+0x4e, OBS8R+0x4e) = chalm (1, 0, 0, 0, 0), chalh + chald
+  (1, 0, 6, 2, 6), chalnew (1, 1, 2, 2, 2) + MEM (1, 1), provd + provh (0, 1, 0, 0, 0), provm (0, 1, 2, 2, 2) + MEM
+  (1, 1) (observe runs twice per accepted step: the tentative overlay + the loop's; an admit's NEW event = 3 roots, a
+  provision's = 1). The index point's map path (GenIndex keys) = a named bounded probe, not graded. Firing record:
+  clean 7/7 countsweep rc 0 (levels, minima, forbids, flat 8 → 32, bad 0); red-first on ae34a130: census rc 1
+  missing 9 + `fire CELL-fix 8 … OLD` rc 1 on all 7. Plants (`.scratch/u4/w3/storewalk/a8/a8c-patches.py` plant
+  rows, `~/gate/fvapi-a8plant-NAME`): guard06 / guard09 (a3Oracle's field back to the frozen projection: the build
+  materializes the frozen closures lam__{0,1,2,5,6,7}___boxed and drops the unused twin symbol), scan06 / scan06m
+  (the frozen qualifier beside the twin on a hit / miss), scan09 / scan09m (the membership walk beside the twin on a
+  hit / miss): fire matrix = the frozen table (guard06 on chalm chalh chald chalnew; guard09 on chalnew provd provm
+  provh; scan06 on chalh chald; scan06m on chalm chalnew; scan09 on provd provh; scan09m on none of its 5 cells;
+  quiet elsewhere); one `count 8` rc 1 per fire-plant naming its forbid; scan09m's two counts rc 1 at the predicted
+  levels (MEM entries 2, pin 3 | 11). Prediction error (classified, no runner edit): scan09's counts on chalnew-fix +
+  provm-fix = rc 1 bad=2 where rc 0 was predicted: the plant binary lacks the role symbol `descriptorHasA8___boxed`
+  (its lambda calls the unboxed twin; nm 0) ⇒ INCOMPLETE, fail-closed. Qualification #27 (lane 466767b5; same STOCK,
+  PLANT, MINI, ARM, ARMPLANT, MPROBE): `m4-qual fails=0`, 67/67 (wall 7,273 s; runner lines m4-probe.py 3f8057c2, m4-run.sh 5028b2a3, m4-qual.sh a75935b0).
 - Section A symbols map `tests/store/tierb/m4-sectionA.json` (`--symbols`; a section A driver's roles + registered
   traces; its own M4 ruling = owed at the combined checkpoint, `.agent/review.md` section A M4 role map): T2's
   writer = the twin `overflowingNewFast`, its trace = the stock T2 trace (authority: the SW-A4 row's "T2

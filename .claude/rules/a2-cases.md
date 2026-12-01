@@ -44,6 +44,11 @@ paths:
   T2, noans 48874ba7 T1, startnone 85bc4b61 T1, ovpoints 71aaebb0 T2 FAIL; sealnone 8182f2b0 + noidem f7474e81 pass
   T1–T3; blind4: sealnone = D06-shared-committed-staged-namespace FAIL alone, noidem =
   C21-batch-created-replay-reject-following-success FAIL alone = the record above.
+  Rerun on the SW-A8 tree (lane 466767b5; SW-A8 edited `A3Overlay.extend` / `observe` (+ `gens`, `descNew`); anchors
+  unmoved; `~/gate/fvapi-a8a2mut-NAME` = the `a2mut` rows of `.scratch/u4/w3/storewalk/a8/a8c-patches.py`): clean
+  1f57a8f6 T1–T3 pass; noorig 11c69a40 T1 + T2, noans c37a0a8d T1, startnone a7a07c2b T1, ovpoints c59105cc T2 FAIL;
+  sealnone 3ed97286 + noidem 8f15b5ba pass T1–T3; blind4: sealnone = D06-shared-committed-staged-namespace FAIL
+  alone, noidem = C21-batch-created-replay-reject-following-success FAIL alone = the record above.
 - The 4 blind cases = C01-caller-idempotency-isolation, C21-batch-created-replay-reject-following-success,
   D06-miss-row-then-answer-failure-atomic + D06-shared-committed-staged-namespace of the suite of record
   (`wt/tester-12` @ 934bc19), run by `tests/store/tierb/blind-lane.sh` (`.claude/rules/tierb-reversal.md`) with

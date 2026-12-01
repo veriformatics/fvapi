@@ -41,6 +41,13 @@ paths:
   all = equivalent by construction (the head group's point is in the map on every sealed or reopened root; ruling owed
   by a non-author, `.agent/review.md` row 69). Uncredited: T14 (refusal rank: no SW-A5 line moves the guard's rank),
   the 12 MAX + 4 malformed rows (no mutant reaches them).
+  Rerun on the SW-A8 tree (lane 466767b5; SW-A8 edited the overlay's observe (+ `descNew`) in A3Overlay.lean; anchors
+  unmoved; `~/gate/fvapi-a8a5mut-NAME` = the `a5mut` rows of `.scratch/u4/w3/storewalk/a8/a8c-patches.py`; shas =
+  driver | seam): clean 1f57a8f6 | 3e5f279d all pass; obslast b1ea5a75 | 1be39487, sealmap f146aec4, seallast
+  bad8c921, sealhead 1c656d15, startidx 974902f8, startgroups 9d07e5e9, startlast 8547eb59, catlt ed65b74f |
+  d77008f7, workge 702116a7 | bbf11f4f, workcur 8738c9b9 | 90dcd2b6, semgen 1b39603c | 63c7da30, firstwins 4d9a42ec |
+  12f25eea, nomap 642258d5 | b59f327f = the kill sets above, case + seam row alike; nohead 448c0ece | 962e5fd4
+  passes all (the same survivor).
 - The mutants regenerate from `.scratch/u4/w3/storewalk/a5/a5c-patches.py` (`list | check DIR | apply NAME`; build +
   freeze recipes `a5c-build-job.sh` + `a5c-build1-job.sh`, beside the SW-A5 M4 plants and the a1/a2/a3/a7
   re-derivations); scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.

@@ -43,6 +43,10 @@ paths:
   clean ae34a130 T1–T7 pass; oldest e0b55764 T7, version c407dc60 T1 T3 T4 T7, count f7bd11cd T1–T7, ordinal
   1195cfb0 T1–T7, anyattempt e659c8fb T1 T2 T5 T6 T7, noobserve 500d8165 T3 T4, noseal bf80eda8 T1–T7 FAIL = the
   record above.
+  Rerun on the SW-A8 tree (lane 466767b5; SW-A8 edited `observe` in A3Overlay.lean; anchors unmoved;
+  `~/gate/fvapi-a8a7mut-NAME` = the `a7mut` rows of `.scratch/u4/w3/storewalk/a8/a8c-patches.py`): clean 1f57a8f6
+  T1–T7 pass; oldest 23716565 T7, version 65935f2a T1 T3 T4 T7, count 52b486bb T1–T7, ordinal d2bae2f9 T1–T7,
+  anyattempt a60aad08 T1 T2 T5 T6 T7, noobserve 1057e6e2 T3 T4, noseal 74aef670 T1–T7 FAIL = the record above.
 - Seam `tests/store/model/A7Seam.lean` (exe `fvapi-store-a7-seam`) = the `| SW-A7 |` clause "malformed
   shape/ordinal" (the row-attempt codec refuses a malformed attempt before a typed `Attempt` reaches the decision,
   researcher-32 T4): `lake build fvapi-store-a7-seam && .lake/build/bin/fvapi-store-a7-seam` on vflab; rc 0 = all
@@ -62,6 +66,9 @@ paths:
   Rerun on the SW-A5 tree (lane 56ec1760; SW-A5 added the overlay's `basis` field ⇒ A7Seam.lean's literal overlay
   carries `{}` for it): clean 35/35; noshape 6, noshapeU 2, noordU 2, noscalar 3, noclaim 2 FAIL = the record; clean
   after 35 (recipe `.scratch/u4/w3/storewalk/a5/a5c-build-job.sh`).
+  Rerun on the SW-A8 tree (lane 466767b5; SW-A8 added the overlay's `gens` + `descNew` fields ⇒ A7Seam.lean's literal
+  overlay carries `{}` for each): clean 35/35; noshape 6, noshapeU 2, noordU 2, noscalar 3, noclaim 2 FAIL = the
+  record; clean after 35 (recipe `.scratch/u4/w3/storewalk/a8/a8c-build-job.sh`).
 - Mutants (+ the SW-A7 M4 plants + the a2/a3 re-derivations) regenerate from
   `.scratch/u4/w3/storewalk/a7/a7c-plants-job.sh` (workspace-only patches, each built + frozen with its SHA256SUMS);
   on the SW-A1 tree (moved anchors) `.scratch/u4/w3/storewalk/a1/a1c-patches.py` (`a7mut` rows; recipe

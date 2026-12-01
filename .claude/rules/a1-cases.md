@@ -56,6 +56,14 @@ paths:
   2b878448, newest 35163942 | 0b93ac40, prefix 9334d0f2 | fef04053, ovent 601254f8 | eb716ec5, ovrcpt fc6fd281 |
   eb716ec5, ovheads 50996c66 | 3a99775c, c07miss 85013c5e | dad3cd59, p17miss 3a0993fa | ddaa9118, offer cf5e7a49 |
   34759057, idcmp 0821987f | bb52b5a8 = the kill sets above, case + seam row alike.
+  Rerun on the SW-A8 tree (lane 466767b5; SW-A8 edited `A3Overlay.extend`'s tail + A1Seam.lean's overlay literal;
+  anchors unmoved; `~/gate/fvapi-a8a1mut-NAME` = the `a1mut` rows of `.scratch/u4/w3/storewalk/a8/a8c-patches.py`;
+  shas = driver | seam): clean 1f57a8f6 | c2b71723 all pass; rev 0bf5fabc | bc961b70, terms 3e45123c | e537e166,
+  startent 00f4a843 | 6f107967, startrcpt 0170ad4b | 4195fdd6, tupleorder d70a6b1e | 9788c6b9, tupleextra 961ae686 |
+  4b878ac2, cas0 68b24ab4 | 905ff5cb, casoff 74a61a7a | 39d8da5b, newest 3b38db78 | e03f11de, prefix 4ac34881 |
+  d3799fee, ovent 23ce9050 | c2b71723, ovrcpt 594949a9 | c2b71723, ovheads ff71c283 | 07756a29, c07miss 9dda0080 |
+  2ff00a6f, p17miss 3733d0cc | 019bb16b, offer d8488754 | 03d05a4b, idcmp d5d4d41a | 85c32d4a = the kill sets above,
+  case + seam row alike.
 - The mutants regenerate from `.scratch/u4/w3/storewalk/a1/a1c-patches.py` (`list | check DIR | apply NAME`; build +
   freeze recipes `a1c-build-job.sh` + `a1c-post-job.sh`, beside the SW-A1 M4 plants and the a2/a3/a6/a7
   re-derivations); scratch until the `.agent/deferred.md` row "Section A case mutants + M4 plants" lands.
