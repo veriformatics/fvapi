@@ -1,5 +1,7 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract
 
+Status: v1 under revision (consultant-74, `.scratch/u4/w3/n26/consultant-74.md`). Rule 2 + the owner table are unsound: steward A64 already puts each reply's wrapper + final emission under the owner bound L(t) ≤ B per reached phase (`.scratch/u4/w3/n26/consultant-73.md` R-1 "Owner vs wire"). Rules 1 + 3, the chunk step (Valid is not monotone in c), page fit, the pairs and N26c = revise. N26a (pure refinement, lane dc0329a8) stands; N26b waits for v2 + the user's ruling on observation-reply emission.
+
 Row = `docs/contracts/U4A-storewalk.md` `| SW-N26 |` (FROZEN). Tables = E-A24b, E-A25b, E-A57 (lane
 `docs/contracts/U4-tables.md`). Steward = A64 (consultant-73: R-1 keep the frozen soft inline guards; R-2 + R-3 =
 E-A57 §§2–3; no blind expectation change). Tier: kernel (dev-model diagnostic driver + proofs). Law:
