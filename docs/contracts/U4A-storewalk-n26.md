@@ -1,7 +1,8 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v2 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
-reply emission" (`Decisions`: stream every observation reply from the frozen source). N26a (pure refinement of the
+Status: v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+reply emission" (`Decisions`: stream every observation reply from the frozen source) + consultant-76's preliminary
+leads (held-fit entry, one digest at a time, no sparse-then-exact hybrid, explicit id precedence). N26a (pure refinement of the
 frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Independent consultant pass on v2 owed before
 N26b code (`.agent/review.md` row "SW-N26 unit contract + charge model").
 
@@ -17,8 +18,12 @@ Parts, each its own red-first lane chain, in order:
 - N26-H held-limit corrective (behavior change by ruling: E-A25b "All V15 limits stay real", A64 R-2 item 1): every
   capture (inline observe, inline + compact stop, paged start) checks the held events count ≤ eventLimit, the model's
   windowCount ≤ windowLimit and E ≤ B before it selects or advertises anything; a failure = rc70 `observation_limit`
-  after the earlier typed guards. Red arm = `.scratch/u4/w3/n26/windows-lead.py` (frozen driver 714bf6de: windows = 1 +
-  an empty import (4 windows) + a forced observe returns a descriptor).
+  after the earlier typed guards. Order: on a path that may answer inline (ordinary observe, a reached cut) the held
+  check precedes the inline selection; on a path that starts a transfer the id check (`diagnostic_id_overflow`) precedes
+  the held check, as frozen (a forced or epoch-paged observe: id → held → start). A held excess that already exists
+  (B = 1 with E = 2, a closed reconfigure below the retained E or windows) is refused without any new diagnostic
+  ownership. Red arm = `.scratch/u4/w3/n26/windows-lead.py` (frozen driver 714bf6de: windows = 1 + an empty import
+  (4 windows) + a forced observe returns a descriptor).
 - N26s streamed emission (user ruling): a bounded-block canonical emitter for the six observation reply kinds.
 - N26b paged start + pages from the frozen source.
 - R1-c corrective (the hard V01 header cap on the inline observe reply), after N26b's start.
@@ -47,7 +52,7 @@ release like success):
 | source | the frozen machine (keyed tables, ack `Hist`) or the pure ack log; the paused operation's accepted list | 0 incremental only while shared with the state's current owner through the transfer's last use (rule 3); a Fresh(config) machine (a model observe on a model-less state, `DevRuntime.lean:677–678`) = its own charge | the capture's start | the transfer's release |
 | transfer | id, kind, chunk, the 15 (name, total, frontier) triples, the descriptor (`start`), the retry key | T = descriptor print size + 15 × the totals' + frontiers' widths + the retry key (0 when it is the state's pending request object, else its print size) | at start, before the transfer is stored | diagnostic-release; continue / crash at the matching stop; close; `capture_ack`; replacement by a later start |
 | setup | the count pass: candidate counters, per-file running widths, the cursor stack | its scratch, a fixed bound × candidates (M ≤ 92) | before the pass | the pass's end |
-| page work | the window's cursor + one item value at a time; per attachment its digest (32 B) + id | the largest item value + 1,024 × (32 + 34) B | before the window | the request's end |
+| page work | the window's cursor + one item value at a time + one SHA-256 state and one digest at a time (each blobs entry hashes its part as it is emitted; the bytes are streamed again after the header) | the largest item value + one hash state + one digest + one id | before the window | the request's end |
 | stream | the emitter's state: a block buffer of at most K_s bytes + the JSON nesting stack | K_s + depth × a fixed frame | before the first byte | `writeFrame`'s end |
 | retry compare | the identical-request test (`print header == print transfer.request`, `DevRuntime.lean:955–956`) | replaced by a structural equality over the decoded values (no print); if kept, both printed sizes | before the compare | its end |
 | close-drain first frame | the first private paused frame's state while `closeStore` builds the second | its transfer + reply, until the second's reservation, or 0 with a proof that the first format is skipped and the emitted outcome, ids and error order are unchanged | the first format | the second's reservation |
@@ -72,8 +77,10 @@ Rules:
    frozen before the run; never a consequence of these theorems.
 
 Theorems owed (N26c), over the shipped functions:
-- C-phase: on every reached capture transition (planner, cursor, digest pass, emitter, write, release) each acquisition
-  follows a sufficient reservation and L(t) ≤ B; no old version, frame or copy escapes its owner.
+- C-phase: from a held-fit entry (L(entry) = E + the source's own charge ≤ B, events ≤ eventLimit, windows ≤ windowLimit,
+  checked by N26-H before any diagnostic allocation), on every reached capture transition (planner, cursor, digest pass,
+  emitter, write, release) each acquisition follows a sufficient reservation and L(t) ≤ B; no old version, frame or copy
+  escapes its owner. A held excess on entry = N26-H's refusal, outside this theorem (no new ownership is acquired).
 - C-ret: every reached state with a live observation transfer has E + T + (the source's own charge) ≤ B.
 - C-frame: each emitted observation reply meets its wire comparator (rule 2(b)).
 - C-exact: each count = its emitted frame's (H, D, count); the streamed bytes = the canonical print of the frozen reply.
@@ -97,8 +104,9 @@ theorems stay about the frozen soft guards; N26s changes how the selected frame 
   it (`H` line from the count, header blocks, count line, per attachment its id/length line + its bytes streamed from the
   source slice in ≤ K_s blocks). The drain loop = trusted thin IO (as `writeFrame`).
 - Canonical order: object members in sorted key order (the fixed schemas' key orders are static); the outer `blobs`
-  (and the inline observation's inner `attachments`) precede the rest ⇒ a digest pre-pass over the attachments' source
-  bytes (≤ 1,024 × 32 B), streaming SHA-256 per attachment (premise S below).
+  (and the inline observation's inner `attachments`) precede the rest ⇒ each metadata entry hashes its attachment's
+  source bytes as it is emitted (one SHA-256 state + one digest at a time; the inner `attachments` list hashes them
+  again), and the attachment bytes are streamed a second time after the header (premise S below).
 - Proofs: (i) `emit` = the bytes of `print (completeHeader frozenHeader frozenAttachments)` for each reply kind, over
   every machine with `RuntimeInv` (the frozen value = the N26a / N26b oracles); (ii) attachment bytes = the frozen
   attachments' bytes in order; (iii) H = the printed size (N26a's counts: `completed_size`, `stop_pageCost`); (iv) each
@@ -138,11 +146,12 @@ Start (`startObservation`), in order:
    stop) H ≤ C ∧ every section's largest singleton page and terminal page ≤ C ∧ the owner predicate at the start (E + T(c)
    + setup ≤ B; page work + stream + T ≤ B − E at every later page step). 65,536 when Feasible; else the first Feasible of
    the sparse candidates in descending order: (C − 467, C − 381] ∩ [1, 65,535], C − 467, 9,999, 999, 99, 9
-   (467 = consultant-74 / A64's strict bound on a singleton data page's overhead). Completeness: a theorem that the
-   largest Feasible c lies in that set (consultant-74 Q5's proof under decimal bands, here with the owner predicate's
-   page-step term independent of c under streaming); until it is proved, an exact descending search over the rest of
-   [1, 65,535] runs before rc70. No candidate Feasible ⇒ rc70 `observation_limit` (after the earlier guards: id
-   exhaustion and the held limits keep their own outcome).
+   (467 = consultant-74 / A64's strict bound on a singleton data page's overhead), used only once a domination theorem
+   is proved: every Feasible c is ≤ some Feasible candidate (consultant-74 Q5's decimal-band argument, here with the
+   owner predicate's page-step term independent of c under streaming); then the first Feasible candidate = the largest
+   Feasible c. Until that theorem holds, the search is the exact descending scan of [1, 65,535] (no sparse shortcut:
+   a sparse success could skip a larger Feasible c). No c Feasible ⇒ rc70 `observation_limit` (after the earlier guards:
+   id exhaustion and the held limits keep their own outcome).
 5. The transfer is stored with frontiers 0; the reply = the descriptor (streamed, N26s).
 
 Page (`diagnosticPage`, observation): the window = up to 1,024 items from `position`, produced from the source (rows
