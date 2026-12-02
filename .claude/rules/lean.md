@@ -20,7 +20,9 @@ paths:
 - `rcases h : f _ … with …` leaves `_` as an unresolved metavariable that never matches the goal ⇒ spell the argument or `split at` the unfolded bind chain.
 - `decide` needs a closed goal with a `Decidable` instance: free variables → `show` the closed literal form first; spec predicates without an instance (spec `present`) → `show` the native Bool form, then `rw [decide_eq_false_iff_not]`. `native_decide` adds an axiom outside {propext, Classical.choice, Quot.sound} ⇒ never.
 - `@[simp] presentExact` rewrites native `present` into spec `present` inside any `simp` ⇒ a later `decide` meets the instance-less spec form.
-- A production lambda that a proof cannot restate → state the lemma over an arbitrary predicate and `rw [lemma]`: `rw` unifies the goal's own lambda (precedent `SnapshotCollections.find_index`).
+- A production lambda that a proof cannot restate → state the lemma over an arbitrary predicate and `rw [lemma]`: `rw` unifies the goal's own lambda (precedent `SnapshotCollections.find_index`). An equation hypothesis on that lambda (`∀ acc x, step acc x = …`) becomes a side goal after the main goal, closed by `intro acc x; rfl` (precedent `N26Size.foldl_triple`).
+- A private structure of another module: `{}` / `{ … }` fails ("constructor … is marked as private") ⇒ `open private M.S.mk from M` + `M.S.mk …`.
+- A `do` block's `for` over a list with `let mut` state: after `unfold f; dsimp only` the loop reads `forIn xs s₀ fun x s => pure (ForInStep.yield …)` over a `Prod` state ⇒ `rw [List.forIn_pure_yield_eq_foldl]` gives `List.foldl`; a restated step closes the rest by `rfl` (precedent `N26Size.windows_eq`).
 - Inside `case X =>`, a nested `cases … with` puts each `| ctor =>` arm on its own line, indented past `case`.
 - Private structure fields opened with `open private` → apply the full name (`Fvapi.Store.CandidateData.objects data`); dot notation `data.objects` fails.
 - Formal premises that stay visible by ruling (E-A28 `Sha256Output32`, the validated node caller) are theorem arguments, never axioms or `sorry`.
