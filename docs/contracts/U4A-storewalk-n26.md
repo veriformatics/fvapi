@@ -1,6 +1,6 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v2.2 = the v2.2 amendments at the end (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+Status: v2.3 = the v2.3 amendments at the end (consultant-78's rulings in MAIN's text; consultant-78's pass on that text owed before N26s c2b code) + v2.2 = the v2.2 amendments before them (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
 reply emission" (`Decisions`: stream every observation reply from the frozen source) + consultant-76's preliminary
 leads (held-fit entry, one digest at a time, no sparse-then-exact hybrid, explicit id precedence). N26a (pure refinement of the
 frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Independent consultant pass on v2 owed before
@@ -245,3 +245,32 @@ peaks = the derived peak ±1, fixed before grading, never regauged after a red.
   pinned soft-seam oracle; route-dependent order as stated in Parts.
 - Register: `N22Unique.RuntimeInv` gives singleton tables + file ids alone; owner and schema bounds come from
   derived reached-source facts, never from it.
+
+## v2.3 amendments (consultant-78, `.scratch/u4/w3/n26/consultant-78.md`, in MAIN's text; binding over the text above)
+
+- Page work (replaces its owner row; Q1 + Q2): it holds the current source cursor(s), count / plan scalars, any retained
+  row descriptors + read temporaries, and at emission one constructed item / fragment with its hash + id temporaries.
+  At phase t: P(t) = cursorCount(t) + rows(t) + extraRead(t) + currentItem(t) + hashId(t), each distinct live object
+  once. rows(t) = every live new row descriptor (constructor + owned scalar / byte fields) + every new containing slot /
+  spine; only references into already owned frozen backing are 0, a bare borrow's slot is not. extraRead = the
+  simultaneously live traversal, append, slice, reversal, conversion / refill storage + handoffs; scalar totals are
+  threaded, never a retained width list. Widths bind to a named layout (packed fixed-width scalar fields, or the
+  transfer's decimal-width convention). Reserve before reading / allocating; release at last use (failed count / refill,
+  abort, partial write included); a cache retained across passes lives through its last consumer. The total with the
+  live epoch / source, transfer / frontier, stream / writer owners ≤ B at each phase (not the sum of separate maxima).
+- Readers (Q2 + Q5): every section reader is bounded by its selected slice, not by an overlapping bucket's history:
+  directory_pending_bindings (`histIndexed`) + data (`pendingImages`) walk the shared newest-first spine with remaining
+  counts and keep the selected slice alone (absolute version / file / part ordinals + empty versions kept);
+  file_windows reads the history's cached size. A Std-specific resumable cursor is optional; a bounded reader for every
+  section and legal retry is not.
+- Rows + batching (Q3 + Q4): one fused source read per page + a fixed number of passes over its retained rows meets
+  the FROZEN work clause (visits with multiplicity). The full window (w rows) is retained only on a proved fit of the
+  phase peaks (source, every legal frontier, writer); otherwise a smaller proved bounded scan / re-emission schedule
+  for the same wire-max k, b chosen from the residual headroom before the read; the schedule joins w2's Feasible(c).
+- files (Q6): a files item is counted by its closed-form width (`ObserveRows.fileWidth`: the item printed with a
+  64-zero digest = 126 + the decimal digits of the file length, its id always 32 hex digits): no digest, no body copy
+  before the decision; at emission its digest is streamed over bounded chunks of the whole borrowed file (premise S).
+  The whole-file length bound (≤ maxNumber) is an N26c owner-proof premise (derived on reached sources or validated at
+  admission). MAIN ruling (deviates from Q6's bridge for the shipped driver): N26s c2a (lane a823cb45) keeps the frozen
+  one-shot item past maxNumber (no store holds 2^53 bytes), so its byte theorems carry no length premise; N26c's owner
+  bound keeps the bridge.
