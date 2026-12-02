@@ -1,6 +1,6 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+Status: v2.2 = the v2.2 amendments at the end (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
 reply emission" (`Decisions`: stream every observation reply from the frozen source) + consultant-76's preliminary
 leads (held-fit entry, one digest at a time, no sparse-then-exact hybrid, explicit id precedence). N26a (pure refinement of the
 frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Independent consultant pass on v2 owed before
@@ -217,3 +217,31 @@ peaks = the derived peak ±1, fixed before grading, never regauged after a red.
   `diagnostic_id_overflow` before the second emission (a typed seam seeds the counter; the wire cannot).
 - Controls (consultant-74 Q9 + Q10): forecast-only cut = zero format calls; an inline twin; no id consumption on a
   refused start; a competing first-real-error.
+
+## v2.2 amendments (consultant-77, `.scratch/u4/w3/n26/consultant-76.md`; binding over the text above)
+
+- Canonical key order (N26s): members are emitted in sorted key order per reply kind — page + inline observe
+  reply: `blobs`, `decision`, `op`, `result`; inline + compact stopped reply: `acknowledged` |
+  `acknowledged_count`, `blobs`, `decision`, `observation`, `op`, `stopped`. Each `blobs` / inner
+  `attachments` entry hashes its attachment's source bytes as it is emitted: one SHA-256 state + one digest at a
+  time, no digest list; the attachment bytes are streamed again after the header (premise S = E-A58, lane
+  a571580c). Borrowed event values print in their stored member order (`Json.print`); byte parity never assumes a
+  canonical event shape.
+- Rule 2(a) phases include the writer's whole V01 drain (length line, header blocks, count line, each attachment's
+  line + streamed bytes) and every guard refusal and failed write. Budgets at the soft boundaries: R1-b leaves 592 B
+  and R1-a 908 B for all co-held diagnostic work (emitter state, block buffer, item value, hash state, digest,
+  cursor); the proof bounds that sum, not only each block.
+- Owner ledger additions: the inline sizer's distinct-body set (≤ 1,025 borrowed byte-list references + its nodes);
+  hash temporaries; the old + new frontier arrays during a page's frontier update; the frozen source and any old
+  pin through their actual last use; a Fresh(config) machine reserved before it is built. The pure non-paged
+  observe keeps its fixed empty inline branch (`DevRuntime.lean:670–675`).
+- Feasible(c) includes the required control replies (release, capture_ack) and every legal frontier with its
+  owners. The exact search may test up to 65,535 candidates: its work is priced per candidate (repeat scans,
+  reseeks, owner tests), separately from the states held at once. rc70 ⇒ no c Feasible only on the no-choice path.
+- R3-c is a wire-only selector seam (retained E + bare descriptor + retry key + 15 totals/frontiers ≥ 725 B > 706 B
+  at every c): never a driver positive; its driver arm is a genuine no-choice negative.
+- C-phase also covers guard refusals, failed writes and the old live transfer at a second-format or retry entry.
+- N26-H: already decided by the tables (E-A25b, A64 R-2; no table or blind change); its own outer theorem beside the
+  pinned soft-seam oracle; route-dependent order as stated in Parts.
+- Register: `N22Unique.RuntimeInv` gives singleton tables + file ids alone; owner and schema bounds come from
+  derived reached-source facts, never from it.
