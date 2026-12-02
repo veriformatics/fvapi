@@ -19,20 +19,22 @@ ci_missing() {
         | if length == 1 then empty else $s end' "$@" <<<"$doc"
 }
 
-# Watches run $1 until it completes, at most 5 watches: `gh run watch` can exit nonzero while the
-# run is still going (an API error mid-watch). Prints the last watch's rc; a run still incomplete
-# after the last watch keeps unfinished jobs, which ci_missing reports (fail closed).
+# Waits for run $1 to complete by status polls (at most CI_GATE_POLLS × CI_GATE_RETRY_SLEEP s):
+# `gh run watch` can return while the run still goes (an API error mid-watch; five early returns
+# once judged a running gate red). Prints 0 = completed (ci_missing then judges its jobs), 1 = still
+# incomplete (its unfinished jobs fail ci_missing: fail closed).
 watch_run() {
-    local id="$1" rc=1 status
-    for _ in 1 2 3 4 5; do
-        gh run watch "$id" --exit-status --interval 15 >/dev/null
-        rc=$?
+    local id="$1" status=unread
+    for _ in $(seq "${CI_GATE_POLLS:-480}"); do
         status="$(gh run view "$id" --json status --jq .status)" || status=unreadable
-        [[ "$status" == completed ]] && break
-        printf 'ci-gate: run %s %s after watch rc %d; watching again\n' "$id" "$status" "$rc" >&2
+        if [[ "$status" == completed ]]; then
+            printf '0\n'
+            return
+        fi
         sleep "${CI_GATE_RETRY_SLEEP:-15}"
     done
-    printf '%s\n' "$rc"
+    printf 'ci-gate: run %s %s after the last poll\n' "$id" "$status" >&2
+    printf '1\n'
 }
 
 main() {
@@ -57,9 +59,14 @@ main() {
     }
     git push -f -q origin "HEAD:refs/heads/$branch" || exit 2
 
+    # GitHub's filtered run list can lag behind the run (listed unfiltered for minutes before a
+    # branch or commit filter finds it): the recent runs are searched by commit + branch too.
     id=""
     for _ in $(seq 60); do
         id="$(gh run list -b "$branch" -c "$sha" -w gate -L 1 --json databaseId --jq '.[0].databaseId // empty')"
+        [[ -z "$id" ]] && id="$(gh run list -L 50 --json databaseId,headSha,headBranch,workflowName |
+            jq -r --arg s "$sha" --arg b "$branch" \
+                '[.[] | select(.headSha == $s and .headBranch == $b and .workflowName == "gate")][0].databaseId // empty')"
         [[ -n "$id" ]] && break
         sleep 5
     done
