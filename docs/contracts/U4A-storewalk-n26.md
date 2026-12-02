@@ -1,193 +1,210 @@
-# U4A store walk SW-N26 — bounded observation capture: unit contract
+# U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v1 under revision (consultant-74, `.scratch/u4/w3/n26/consultant-74.md`). Rule 2 + the owner table are unsound: steward A64 already puts each reply's wrapper + final emission under the owner bound L(t) ≤ B per reached phase (`.scratch/u4/w3/n26/consultant-73.md` R-1 "Owner vs wire"). Rules 1 + 3, the chunk step (Valid is not monotone in c), page fit, the pairs and N26c = revise. N26a (pure refinement, lane dc0329a8) stands; N26b waits for v2 + the user's ruling on observation-reply emission.
+Status: v2 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+reply emission" (`Decisions`: stream every observation reply from the frozen source). N26a (pure refinement of the
+frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Independent consultant pass on v2 owed before
+N26b code (`.agent/review.md` row "SW-N26 unit contract + charge model").
 
 Row = `docs/contracts/U4A-storewalk.md` `| SW-N26 |` (FROZEN). Tables = E-A24b, E-A25b, E-A57 (lane
 `docs/contracts/U4-tables.md`). Steward = A64 (consultant-73: R-1 keep the frozen soft inline guards; R-2 + R-3 =
-E-A57 §§2–3; no blind expectation change). Tier: kernel (dev-model diagnostic driver + proofs). Law:
-`.claude/rules/store.md` (frozen functions = oracles, twins beside them + refinement theorems),
-`.claude/rules/suites.md`, `.claude/rules/tierb-reversal.md` (C2 approval rows name the equivalence theorem).
+E-A57 §§2–3; "Owner vs wire": the owner bound covers each reply's wrapper + final emission). Tier: kernel (dev-model
+diagnostic driver + proofs). Law: `.claude/rules/store.md` (frozen functions = oracles, twins beside them + refinement
+theorems), `.claude/rules/suites.md`, `.claude/rules/tierb-reversal.md` (C2 approval rows name the equivalence
+theorem).
 
-Parts, each its own red-first lane chain:
-- N26a inline: count-only decision, one materialization (pure refinement of the frozen inline branches).
-- R1-c corrective: the V01 header cap on the inline observe reply (E-A57 §1; behavior change by ruling).
-- N26b paged start + pages from the frozen source (E-A57 §§2–3; behavior changes by ruling).
-- N26c owner + lifetime theorems over the result (the charge model below).
+Parts, each its own red-first lane chain, in order:
+- N26a inline count-only decision (done).
+- N26-H held-limit corrective (behavior change by ruling: E-A25b "All V15 limits stay real", A64 R-2 item 1): every
+  capture (inline observe, inline + compact stop, paged start) checks the held events count ≤ eventLimit, the model's
+  windowCount ≤ windowLimit and E ≤ B before it selects or advertises anything; a failure = rc70 `observation_limit`
+  after the earlier typed guards. Red arm = `.scratch/u4/w3/n26/windows-lead.py` (frozen driver 714bf6de: windows = 1 +
+  an empty import (4 windows) + a forced observe returns a descriptor).
+- N26s streamed emission (user ruling): a bounded-block canonical emitter for the six observation reply kinds.
+- N26b paged start + pages from the frozen source.
+- R1-c corrective (the hard V01 header cap on the inline observe reply), after N26b's start.
+- N26c the owner, phase + lifetime theorems over the result.
 
-Frozen oracles: `ModelObserve.encode`, the pre-N26 bodies of `DevRuntime.observe` (model arm) and
-`ModelOps.pausedFrame`, `DevRuntime.startObservation`, `ModelCapture.sections` + `materialized`,
-`DevTransfer.{dataSection, fileItems, fitPage, pageValue, pageAttachments}`. Export transfers (X3/X4) keep their
-eager path, owner and limits.
+Frozen oracles: `ModelObserve.encode`, `ModelOps.inlineStopFrozen` + `pausedFrameWith inlineStopFrozen`, the pre-N26
+`DevRuntime.observe` (= `observeWith (encode ∘ project)`), `DevRuntime.startObservation`, `ModelCapture.sections` +
+`materialized`, `DevTransfer.{dataSection, fileItems, fitPage, pageValue, pageAttachments, pageCost}`,
+`DevProtocol.{completeHeader, writeFrame}`. Export transfers (X3/X4) keep their eager path, owner and limits.
 
-## Charge model (Part C statement)
+## Charge model (Part C)
 
-MAIN ruling inside A64's envelope ("the owner/emitter construction and proof" = MAIN's open decision). Independent
-consultant pass owed (`.agent/review.md`).
+Units = logical bytes: a JSON value counts its canonical printed size; a byte buffer its length; a borrowed reference
+into the frozen source 0; distinct serialized byte arrays their exact lengths, even where native storage shares them.
+Native object, allocator and FFI overhead = a measured residual (rule 4), never a logical term. B =
+`observation_limits.bytes` (`machine.byteLimit`; pure backend `config.observationBytes`); C = min(B, 16 MiB). A frame F
+= (completed header, attachments): H(F) = printed size of `completeHeader header attachments`, D(F) = Σ attachment
+lengths (V01 length + count lines excluded: E-A24b Paging).
 
-Units = logical bytes: a JSON value counts its canonical printed size `(print v).size`; a byte buffer its length; a
-reference into the frozen source 0. A reply frame F = (header, attachments): H(F) = printed size of
-`completeHeader header attachments`, D(F) = Σ attachment lengths, cost(F) = H(F) + D(F) (V01 length + count lines
-excluded: E-A24b Paging). B = `observation_limits.bytes` (`machine.byteLimit`; pure backend
-`config.observationBytes`); C = min(B, 16 MiB).
+Owners (each: what it holds, its charge, the event that reserves it, the event that releases it; error and abort paths
+release like success):
 
-| owner | holds | charge | limit | reserved | released |
-|---|---|---|---|---|---|
-| epoch | `machine.events` | E = `machine.eventBytes` | E ≤ B | `ModelIO.emit`, before the append (unchanged) | `capture_ack` (`acknowledgeEpoch`) |
-| source | the machine (keyed tables, ack `Hist`), the paused operation's accepted list; pure backend: the state's ack `Hist` | 0 = one version, shared with the live state | — | — | — |
-| transfer | descriptor value, section totals, chunk size, frontiers, the originating request | T = printed size of the descriptor (`Transfer.start`) | E + T ≤ B | at start, before the transfer is stored | diagnostic-release; continue / crash with the matching stop; close; `capture_ack`; replacement by a later start |
-| frame | the reply under construction for the current request: values, attachment copies, completed header, its serialization | per reply kind | per reply kind | by a count, before any of its values or bytes exists | end of that request's `writeFrame` |
-| scratch | count + setup state: ≤ 1,025 borrowed body references, running integers, one item value at a time | 0 retained content | — | — | end of the count |
-
-Frame limits per reply kind:
-- inline observe: selection charge = printed inner observation (its attachment metadata included) + distinct raw
-  attachment bytes ≤ C, ≤ 1,024 attachments (E-A57 §1 = the frozen guard); and H ≤ 16 MiB (V01; R1-c: over ⇒ the
-  paged alternative, no oversized header).
-- inline stop: the same selection charge; and H ≤ 16 MiB ∧ cost ≤ 16 MiB for the complete stopped frame (frozen).
-- continue: no observation frame of its own (the nested normal reply, unchanged).
-- observation descriptor (observe start, compact stop): cost ≤ C (E-A57 §2).
-- observation page: the longest complete-item prefix with ≤ 1,024 items + attachments, H ≤ C, cost ≤ C (comparator
-  unchanged); the empty terminal page: cost ≤ C.
+| owner | holds | charge | reserved | released |
+|---|---|---|---|---|
+| epoch | `machine.events` | E = `machine.eventBytes` (pure 0; fresh model 2) | E-A37's event subsystem at `ModelIO.emit` (the event's own construction precedes its append = that subsystem's charge) | `capture_ack` |
+| source | the frozen machine (keyed tables, ack `Hist`) or the pure ack log; the paused operation's accepted list | 0 incremental only while shared with the state's current owner through the transfer's last use (rule 3); a Fresh(config) machine (a model observe on a model-less state, `DevRuntime.lean:677–678`) = its own charge | the capture's start | the transfer's release |
+| transfer | id, kind, chunk, the 15 (name, total, frontier) triples, the descriptor (`start`), the retry key | T = descriptor print size + 15 × the totals' + frontiers' widths + the retry key (0 when it is the state's pending request object, else its print size) | at start, before the transfer is stored | diagnostic-release; continue / crash at the matching stop; close; `capture_ack`; replacement by a later start |
+| setup | the count pass: candidate counters, per-file running widths, the cursor stack | its scratch, a fixed bound × candidates (M ≤ 92) | before the pass | the pass's end |
+| page work | the window's cursor + one item value at a time; per attachment its digest (32 B) + id | the largest item value + 1,024 × (32 + 34) B | before the window | the request's end |
+| stream | the emitter's state: a block buffer of at most K_s bytes + the JSON nesting stack | K_s + depth × a fixed frame | before the first byte | `writeFrame`'s end |
+| retry compare | the identical-request test (`print header == print transfer.request`, `DevRuntime.lean:955–956`) | replaced by a structural equality over the decoded values (no print); if kept, both printed sizes | before the compare | its end |
+| close-drain first frame | the first private paused frame's state while `closeStore` builds the second | its transfer + reply, until the second's reservation, or 0 with a proof that the first format is skipped and the emitted outcome, ids and error order are unchanged | the first format | the second's reservation |
 
 Rules:
-1. Reserve before allocate. Each frame kind's cost comes from a count over the frozen source (exact canonical
-   widths; no value, print buffer, hash or byte copy), the limit is decided on the count, the frame is built once
-   after the decision, and the count equals the built frame's cost by theorem. A refused count builds nothing.
-2. Retained = E + T ≤ B. A frame is never added to the retained sum, and no item, part or image list survives a
-   request: the transfer holds totals + frontiers. Grounds: E-A25b states two comparisons ("bytes bounds retained
-   diagnostic event/materialization/iterator/page ownership; each complete emitted observation page's canonical
-   header+attachments also fits bytes and 16MiB"), and blind
-   `D-model-paged-image-over-16MiB-real-selected-bytes` (TestsU4 934bc19 `cases_epochs.py:269–283`; profile bytes =
-   16,777,216 = C) needs data pages that fill C beside a nonempty epoch — one sum E + T + cost ≤ B would refuse a
-   case A64 keeps.
-3. One source version. While an observation transfer is live, the state's machine (pure: its ack log) is the
-   transfer's source; every operation that changes either releases the transfer first.
-4. Logical ≠ native. A frame's content counts once across its representations (value tree, completed header, print
-   buffer, stream writes). The V01 writer's native factor + the count pass's transient garbage = native evidence at
-   the combined checkpoint against a threshold frozen before the run, never a consequence of these theorems.
+1. Reserve before allocate. Each accepted plan has the exact (H, D, attachment count) of the canonical frame it emits;
+   the soft selector charges (A64 R-1) are separate. A rejected plan may stop on a certified lower bound over the limit.
+   Counts use borrowed inputs, scalar widths and the pre-reserved scratch of the setup / page-work owners; no
+   provisional frame, output array, payload copy, SHA digest of a body or full print exists before the decision.
+2. Two simultaneous predicates: (a) owner — at every reached phase t of a capture (start, count, window, digest pass,
+   emission, write, release), L(t) = the sum of the owners alive at t ≤ B, actual sharing counted once and distinct
+   copies separately; a borrowed or streamed source byte is not a copy; (b) wire — each emitted frame meets its kind's
+   comparator: inline observe = the frozen soft guard (inner + raw ≤ C, ≤ 1,024 attachments) + H ≤ 16 MiB (R1-c);
+   inline stop = the soft guard + H ≤ 16 MiB ∧ H + D ≤ 16 MiB (frozen); descriptor + compact stop: H ≤ C; page: the
+   longest complete-item prefix with ≤ 1,024 items + attachments, H ≤ C, H + D ≤ C; terminal page: H ≤ C. A wire-max
+   prefix is never shortened to meet (a): streaming makes (a) independent of the frame's length.
+3. Source: zero incremental backing only for proven sharing with the current source owner through final use. Fresh(config),
+   the state's model, the pure ack log and the paused accepted list are handled separately. A request that changes the
+   machine, the ack log or the paused operation while a transfer is live is refused (busy `diagnostic_active`) or
+   releases the transfer before its change (the dispatch census = consultant-74 Q2); no old version survives a change.
+4. Logical ≠ native: the native factor + allocator residuals = evidence at the combined checkpoint against thresholds
+   frozen before the run; never a consequence of these theorems.
 
 Theorems owed (N26c), over the shipped functions:
-- C-ret: every reached state with a live observation transfer has E + T ≤ B.
-- C-frame: each observation reply the driver returns meets its frame limit (inline observe, inline stop, descriptor,
-  compact stop, page, terminal page).
-- C-exact: each count = its built frame's cost (N26a: the selection charge, the stop + observe wrapper counts;
-  N26b: descriptor + page counts).
+- C-phase: on every reached capture transition (planner, cursor, digest pass, emitter, write, release) each acquisition
+  follows a sufficient reservation and L(t) ≤ B; no old version, frame or copy escapes its owner.
+- C-ret: every reached state with a live observation transfer has E + T + (the source's own charge) ≤ B.
+- C-frame: each emitted observation reply meets its wire comparator (rule 2(b)).
+- C-exact: each count = its emitted frame's (H, D, count); the streamed bytes = the canonical print of the frozen reply.
 - C-src: rule 3 as an invariant of the dispatch.
-- C-close: close-drain's two formats — the first reply's frame ends before the second's reservation; the first
-  transfer is released before the second's reservation; ids + error order unchanged (counter 1 ⇒ visible id 2, next
-  3; counter 2^128 − 1 ⇒ `diagnostic_id_overflow` before the second emission).
+- C-close: both close-drain render modes and both invocations: the first frame's owner ends before the second's
+  reservation (or is charged beside it), ids + error order unchanged (counter 1 ⇒ visible id 2, next 3; counter 2^128 − 1
+  ⇒ `diagnostic_id_overflow` before the second emission).
+- B3 (qualified): no allowed request on an advertised transfer is doomed by the proved diagnostic capacity, given its
+  validated source, ordinary I/O/FFI success and an unchanged valid state; independent typed, source, setup and capacity
+  failures keep their first-error order (E-A24b keeps fault outcomes).
 
-## N26a — inline, pure refinement
+## N26a — inline, pure refinement (done)
 
-- A1 sizer `ObserveSize.charge` / `fits` over the keyed tables. `N26Size.encode_fits` (lane b4acfe1a): the frozen
-  encode over the projection = if `fits` then some (restated value, arena attachments) else none; premise E-A28
-  `Sha256Output32` as a theorem argument.
-- A2 builder over the keyed tables: key-order folds, keyed exact-byte intern (first-use ids), pushes, one sha256 per
-  distinct attachment, no print. Under `N22Unique.RuntimeInv`: = the frozen value and attachments (value,
-  attachment order, ids, bytes).
-- A3 `encodeBy` = the sizer decides, the builder builds: = the frozen encode over the projection for every machine
-  with `RuntimeInv` (+ E-A28).
-- A4 stop-frame count: the complete stopped header's size + raw bytes from counts (pending, accepted, acknowledged,
-  inner observation, outer blobs) = the frozen `pageCost` of the built frame; decision = frozen.
-- A5 sites: `observe` (model, inline) + `pausedFrame` run the twins; each = its frozen body on every state whose
-  machine has `RuntimeInv`; the frozen bodies stay as proof-only oracles; premises are derived at the driver
-  (`MachineOK.persistence`), never tested at run time.
-- A6 early exit: `tallyCut` reads no further body once the bodies fix the decision (distinct raw bytes > C, or the
-  1,025th distinct body): `imageCut` leaves the counts as they are from then on. `N26Size.tallyCut_spec`: the same
-  decision as the exact `tally`, and = `tally` on a fit. A no-fit fixed by item sizes alone is decided at the end of
-  the count: rows visited, no further distinct body, nothing built.
-- A7 no behavior change: blind suite of record green on the new driver; c2-check pass, each changed or added closure
-  declaration with an approval row naming its A3 / A5 theorem; store smokes + Python driver checks.
-- A8 evidence: (i) the parity theorems `N26Build.encodeBy_eq`, `N26Sites.inlineStop_eq` / `pausedFrame_eq` /
-  `observe_eq`, `N26Reached.*` = the property test of a proved predicate (`.claude/rules/tests.md`); (ii) blind
-  suite of record + store smokes + Python driver checks on the wired driver; (iii) pairs R1-a, R1-b, R1-d = driver
-  cases `tests/store/model/n26-cases.py`, landing with the R1-c corrective; (iv) native cost cells (inline count =
-  no frozen-encoder entry, no build on a refused count, no body read after the cut; plants: the frozen encode
-  restored, a build before the count) = review row "SW-N26 acceptance": design owed to a scientist, graded at the
-  combined checkpoint on the closing driver (as SW-N8).
+A1–A8 as landed (lane dc0329a8 + c1639599; `.agent/review.md` row "SW-N26a statement faithfulness"). The parity
+theorems stay about the frozen soft guards; N26s changes how the selected frame is written, not which frame.
+
+## N26s — streamed emission (user ruling)
+
+- Emitter = a pure generator over the frozen source + the frame plan: `next : State → Option (ByteArray × State)`, each
+  block ≤ K_s bytes, its state = a cursor (rows visited) + the JSON nesting stack + the digest list; the IO writer drains
+  it (`H` line from the count, header blocks, count line, per attachment its id/length line + its bytes streamed from the
+  source slice in ≤ K_s blocks). The drain loop = trusted thin IO (as `writeFrame`).
+- Canonical order: object members in sorted key order (the fixed schemas' key orders are static); the outer `blobs`
+  (and the inline observation's inner `attachments`) precede the rest ⇒ a digest pre-pass over the attachments' source
+  bytes (≤ 1,024 × 32 B), streaming SHA-256 per attachment (premise S below).
+- Proofs: (i) `emit` = the bytes of `print (completeHeader frozenHeader frozenAttachments)` for each reply kind, over
+  every machine with `RuntimeInv` (the frozen value = the N26a / N26b oracles); (ii) attachment bytes = the frozen
+  attachments' bytes in order; (iii) H = the printed size (N26a's counts: `completed_size`, `stop_pageCost`); (iv) each
+  block ≤ K_s and the state ≤ the stream owner's charge.
+- Premise S (steward erratum owed, consultant-74 R text): for every admitted byte sequence and each legal decomposition
+  into bounded chunks in order, the pinned SHA-256 update/finish folded over the chunks = the pinned one-shot hash;
+  visible as a theorem argument (U3 FFI contract + differential controls + the blind reassembly), never an axiom.
 
 ## R1-c corrective (E-A57 §1)
 
 Frozen: inner + raw ≤ 16 MiB selects inline, the completed observe header > 16 MiB, `writeFrame` throws
 `response_header_limit` ⇒ rc70 `runtime_io`, no reply. Ruled: the completed observe header is counted before the
-build; over 16 MiB ⇒ the paged observe alternative. Red/positive pair R1-c below; its own lane commit pair, after
-N26b's start: the positive arm needs a start without the eager aggregate charge (the R1-c image's eager item bytes
-exceed B). The N26a parity theorems stay about the frozen soft guard.
+emission; over 16 MiB ⇒ the paged observe alternative. Lands after N26b's start (the positive arm needs a start without
+the eager aggregate charge). Proof shape: a corrected top-level branch theorem beside the pinned soft-seam oracle (the
+N26a parity theorems stay about the frozen soft guard; the corrected dispatch ≠ the pre-correction one on R1-c).
 
 ## N26b — paged start + pages from the frozen source
 
 Content oracle (proof-only for observation transfers): `ModelCapture.sections (source.map project) acks accepted c`
-= the 15 eager sections at chunk size c. Export keeps `DevTransfer.exportSections` + `fitPage` unchanged.
+= the 15 eager sections at chunk size c; restated as pure per-section lists (b1). Export keeps
+`DevTransfer.exportSections` + `fitPage` unchanged.
 
-Representation: a section = name + total + frontier; an observation transfer holds no item, part or image list: it
-holds the frozen source (the state's machine, else the state's ack log; the paused operation's accepted list), the
-chosen `chunkBytes` and the totals. Section order + names, the descriptor shape, ids and the page grammar = E-A24b /
-E-A25b unchanged.
+Representation: an observation transfer holds no item, part or image list: the frozen source (rule 3), the chosen
+`chunkBytes`, the 15 totals + frontiers, the descriptor, the retry key. Section order + names, the descriptor shape, ids
+and the page grammar = E-A24b / E-A25b unchanged.
 
 Start (`startObservation`), in order:
 1. The id check (`diagnostic_id_overflow` first, unchanged).
-2. One count pass over the source: every section's total (empty versions, ack + accepted, one part per zero-length
-   file included), every section's largest singleton page cost, and per chunk candidate the data total + its largest
-   singleton data page cost. Work = rows visited + file bytes reached (lengths); values = one item at a time.
-3. Chunk = the largest c ∈ [1, 65,536] with Valid(c); the candidates searched = 65,536, the band (C − K, C − 381],
-   C − K and 9, 99, 999, 9,999 (K = the proved bound on a singleton data page's overhead); no valid candidate ⇒ rc70
-   `observation_limit`, no descriptor.
-4. Valid(c) = E + T(c) ≤ B ∧ the descriptor reply's cost ≤ C (its actual wrapper: observe start, compact stop) ∧
-   every section's largest singleton page cost ≤ C ∧ every section's terminal empty page cost ≤ C.
-5. The transfer is stored with frontiers 0; the reply = the descriptor.
+2. The held limits (N26-H).
+3. One count pass over the source: every section's total (empty versions, ack + accepted, one part per zero-length file
+   included), every non-data section's largest singleton page cost and terminal page cost, per chunk candidate the data
+   total and its exact largest singleton data page cost (per file: the last part + the penultimate). Work O(R + D +
+   M·F): R = rows, version positions + escaped metadata bytes visited, D = byte-list cells traversed for lengths, F =
+   file occurrences, M = candidates tested; scratch O(M + cursor depth). Chronological `Hist` reads = counted two-pass
+   or reseek, never an uncharged reverse.
+4. Chunk: Feasible(c) = representable totals + ids ∧ the descriptor reply (its actual wrapper: observe start, compact
+   stop) H ≤ C ∧ every section's largest singleton page and terminal page ≤ C ∧ the owner predicate at the start (E + T(c)
+   + setup ≤ B; page work + stream + T ≤ B − E at every later page step). 65,536 when Feasible; else the first Feasible of
+   the sparse candidates in descending order: (C − 467, C − 381] ∩ [1, 65,535], C − 467, 9,999, 999, 99, 9
+   (467 = consultant-74 / A64's strict bound on a singleton data page's overhead). Completeness: a theorem that the
+   largest Feasible c lies in that set (consultant-74 Q5's proof under decimal bands, here with the owner predicate's
+   page-step term independent of c under streaming); until it is proved, an exact descending search over the rest of
+   [1, 65,535] runs before rc70. No candidate Feasible ⇒ rc70 `observation_limit` (after the earlier guards: id
+   exhaustion and the held limits keep their own outcome).
+5. The transfer is stored with frontiers 0; the reply = the descriptor (streamed, N26s).
 
-Page (`diagnosticPage`, observation): the window = the ≤ 1,024 items from `position`, produced from the source
-(rows skipped by count, values built for the window alone); count = the largest k ≤ window with H(k) ≤ C ∧
-H(k) + D(k) ≤ C on exact counted sizes; attachments = those k parts' bytes copied from the source lists; a file
-descriptor's sha256 = the streaming digest over ≤ 65,536-byte chunks.
+Page (`diagnosticPage`, observation): the window = up to 1,024 items from `position`, produced from the source (rows
+skipped by count from the section start or the transfer's stored cursor; reseek work counted); count = the largest
+k ≤ window with ≤ 1,024 attachments, H(k) ≤ C ∧ H(k) + D(k) ≤ C on exact counted sizes; H(k) is nondecreasing in k for
+the admitted observation schemas (consultant-74 Q7: every item ≥ 33 B except a `file_windows` item without `stable` ≥
+23 B, the dropped `next_position` ≤ 22 B) — proved, else every k is tested; the terminal page (position = total) is
+sized exactly; the frame is streamed (N26s): attachments = the k parts' bytes streamed from the source lists; a file
+descriptor's sha256 = the streaming digest (premise S).
 
 Predicates:
-- B1 content: every section range's items, parts, ids + hashes = the oracle's slice at the chosen chunk (a file's
-  digest = the oracle's under the visible premise "streaming digest = one-shot digest": native in U3 S3 + the blind
-  reassembly; table erratum owed for its visibility).
-- B2 page: count = the longest complete-item prefix under ≤ 1,024 items + attachments, H ≤ C, cost ≤ C;
-  `next_position` iff more remain; position = total ⇒ the exact empty page; the same request ⇒ the same reply.
-- B3 start soundness: a stored observation transfer has a nonempty fitting page at every position < total of every
-  section, a fitting terminal page, a descriptor reply within C and E + T ≤ B ⇒ no page request on it answers rc70.
-- B4 chunk: Valid(65,536) ⇒ 65,536; else the largest valid c; rc70 ⇒ no c ∈ [1, 65,536] is valid (a property test
-  against the brute-force reference until proved).
+- B1 content: every section range's items, parts, ids + hashes = the oracle's slice at the chosen chunk (digests under
+  premise S).
+- B2 page: count = the longest complete-item prefix under the wire comparator; `next_position` iff more remain;
+  position = total ⇒ the exact empty page; the same request ⇒ the same reply.
+- B3 start soundness (qualified, see N26c).
+- B4 chunk: Feasible(65,536) ⇒ 65,536; else the largest Feasible c; rc70 ⇒ no c ∈ [1, 65,536] is Feasible (after the
+  earlier guards).
 - B5 unchanged: export transfers, frontier / retry / release / abort / `capture_ack` / close / continue / crash
   lifecycle, ids, the first real error and its classification.
-- B6 behavior: blind suite of record green; pairs R2-a … R3-b + the close-drain controls as driver cases, each red
-  first where the ruled outcome differs from the frozen one.
+- B6 behavior: blind suite of record green; the pairs below as driver cases (`tests/store/model/n26-cases.py`), each
+  red first where the ruled outcome differs from the frozen one.
 
 ## N26c
 
-The charge-model theorems C-ret, C-frame, C-exact, C-src, C-close over the N26a + N26b functions.
+C-phase, C-ret, C-frame, C-exact, C-src, C-close + B3 over the N26a + N26s + N26b functions.
 
-## Red/positive pairs (A64; source predictions until run — a run that differs corrects the row with its evidence)
+## Red/positive pairs (A64 + consultant-74 Q9; source predictions until run — a run that differs corrects the row with
+its evidence)
 
-Base = the pinned `configure()` of TestsU4 `oracle.py:725–736`, only the named values changed; hex32(i) = the
-32-digit lowercase hex of ordinal i.
-- R1-a observe soft guard: model, inline, B = 910, import `nodes:[], acknowledgments:[], blobs:[]`, observe. Inner
-  910, completed observe header 1,090, raw 0 ⇒ inline (frozen = ruled); B = 909 ⇒ fallback. A plant selecting on the
-  completed header ≤ B falls back at 910.
-- R1-b paused soft guard: model, inline, B = 722, `cut(before.entropy, 1, role = store)` → `init`. Events 130,
-  inner 722, complete inline stop 1,043, compact stop 872 ⇒ inline stop, stop 1 (frozen = ruled). B = 721 ⇒ the
-  inner guard selects fallback and the 872-byte compact reply cannot fit ⇒ rc70 `observation_limit` (R2-b).
-- R1-c hard V01: model, inline, B = 16,777,216, max windows, import 45,491 root symlinks
-  `.fvapi-tmp-` + hex32(1..45,491) → `x`, observe. Inner + raw 16,777,198, completed header 16,777,505. Frozen:
-  rc70 `runtime_io`, no reply. Ruled: descriptor + complete pages.
-- R1-d attachment count: as R1-c's shape with targets `t` + hex32(i), 1,023 vs 1,024 symlinks (the two empty
-  directories share one empty body): 1,024 distinct bodies ⇒ inline, 1,025 ⇒ paged (frozen = ruled); exact ids +
-  order on the inline arm.
+Base = the pinned `configure()` of TestsU4 `oracle.py:725–736`, only the named values changed; hex32(i) = the 32-digit
+lowercase hex of ordinal i. Every positive arm needs an independently established owner fit (L ≤ B); caps on real
+peaks = the derived peak ±1, fixed before grading, never regauged after a red.
+- R1-a observe soft guard: model, inline, B = 910, import `nodes:[], acknowledgments:[], blobs:[]`, observe. Inner 910,
+  completed observe header 1,090, raw 0 ⇒ inline, streamed (frozen branch; the frozen writer held a 1,090-byte print);
+  B = 909 ⇒ fallback. A plant selecting on the completed header ≤ B falls back at 910.
+- R1-b paused soft guard: model, inline, B = 722, `cut(before.entropy, 1, role = store)` → `init`. Events 130, inner 722,
+  complete inline stop 1,043, compact 872 ⇒ inline stop, stop 1 (frozen = ruled); B = 721 ⇒ rc70 `observation_limit`.
+- R1-c hard V01: model, inline, B = 16,777,216, max windows, import 45,491 root symlinks `.fvapi-tmp-` + hex32(1..45,491)
+  → `x`, observe. Inner + raw 16,777,198, completed header 16,777,505. Frozen: rc70 `runtime_io`, no reply. Ruled:
+  descriptor + complete pages. Red on the N26b-only driver, then the positive.
+- R1-d attachment count: as R1-c's shape with targets `t` + hex32(i), 1,023 vs 1,024 symlinks: 1,024 distinct bodies ⇒
+  inline, 1,025 ⇒ paged (frozen = ruled); exact ids + order on the inline arm.
 - R2-a aggregate-only refusal: model, epoch-paged, B = 2,097,152, import 65,536 acknowledgments
-  `{ticket: hex32(i), generation: 1}`, observe. Frozen: start charge 3,934,400 ⇒ rc70. Ruled: descriptor 713 B at
-  chunk 65,536, worst acknowledgment page 62,666 B, complete replay incl. an overlapping retry + the empty terminal
-  page + ack = true release.
+  `{ticket: hex32(i), generation: 1}`, observe. Frozen: start charge 3,934,400 ⇒ rc70. Ruled: descriptor 713 B at chunk
+  65,536, worst acknowledgment page 62,666 B, complete replay incl. a non-page-aligned overlapping retry + the empty
+  terminal page + ack = true release.
 - R2-b real wrapper nonfit: pure, `observe{paged: true}`, all totals 0. B = 657: frozen emits a 710-byte completed
-  descriptor; ruled rc70 `observation_limit`, no descriptor. Boundary 709 / 710 at chunk 65,536.
-- R2-c real event / window / byte failures: the pinned configure → init with events = 1 | windows = 1 | bytes = 1:
-  one configure frame then rc70 `observation_limit` (frozen = ruled); ample-cap twins capture + release.
-- R3-a stuck transfer: model, epoch-paged, B = 65,536, import one regular file `.fvapi-tmp-` + hex32(1) of 65,536
-  bytes (00 ff repeated). Frozen: descriptor at chunk 65,536, data position 2 ⇒ rc70. Ruled: one smaller chunk
-  fixed before the descriptor, every page through total, same-position retry, release; exact reassembly at the
-  chosen chunk.
-- R3-b old size kept: the same file at B = 16,777,216 ⇒ chunk 65,536 (frozen = ruled); a 1-byte file at
-  B = 65,536 ⇒ chunk 65,536.
+  descriptor; ruled rc70 `observation_limit` at every c, no descriptor.
+- R2-c real event / window / byte failures: the pinned configure → init with events = 1 | windows = 1 | bytes = 1: one
+  configure frame then rc70 `observation_limit` (frozen = ruled; at `ModelIO.emit`); ample-cap twins capture + release.
+- R3-a stuck transfer: model, epoch-paged, B = 65,536, import one regular file `.fvapi-tmp-` + hex32(1) of 65,536 bytes
+  (00 ff repeated). Frozen: descriptor at chunk 65,536, data position 2 ⇒ rc70. Ruled: one smaller Feasible chunk fixed
+  before the descriptor, every page through total, same-position retry, release; exact reassembly at the chosen chunk.
+- R3-b old size kept: the same file at B = 16,777,216 ⇒ chunk 65,536; a 1-byte file at B = 65,536 ⇒ chunk 65,536.
+- R3-c non-monotone Feasible (consultant-74 Q5): two 48-byte + four empty file occurrences, B = 706, forced observe: c = 1
+  fails, 2 fits, 10 fails, 99 fits on the wire predicate ⇒ the chosen chunk = the largest Feasible c (a search that
+  assumed monotonicity picks wrong).
+- R4-a held windows (N26-H): configure windows = 1 → import `nodes:[], acknowledgments:[], blobs:[]` (4 windows) →
+  observe{paged: true} | observe (inline): frozen = a descriptor | an inline value; ruled rc70 `observation_limit`;
+  positive windows = 4 ⇒ capture + release. R4-b the same with a lowered closed reconfigure (events) over a held epoch.
 - Close-drain: epoch-paged, a reached close cut: counter 1 ⇒ visible id 2 (next 3); counter 2^128 − 1 ⇒ rc70
-  `diagnostic_id_overflow` before the second emission.
+  `diagnostic_id_overflow` before the second emission (a typed seam seeds the counter; the wire cannot).
+- Controls (consultant-74 Q9 + Q10): forecast-only cut = zero format calls; an inline twin; no id consumption on a
+  refused start; a competing first-real-error.
