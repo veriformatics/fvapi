@@ -4,6 +4,8 @@ paths:
   - "Fvapi/Store/ObservePage.lean"
   - "Fvapi/Store/ObserveEmit.lean"
   - "Fvapi/Store/ObserveRows.lean"
+  - "Fvapi/Store/ObserveWindow.lean"
+  - "Fvapi/Store/ObservePages.lean"
   - "Fvapi/Store/DevRuntime.lean"
 ---
 
