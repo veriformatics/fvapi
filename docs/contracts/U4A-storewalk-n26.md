@@ -1,10 +1,10 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v2.3 = the v2.3 amendments at the end (consultant-78's rulings in MAIN's text; consultant-78's pass on that text owed before N26s c2b code) + v2.2 = the v2.2 amendments before them (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+Status: v2.3 = the v2.3 amendments at the end (Q1–Q6 in MAIN's text, with MAIN's marked design choices; consultant-78's text pass: V1 faithful, V2–V5 revised and applied) + v2.2 = the v2.2 amendments before them (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
 reply emission" (`Decisions`: stream every observation reply from the frozen source) + consultant-76's preliminary
 leads (held-fit entry, one digest at a time, no sparse-then-exact hybrid, explicit id precedence). N26a (pure refinement of the
-frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Independent consultant pass on v2 owed before
-N26b code (`.agent/review.md` row "SW-N26 unit contract + charge model").
+frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Consultant-77's v2 pass is incorporated in v2.2; the
+charge-model review ledger remains separate (`.agent/review.md` row "SW-N26 unit contract + charge model").
 
 Row = `docs/contracts/U4A-storewalk.md` `| SW-N26 |` (FROZEN). Tables = E-A24b, E-A25b, E-A57 (lane
 `docs/contracts/U4-tables.md`). Steward = A64 (consultant-73: R-1 keep the frozen soft inline guards; R-2 + R-3 =
@@ -246,7 +246,7 @@ peaks = the derived peak ±1, fixed before grading, never regauged after a red.
 - Register: `N22Unique.RuntimeInv` gives singleton tables + file ids alone; owner and schema bounds come from
   derived reached-source facts, never from it.
 
-## v2.3 amendments (consultant-78, `.scratch/u4/w3/n26/consultant-78.md`, in MAIN's text; binding over the text above)
+## v2.3 amendments (consultant-78, `.scratch/u4/w3/n26/consultant-78.md`, in MAIN's text + its text pass `.scratch/u4/w3/n26/consultant-78-v23.md`; binding over the text above)
 
 - Page work (replaces its owner row; Q1 + Q2): it holds the current source cursor(s), count / plan scalars, any retained
   row descriptors + read temporaries, and at emission one constructed item / fragment with its hash + id temporaries.
@@ -258,19 +258,33 @@ peaks = the derived peak ±1, fixed before grading, never regauged after a red.
   transfer's decimal-width convention). Reserve before reading / allocating; release at last use (failed count / refill,
   abort, partial write included); a cache retained across passes lives through its last consumer. The total with the
   live epoch / source, transfer / frontier, stream / writer owners ≤ B at each phase (not the sum of separate maxima).
-- Readers (Q2 + Q5): every section reader is bounded by its selected slice, not by an overlapping bucket's history:
-  directory_pending_bindings (`histIndexed`) + data (`pendingImages`) walk the shared newest-first spine with remaining
-  counts and keep the selected slice alone (absolute version / file / part ordinals + empty versions kept);
-  file_windows reads the history's cached size. A Std-specific resumable cursor is optional; a bounded reader for every
-  section and legal retry is not.
-- Rows + batching (Q3 + Q4): one fused source read per page + a fixed number of passes over its retained rows meets
-  the FROZEN work clause (visits with multiplicity). The full window (w rows) is retained only on a proved fit of the
-  phase peaks (source, every legal frontier, writer); otherwise a smaller proved bounded scan / re-emission schedule
-  for the same wire-max k, b chosen from the residual headroom before the read; the schedule joins w2's Feasible(c).
-- files (Q6): a files item is counted by its closed-form width (`ObserveRows.fileWidth`: the item printed with a
-  64-zero digest = 126 + the decimal digits of the file length, its id always 32 hex digits): no digest, no body copy
-  before the decision; at emission its digest is streamed over bounded chunks of the whole borrowed file (premise S).
-  The whole-file length bound (≤ maxNumber) is an N26c owner-proof premise (derived on reached sources or validated at
-  admission). MAIN ruling (deviates from Q6's bridge for the shipped driver): N26s c2a (lane a823cb45) keeps the frozen
-  one-shot item past maxNumber (no store holds 2^53 bytes), so its byte theorems carry no length premise; N26c's owner
-  bound keeps the bridge.
+- Readers (Q2 + Q5; consultant-78 V2): every section and legal retry must have a bounded, reserved read schedule.
+  Bound the new rows retained for the requested candidate / batch slice plus its charged cursor and read temporaries;
+  count actual visits, including visits outside that slice. An overlapping bucket's whole history is not free merely
+  because the output slice is small: remove its materialization or reserve its actual co-held peak and prove every
+  required fit. MAIN's c2b design for directory_pending_bindings and data = a walk of the shared newest-first history
+  with remaining counts, retaining only the chronological intersections and keeping absolute version / file / part
+  ordinals and empty versions; file_windows reads the cached pending count. A Std-specific resumable cursor is
+  optional.
+- Rows + batching (Q3 + Q4; consultant-78 V3): w = min(1,024, total − position) candidate rows; k = the wire-longest
+  accepted prefix. One fused row / part read plus fixed passes over the retained rows satisfies the work clause when all
+  actual visits are counted with multiplicity. Retain w rows only on a proved fit at every reached phase, legal frontier
+  and writer handoff; otherwise use a smaller certified schedule for the same k. Before each refill prove its complete
+  peak fits, selection and read scratch included. A fixed b proved to fit wherever used, or a deterministic b chosen
+  from the residual headroom, suffices; b need not be maximal. Price the actual narrow schedule: sum each refill's
+  skipped and reached keys, versions, file offsets / bytes and per-pass work at its absolute position (e.g. with no
+  reuse, one full candidate count plus three accepted-row data passes at a constant b = ⌈w/b⌉ + 3·⌈k/b⌉ reads; extra
+  passes charged when used). The schedule joins w2's Feasible(c).
+- files (Q6 + MAIN's c2a parity extension; consultant-78 V4): on an admitted whole file of exact byte length
+  n ≤ maxNumber, Row.width uses `ObserveRows.fileWidth` (the fixed 32-hex id + 64-zero digest template = 126 +
+  the decimal digits of n, under E-A28): it neither hashes nor copies the body. A selected files item is emitted by
+  streaming bounded chunks of the whole borrowed file in order (E-A58 S). For n > maxNumber, c2a (lane a823cb45) uses
+  the frozen one-shot item both for its width and for its emission: this off-domain extension gives model byte parity
+  with no separate whole-file-length premise; it promises neither digest-free sizing, bounded ownership nor successful
+  native emission on that branch. N26c must derive the bound for every reached live / stable / pending occurrence or
+  validate it at admission before any width or emission call can take the fallback (candidates inspected on a refusal
+  or retry included), first-error order kept. The part-length bound alone does not suffice.
+- Chunk dependence (consultant-78 V5; binding over Chunk step 4's "independent of c under streaming"): the page-work
+  charge may depend on c through the actual rows, fields and schedule. A sufficient owner envelope can prove fit; its
+  failure alone cannot justify rc70, shortening the wire-longest prefix or reducing a fitting chunk. The exact
+  descending search stays unless domination is proved for the full implemented Feasible(c).
