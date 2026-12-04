@@ -1,6 +1,6 @@
 # U4A store walk SW-N26 — bounded observation capture: unit contract (v2)
 
-Status: v2.3 = the v2.3 amendments at the end (Q1–Q6 in MAIN's text, with MAIN's marked design choices; consultant-78's text pass: V1 faithful, V2–V5 revised and applied) + v2.2 = the v2.2 amendments before them (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
+Status: v2.4 = the v2.4 amendments at the end (consultant-80's K1–K8 + R replacement texts in MAIN's compression + its text pass on rev 2: V1 V5 V7 V9 faithful, V2–V4 V6 V8 revised and applied; anchors at lane 104c2c63) + v2.3 = the v2.3 amendments before them (Q1–Q6 in MAIN's text, with MAIN's marked design choices; consultant-78's text pass: V1 faithful, V2–V5 revised and applied) + v2.2 = the v2.2 amendments before them (consultant-77, binding over the text above where they differ) + v2.1 = v1 + consultant-74's verdict (`.scratch/u4/w3/n26/consultant-74.md`) + the user ruling "Observation
 reply emission" (`Decisions`: stream every observation reply from the frozen source) + consultant-76's preliminary
 leads (held-fit entry, one digest at a time, no sparse-then-exact hybrid, explicit id precedence). N26a (pure refinement of the
 frozen soft inline guards) landed at lane dc0329a8 + c1639599 and stands. Consultant-77's v2 pass is incorporated in v2.2; the
@@ -288,3 +288,172 @@ peaks = the derived peak ±1, fixed before grading, never regauged after a red.
   charge may depend on c through the actual rows, fields and schedule. A sufficient owner envelope can prove fit; its
   failure alone cannot justify rc70, shortening the wire-longest prefix or reducing a fitting chunk. The exact
   descending search stays unless domination is proved for the full implemented Feasible(c).
+
+## v2.4 amendments (consultant-79 C1–C5, consultant-80 K1–K8 + R + V1–V9; lane 104c2c63; binding over the text above)
+
+- Layout L8 (K1; C1) = a logical returned-row tariff: a returned row = its descriptor (an 8-byte header slot + one
+  8-byte slot per field) + a `data` row's owned Part pair (header + suffix reference + length = 24) + each containing
+  list cell or slot (24 per cell). Charge each distinct descriptor, owned Part pair and containing cell / slot once (a
+  shared descriptor in two spines = one descriptor + two cells); a borrowed payload (event value, acknowledgment,
+  inode, slot, name, ticket, name map, a part's suffix list) costs its slot alone, and the frozen backing costs 0 only
+  under the sharing invariant (rule 3). `FvapiProof.Store.N26Charge.charge` = 40–88 per row (`data` 88). Native
+  reading (one 8-byte immediate per scalar field) = evidence, never a consequence of the formula: N26c proves every new
+  descriptor / Part scalar on every reached read < 2^63 from the actual reached source, the unprinted `.window` ordinal
+  included (`ObserveRows.lean` 95–103: n = live + 1 + w.1 is stored on the `stable = none` branch, which
+  `windowItem` does not print), or charges it as an owned large scalar; MAX bounds for wire numbers and whole files
+  stay separate (files bullet). Page-work reference arrays: logical tariff 24 + 8 per occupied slot; a capacity-based
+  charge = a sufficient envelope only; allocation slack = native residual (rule 4). Native check = the runner's
+  `layout` mode (warm returns = rows × L8 + the probe's 24-byte result pair); it covers warm returns alone (no cold
+  return, cache / reader peak, boxed big Nat, array rounding or RSS). Other owners: T = Part C's decimal widths (next
+  bullet); a constructed JSON value its printed size; a byte array its length; the stream owner = S_page below.
+- Transfer (K2; D1; C4 entry): T(f) (Part C's transfer tariff) = descriptor print + the independently owned retry
+  key + Σ15 (width(total) + width(frontier)) + width(chunk) + width(the one stored limit) + Σ4 width(region counter:
+  live, stable, liveParts, stableParts). Stored limit: C before w2 (`DevCapture.lean` 25, `DevTransfer.lean` 48:
+  retained, so width(C) is charged); from w2 an observation transfer stores the uncapped B in place of
+  `Transfer.limit` (`DevTransfer.lean` 38–53) and pays width(B) instead; both widths only if both persist. A pre-w2
+  selector that uses B obtains it from a proved unchanged owner or an explicit seam input (C alone cannot recover
+  B > C). The wire cap C = min(B, 16 MiB) is derived on use: every reader clamps (`DevRuntime.lean` 786 + 803,
+  `DevTransfer.lean` 178; `N26Lazy` + `N26Emit` use `min DevTransfer.pageBytes t.limit`) ⇒ min(pageBytes,
+  min(pageBytes, B)) = min(pageBytes, B): wire parity alone; export keeps its limit. The descriptor pays once for
+  shared id / kind / section name content; the 15-slot section and totals arrays represent the charged triples (one
+  persistent representation, no second charge on those aliases); native container overhead beyond the tariff = rule
+  4. P4 prices that steady representation plus the distinct duplicate Section / array / wrappers and changed fields
+  while old and new coexist, then the new steady T + any still-live distinct old objects through last use. Original
+  / different source backing = rule 3. Nothing per page persists (plan, cache, batch, certificate); an erased
+  capacity invariant is not runtime storage. Pairs: R2-b (H = 710 > 657) and the R3-c driver negative (retained ≥
+  725 > 706) stay negative; R1-c, R2-a, R3-a and R3-b stay required positives, their joint owner fits rechecked under
+  the new tariff before any headroom claim (R3-a borrows the full part backing but holds hash / output blocks: its
+  chosen c is not known to be wire-bound).
+- Page schedule (K3; D3; C3): one b-parameterized schedule, a twin beside the wide plan (`ObservePage.sourceRowsPlan`,
+  `pageFrame` + the row-list pieces stay as its oracle). For one validated frozen source (a captured section with its
+  correct total and the region counts at c, `N26Lazy` 250–264), exact totals / regions, the original p and wire C,
+  every positive partition of [p, p + w) threads the same candidate prefixes. For the installed b the count partition
+  has consecutive batch lengths min(b, remaining); b ≥ w > 0 keeps its one batch for all passes, otherwise each
+  emission refill returns at most b rows. The count pass reads batches at absolute positions, tests every j (after a
+  nonfit too) with the original p, absolute metadata ordinals p + j, global j − 1 separators and the actual
+  next_position rule, and keeps the LAST fitting (k, H, D, m) (m = attachment count: m = k for `data`, else 0). p =
+  total: the exact empty complete header H0 with D = m = k = 0, synthesized without a row read (the wide count returns
+  `some 0` independently of C, `ObservePage.lean` 117: the terminal wire fit is w2's). No winner before total =
+  today's error. The V01 lines = decimal H + LF and m + LF. Emission refills only the accepted [p, p + k) in canonical
+  pass order at absolute ordinals: metadata (each selected part hashed once when attached), items (a files item
+  streams its whole selected file), then attachment lines + bodies for the same absolute ids (zero-length parts
+  included; no second SHA in the body pass). Theorem: for every b ≥ 1 under the wide oracle's stated premises (E-A28,
+  E-A58 S / PartOK, the region counts), the projected outcomes are equal (failure included), and on success k, H of
+  the completed header, D = the sum of the selected raw lengths, m, the V01 bytes and the frontier. Dormant narrow
+  continuations retain source, coordinates and scalars only. Every actually retained batch / part is priced; old and
+  new batches are both reserved at a refill unless a last-use argument bound to the pinned code establishes release
+  first; a merely possible overlap is an upper envelope, never evidence of an exact nonfit. Every count and emission
+  reseek is charged at its actual position (skipped keys, versions, byte offsets); no sizing pass is credited away
+  without the carried winner. Invalid, nonterminal no-fit, terminal and identical retry stay distinct; the frontier =
+  max(old, p + k).
+- Selection + start certificate (K4; D4; C2): the installed selector belongs to the implementation and Feasible(c)
+  (w2) certifies it: at every reachable (frontier vector, legal request — each section, every p ≤ its frontier,
+  non-aligned overlap and p = total included —, phase) and for the controls (release, capture_ack, the descriptor +
+  retry key: each its own schedule), ∀ t: base(t) + extra(t) ≤ B, equivalently base(t) ≤ B and extra(t) ≤ B −
+  base(t), each owner counted once (base = E + X + T + S, X = unshared source, e.g. a Fresh machine; extra = page
+  work); equality fits. A proved joint envelope may select a fast b (positive fits only; sums of incompatible maxima
+  are envelopes); otherwise the selector uses a complete fallback schedule whose exact peak is checked wherever it is
+  used. The choice runs on reserved scratch before any candidate read and never builds the wide rows to decide fit. w
+  = 0 → a no-read terminal arm; w > 0 → 1 ≤ b ≤ w; no b-monotone search without its proof. Eligible schedules are
+  defined independently of which heuristic arm succeeds. For each c the installed schedule is certified on every
+  oracle-reachable frontier / legal request; a page-owner failure disqualifies c only at a reachable legal request
+  where no eligible schedule fits: exact-check the remaining eligible choices there and use a fitting one when found,
+  or prove that the tested choice's failure implies every eligible choice's (e.g. a proved common lower bound exceeds
+  B). The failure of a sufficient upper envelope or of a single selected b alone never refuses, shortens k or reduces
+  c (Chunk dependence). Wire, start, control and earlier independent failures keep their own rules; the no-choice
+  check itself uses reserved scratch. A reduction of the reachable-frontier quantifier (e.g. to the all-delivered
+  vector by T's monotonicity, with E + X fixed over the transfer's life as named premises) and any one-pass joint
+  maximum are theorems owed with their algorithm + work ledger, never assumed; a single-row maximum is not the joint
+  peak (frontier widths, header numeric boundaries, output occupancy at a refill, repeated sorts and failure cleanup
+  are not functions of one row). The completion check's zip temporary (`DevTransfer.lean` 141–145) is budgeted or
+  replaced. Until w2 the selector is a forced-b parameter (tests + seam arms).
+- Phase ledger (K5; C4) = the binding scope of the page cost twin: at every instant charge the union of simultaneously
+  live objects — E, the actual source ownership (Fresh included: `DevRuntime.lean` 678–679 builds `ModelIO.fresh`
+  when `state.model` is absent and the transfer retains it, `DevCapture.lean` 50–61), the retained transfer, page
+  work, writer — co-charged only while simultaneously live, reserved before the branch's first allocation; the
+  coverage map names creation, last use, handoff + reuse. P0 entry + choice: protocol input outside; validation +
+  selector scratch + rejected candidates priced; C computed from B. P1 read, each refill included: the evolving
+  partial batch, map / list cells, keyed-tree cursor stack, intersection tuples, array → list / append / reverse
+  handoffs, regional subresults retained while producing the next, any earlier batch or continuation still
+  referenced; fixed sort / bucket costs need a reached cardinality (or another reader); k = 0 skips the reader by
+  construction or charges it; a refill during the drain keeps the live writer, plan + pieces. P2 count: the current
+  batch, count / winner scalars, the item value + its sizing frames (a borrowed event's payload once in E, its
+  traversal new), the headerBase skeleton + completeHeader, metaBytes template, int digit lists, recursive size
+  continuations, rejected candidate rows; no body digest. P3 → P4: the wide cache holds w rows (even when k < w) from
+  P1 through its last reference in plan or pieces; a narrow plan holds source, coordinates, b, (k, H, D, m) +
+  cursors; beside them the old + new Section, the section-array copy, option / transfer / state / return-pair
+  wrappers and the caller's state rewrite (`DevRuntime.lean` 805–807, 1074–1077); shared totals / descriptor / source
+  once. P5 → P6: plan / cache / updated transfer, pieces and unconsumed line backing; header skeleton, member order /
+  filter / sort scratch, the two line conversions; at P6 the current row / meta / value, S_page, refill scratch,
+  Sourced / part / remaining body, line formatting, SHA blocks / state / tail / finish, digest → hex / id temporaries
+  (`DevTransfer.lean` 61–63 `hex32`), the C glue's chaining copy + squeeze result (rule 4 where native-only) and the
+  write handoff; a digest / id already in the charged value, or a body used as the current step, is charged once. P7 +
+  bypasses: a wrong id / section / ahead page keeps its transfer and writes the typed error through the value writer
+  (`DevRuntime.lean` 831–842); a no-fit traps before the frontier advance (802–805); a successful plan installs the new
+  state before IO, and a failed write / flush may emit a proper prefix and exits rc70 (1072–1084). rowSums / partSums
+  leave only with the carried winner; the wide reference keeps their non-tail scratch. Envelopes certify positive fits
+  alone, never an exact negative.
+- Writer (K6; D5): for each claimed observation route every step ≤ blockBytes is proved. Page integers: the reached-
+  source proof (MAIN ruling): abs(n) < 2^63 for each integer actually printed, nested event / acknowledgment values and
+  derived fields included (a theorem owed per producer, not a consequence of decoding: `ModelIO.lean` 896–900,
+  953–962, 986–991) ⇒ its canonical numeral ≤ 20 B; sizing / printing temporaries priced separately; checkpoint 2 does
+  not discharge that N26c premise. No incremental numeral encoder is selected: the current `Nat.toDigits`
+  (`Json/Stream.lean` 45, `Print.lean` 30–32) builds a list, and a straightforward repeated-quotient alternative can
+  still allocate a large quotient (no lower bound for all encoders). The writer flushes the old block before an append
+  that would pass blockBytes and splits or streams oversized input in bounded slices without first building an
+  oversized temporary. Every distinct block, step, serializer state, line conversion and output handoff is priced
+  through return / throw; a copy is deducted only on a pinned uniqueness + capacity + implementation witness (or an
+  explicitly bounded reusable sink): a nominal `emptyWithCapacity` is no such witness. Checkpoint 2 claims exactly:
+  bytes unchanged + block ≤ blockBytes given every step ≤ blockBytes. Its tests: on ordinary success the full V01
+  bytes compare equal; on a deterministic fault sink the prefix the sink explicitly accepted compares equal (a partial
+  failing write included where modeled) and write / flush failure is fail-stop; cases = an empty reply body, a block
+  of exactly blockBytes, the first nonempty step after a full block, two-byte punctuation, escaped Unicode, a final
+  short / empty body block, a failed write, a failed flush. Real OS / receiver delivery and the failure offset across
+  different syscall groupings are not promised. Page line bounds: H ≤ 16 MiB → ≤ 9 B, m ≤ 1,024 → ≤ 5 B, an
+  attachment line ≤ 39 B (byte lengths, not formatting temporaries). The resource claim names its sink boundary (the
+  stdout writer, `DevRuntime.lean` 1062–1065, its borrowing, copies + flush / error lifetime). The value writer
+  (`DevProtocol.lean` 134–155: the complete metadata header, putStr lines, whole attachment writes) stays charged to
+  its named later checkpoints (descriptor + compact stop, inline); preflush closes none of it.
+- S_page (K8): before any page-fit claim (the envelope, the seam green under rule 2(a), w2) S_page(t) is defined: a
+  named layout for every live piece / spine / printer frame, transient old / new stacks (`Stream.step [f]` + its
+  mapped result), bounded blocks / steps, string cursors, punctuation, line + IO handoff, with payloads already in
+  P / E / T assigned once; then a reached bound (borrowed events included: the event shape + scalar bounds from the
+  emitters, or a data-dependent fit) or the computed fit. An abstract S_page gives a conditional theorem until
+  discharged on the shipped writer. The inline-specific layout and its R1-a / R1-b joint bounds stay open for the
+  inline unit; the ≈ 15 frames ≈ 600 B estimate at R1-b's 592 B = rationale, no fit or impossibility.
+- Batching need + witness (K7; C5; D6): the ack seam — 1,024 acknowledgments {ticket: hex32(i), generation: 1}, item
+  60 B; B = 32,768: p = 0 → k = 533, H = 32,708, next 533 (H(534) = 32,769); p = 300 → k = 533, H = 32,710, next 833;
+  p = 533 → k = 491, H = 30,128, no next; p = 1,024 → k = 0, H = 179; B = C = 16 MiB: p = 0 → k = 1,024, H = 62,639
+  (consultant-80, independently constructed); the wide plan's returned rows alone = 1,024 × 40 = 40,960 B > the low B
+  (32,768), not the high B. A held-source seam over a once-built, independently checked source (a legal empty node set
+  + the 1,024 acks, or a labelled typed fixture), driving the actual plan + frontier + write path into a bounded
+  non-accumulating sink; the eager start's refusal (`DevCapture.lean` 31–33, 44) is no page red. Preregistered before
+  any inspection: (1) frozen source, build / toolchain / driver, probe / observer / runner, arms, numeric cutoffs +
+  tolerances; matched arms differ in layout / selection alone, or force wide on the same writer (ablation); (2) one
+  birth-aware window from before selection / read through cache retention, frontier update, complete drain + release,
+  matched preheld owners + a sink / no-page control, warm + repeat; (3) two columns: the model max_t L(t) vs B (E,
+  source, T included) and the measured requested incremental live / peak vs a preregistered native threshold +
+  residual window in its own units, both in the prescribed direction, equality only for a justified same-quantity
+  cohort, ±1 threshold tests fixed before grading, never refit after a red; (4) red = low-B forced wide over, green =
+  narrow within, positive = high-B b = w with one counted read; b, batch extents + absolute positions, read counts +
+  route and the live row cohort logged; a refill-crossing b < k and a partial final batch forced when the seam lacks
+  them; bytes, frame lines, state / frontiers and the explicit terminal request compared at the same cap + p; (5)
+  wrong row / layout, retained-wide plant, lost / reset ordinal, changed byte / count control, and incomplete /
+  missing / truncated / cross-thread probe rows fail closed. The release arm: ack = true after every frontier
+  (acknowledgments included) equals its total (or release on a justified all-complete state); `diagnostic-release{ack:
+  false}` = a separate abort control. The seam numbers above are static predictions: a mismatch fails the run; the
+  evidence is kept and the fixture, the independent canonical oracle, the implementation and the measurement are
+  verified; a prediction is corrected by a recorded erratum only when independent evidence establishes it was wrong,
+  else the product or harness is fixed; a threshold is never regauged to pass. Blobs / hash / refill on data + files
+  need their own seam or proofs (an ack seam has no attachments). After w2: the actual model start, every section /
+  control + release; a full-driver page red must reach the same held source, not trip admission.
+
+- Register (R): w2 parameterizes the held invariant by the chosen c (today `e.chunkBytes = DevTransfer.chunkBytes`,
+  `N26Lazy.lean` 545–547, consumed in `N26Emit`), keeps the representation → frozen-content proof + post-start
+  capacity + frontier preservation, tests B > 16 MiB with C clamped and B still visible, prices the identical-retry
+  comparison (`DevRuntime.lean` 1012–1014 builds two complete prints) and the actual control writes / cleanup;
+  successful-control headroom is never charged to the mutation reply arena; R1-c stays its own correction. D7
+  (arithmetic digit counts, preallocated flat / flatC accumulators) = optional: price the unchanged implementation
+  first; a change prices the new array lifecycle and refreezes + regrades per `.claude/rules/n26-readers.md`. A
+  promised small-B case that cannot be discharged → a different implementation or the user, never a shortened prefix,
+  a silent limit increase or a conservative envelope declared exact.
