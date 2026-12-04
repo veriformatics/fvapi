@@ -28,3 +28,8 @@ paths:
   prediction, allowance or threshold derives from them.
 - Change law: a probe edit → rebuild, refreeze, smoke + symbols + controls; a runner grader edit → selftest; a twin edit →
   C2 + its statement review; a prediction or harness edit after a graded result = a new registered round (design D7).
+- Stale from cp4c (lane 5a1d131b): the probe's 3 calls run `dispatchStreamed` at b = pageItems, which now serves the
+  batched plan (`ObservePage.sourceBatchPlan`); the runner's `symbols` expectation + docstring (DevRuntime calls
+  `sourceRowsPlan`, the legacy wide path) + the twin's P5 (`pageFrame`) no longer describe it ⇒ no controls, symbols
+  or graded use until the seam design v3.3 step rebuilds, refreezes + reruns smoke + symbols + controls; the frozen probe
+  0a25378c + its records stay the checkpoint-3 evidence. Its smoke on the cp4c tree: 12 runs, 0 bad.
