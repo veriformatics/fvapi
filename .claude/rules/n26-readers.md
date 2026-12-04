@@ -51,4 +51,5 @@ paths:
   the rest FLAT | FLAT-W, C as recorded; rc 0) + `plants LOGDIR` (rc 0) + `layout` over the 142 logs of record (bad 0);
   an edit to the L8 tariff (`N26Charge`) or to a `Row` constructor's fields moves the runner's `L8` table with it
   (= `N26Charge.charge` per section) + reruns `layout`; an edit to the probe's fixture,
-  positions or regions rebuilds BOTH arms from their trees and reruns their records.
+  positions or regions rebuilds BOTH arms from their trees and reruns their records. A probe binary that changes
+  only because its closure links a changed non-reader module (cp2 df47075a: `DevProtocol` ⇒ b272a14b…) reruns nothing.
