@@ -1,7 +1,7 @@
 {
   "version": 1,
   "upstream": "https://github.com/veriformatics/fva",
-  "commit": "79f7058eefbfe4b63313039246a9e1a5262e7d27",
+  "commit": "0f4683bd30c4f3ce8f3a765760258a77ee85dbb1",
   "source_tree": "1dd59a9fe9dff25cb23fd30585f0787ae7bbee1b",
   "toolchain": "leanprover/lean4:v4.35.0",
   "toolchain_sha256": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
