@@ -17,7 +17,7 @@ cd "$proj" || { echo "check: no experiment project (check-on-vflab.sh --setup)";
 out=$(timeout 300 lake env lean "$work/Target.lean" 2>&1)
 rc=$?
 out=${out//$work\//}
-if [[ $rc -eq 0 ]] && ! grep -q "declaration uses 'sorry'" <<<"$out"; then
+if [[ $rc -eq 0 ]] && ! grep -q "declaration uses .sorry" <<<"$out"; then
 	echo "OK: Target.lean elaborates, no sorry"
 	[[ -z $out ]] || head -c 4000 <<<"$out"
 	exit 0

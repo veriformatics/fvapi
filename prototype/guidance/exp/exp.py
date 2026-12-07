@@ -3,7 +3,7 @@
 help an agent prove a held-out lemma of one subject? Protocol = ../README.md "Experiment".
   exp.py tasks  [--n N] [--seed S]    sample tasks from the public fva clone → HOME/tasks.json
   exp.py verify                       each task: the stub must fail, the original proof must pass
-  exp.py run TASK ARM [--model M]     one agent run (ARM = bare | guided) → HOME/runs/TASK-ARM/
+  exp.py run TASK ARM [--model M] [--tag pilot-]   one agent run (ARM = bare | guided) → HOME/runs/[TAG]TASK-ARM/
   exp.py summary                      table over HOME/runs
 HOME = ~/.cache/fvapi-guidance-exp (outside every repository: an agent run must not see a CLAUDE.md);
 fva = HOME/fva (git clone of https://github.com/veriformatics/fva at COMMIT). No LLM in retrieval."""
@@ -140,7 +140,7 @@ GUIDED = "related.md holds proved theorems, with their proofs, that a proof libr
 
 def cmd_run(args):
     t, root = tasks()[args.task], fva()
-    work = HOME / "runs" / f"{args.task}-{args.arm}"
+    work = HOME / "runs" / f"{args.tag}{args.task}-{args.arm}"
     if work.exists():
         sys.exit(f"exp: {work} exists (a run is never overwritten)")
     (work / "ctx").mkdir(parents=True)
@@ -154,11 +154,16 @@ def cmd_run(args):
     script = work / "check"
     script.write_text(f"#!/usr/bin/env bash\ncd {ROOT} && exec tools/vflab-run bash prototype/guidance/exp/check-on-vflab.sh \"$(base64 -w0 {work}/Target.lean)\"\n")
     script.chmod(0o755)
+    # --restricted + an allow rule still ran any shell command (pilot-t01-bare, kept) ⇒ a PreToolUse
+    # hook refuses every Bash call except `./check`.
+    guard = HOME / "guard.sh"
+    guard.write_text("#!/usr/bin/env bash\n[[ $(jq -r .tool_input.command) == ./check ]] && exit 0\necho 'Only the command ./check is available.' >&2\nexit 2\n")
+    guard.chmod(0o755)
     prompt = PROMPT.format(extra=GUIDED if args.arm == "guided" else "")
     excludes = [str(p) for p in (Path.home() / ".claude").rglob("CLAUDE.md")] + [str(Path.home() / "CLAUDE.md")]
     argv = ["claude", "-p", prompt, "--model", args.model, "--restricted", "--tools", ",".join(TOOLS),
             "--allowedTools", "Bash(./check)", "Read", "Edit", "Write", "Grep", "Glob",
-            "--settings", json.dumps({"claudeMdExcludes": excludes}), "--max-turns", str(MAX_TURNS),
+            "--settings", json.dumps({"claudeMdExcludes": excludes, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": str(guard)}]}]}}), "--max-turns", str(MAX_TURNS),
             "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     (work / "meta.json").write_text(json.dumps({"task": args.task, "arm": args.arm, "model": args.model, "argv": argv, "prompt": prompt}, indent=1))
     start = time.time()
@@ -188,10 +193,10 @@ def cmd_run(args):
 
 
 def cmd_summary(args):
-    rows = [json.loads(p.read_text()) for p in sorted((HOME / "runs").glob("*/result.json"))]
+    rows = [json.loads(p.read_text()) for p in sorted((HOME / "runs").glob("*/result.json")) if not p.parent.name.startswith("void-")]
     print("task arm     solved wall_s turns checks cost_usd  in+cache_read/out  flags")
     for r in rows:
-        flags = ("other-bash " if r["other_bash"] else "") + ("outside-read " if r["paths_outside_workdir"] else "") + ("" if r["intact"] else "head-changed")
+        flags = (f"refused-shell×{len(r['other_bash'])} " if r["other_bash"] else "") + ("outside-read " if r["paths_outside_workdir"] else "") + ("" if r["intact"] else "head-changed")
         print(f"{r['task']}  {r['arm']:7} {str(r['solved']):6} {r['wall_s']:6} {str(r['turns']):5} {r['checks']:6} {r['cost_usd'] or 0:8.3f}  {(r['input_tokens'] or 0) + (r['cache_read'] or 0)}/{r['output_tokens']}  {flags}")
     for arm in ("bare", "guided"):
         sub = [r for r in rows if r["arm"] == arm]
@@ -204,7 +209,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("tasks"); s.add_argument("--n", type=int, default=12); s.add_argument("--seed", type=int, default=20261208)
     sub.add_parser("verify")
-    s = sub.add_parser("run"); s.add_argument("task"); s.add_argument("arm", choices=("bare", "guided")); s.add_argument("--model", default="claude-haiku-5-5")
+    s = sub.add_parser("run"); s.add_argument("task"); s.add_argument("arm", choices=("bare", "guided")); s.add_argument("--model", default="claude-haiku-5-5"); s.add_argument("--tag", default="", help="run-directory prefix (pilot-)")
     sub.add_parser("summary")
     args = p.parse_args()
     globals()[f"cmd_{args.cmd}"](args)

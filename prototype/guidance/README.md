@@ -17,7 +17,35 @@ Miss = row `r-000019`: edgeR 5.1.3 `edgeR.so` (sha256 35444b08…9814, R-univers
 
 Limits: one subject, one version pair, one port by one model that also read the diff first; not a controlled experiment; no claim about other functions or larger code changes.
 
+## Experiment — distant relatives (protocol fixed before the first run)
+
+Question: does material retrieved from OTHER subjects' proofs raise an agent's success on a held-out lemma? (Probe 1 settled the near neighbour.)
+
+- Library stand-in = public fva@0f4683bd (`FVATest/Subjects/*` minus EdgerCpm: 265 theorems with proofs). Held-out tasks = EdgerCpm theorems with 10–60 proof lines outside `Lifted` / `Spec` / `Contract` (pool 46), 12 sampled by seed 20261208 (`exp/exp.py tasks`). A task = its file cut after the target theorem, the proof replaced by `sorry`; the earlier lemmas of the file + the subject's other modules + `FVA/` stay visible (the caller's own work in progress).
+- Arms: `bare` | `guided` = bare + `related.md`: the 5 library theorems (statement + proof) ranked highest by BM25 over the target statement's identifiers (no LLM). Prompt identical but for one sentence naming `related.md`.
+- Agent = `claude -p --restricted`, tools Read / Edit / Write / Grep / Glob + the one shell command `./check` (elaboration on vflab, ≈ 6 s), ≤ 40 turns, ≤ 1,500 s wall, user + project instruction files excluded, work dir outside every repository. Same model in both arms.
+- Solved = the text above the proof byte-identical + no `sorry` / `admit` / `axiom` / `native_decide` / `implemented_by` / `extern` / `unsafe` token + `lake env lean` rc 0 without a sorry warning, graded outside the agent (`exp.py verify`: every stub fails, every original proof passes). A PreToolUse hook refuses every shell command but `./check` (attempts are counted); a read outside the work dir = flagged, excluded.
+- Primary = solved per arm, paired by task (exact sign test on discordant pairs); secondary = checks, turns, wall, cost. One run per cell ⇒ 24 graded runs; a 12-task sample resolves only a large effect (≥ 6 discordant pairs all one way for p < 0.05): a smaller difference = "no detectable effect at this size", never "no effect".
+- Pilot (ungraded, dirs `pilot-*`): t01 + t02 × both arms on Haiku 5.5 → mechanics + the cost figure the user rules the graded set on (model, task count).
+- Threats: EdgerCpm's own earlier lemmas may dominate any library material (that is a result); fva was written by one author family ⇒ shared idiom inflates relatedness vs a third-party library; the retrieval rule is one cheap choice; a weak model can floor both arms, a strong one ceiling both; contamination: fva postdates the models' training data (assumed, unverified).
+
+### Pilot (2026-12-08, Haiku 5.5, ungraded; `exp.py summary`)
+
+| task (proof lines) | arm | solved | wall s | turns | checks | cost $ |
+|---|---|---|---|---|---|---|
+| t01 must_free (11) | bare | yes | 45 | 13 | 3 | 0.010 |
+| t01 | guided | yes | 27 | 10 | 1 | 0.008 |
+| t02 copy_start (15) | bare | yes | 320 | 40 | 9 | 0.150 |
+| t02 | guided | yes | 349 | 49 | 8 | 0.210 |
+| t04 column_step (47) | bare | yes | 395 | 45 | 9 | 0.320 |
+| t04 | guided | no (turn limit) | 358 | 41 | 11 | 0.275 |
+
+- Cost: 6 runs = $0.97 at Haiku's API rates, mean $0.16 per run (range 0.01–0.32) ⇒ the registered 24 runs ≈ $4, ≈ 1.5–2.5 h sequential; Sonnet 5.5 ≈ 20×, Opus 5.5 ≈ 40×, Fable 5.2 ≈ 80× by list price (unmeasured).
+- Reading (n = 3 pairs, no inference): the cheapest model solved all 3 tasks bare, the 47-line one included ⇒ the solve rate sits near its ceiling on this pool; a guidance effect could show in cost alone, and the pilot shows none (guided cheaper on t01, dearer on t02, unsolved at the turn limit on t04). A harder pool is needed for the primary metric to move.
+- Mechanics: `--restricted` + an allow rule did not confine the shell (first t01 run, kept as `void-t01-bare-nohook`: 6 free shell commands) ⇒ the PreToolUse guard; with it every other shell command is refused (2–3 attempts per run). `--max-turns 40` let runs reach 41–49 counted turns. `exp.py verify` caught a grader hole before any run (Lean prints the sorry warning with backticks: every stub passed).
+
 ## Run
 
 - `bash prototype/guidance/port-probe.sh EDGER_SO` (desktop → vflab through `tools/vflab-run`; needs `prototype/dogfood/run.sh` run once: reuses its fva checkout + built project in `~/.cache/fvapi-dogfood`, works in `~/.cache/fvapi-guidance/port`) → modules built unchanged / not built + first errors.
+- Experiment: `git clone https://github.com/veriformatics/fva ~/.cache/fvapi-guidance-exp/fva` at 0f4683bd → `tools/vflab-run bash prototype/guidance/exp/check-on-vflab.sh --setup` → `python3 prototype/guidance/exp/exp.py tasks | verify | run TASK ARM [--tag pilot-] | summary` (runs + task files live in `~/.cache/fvapi-guidance-exp`, outside git; each run spends Claude usage).
 - `… EDGER_SO OVERLAY_DIR keep [trust]` = build with edited subject files from OVERLAY_DIR on the previous copy; `trust` adds `fva trust`. Ported files = library content: they live outside git (`.scratch/`), never committed (`Decisions`: "Library content stays out of git").
