@@ -17,7 +17,7 @@ Fields (`fixtures/v0/catalog-vf.contrast-2x2.json`):
 - `toolchain` (`leanprover/lean4:v4.35.0`), `requires[]` (`Std` | `mathlib@v4.35.0` | `fva@<sha>`).
 - `source` = `{repo, commit, paths[]}`; `licence` = `{spdx, third_party[]: {name, spdx, source}, terms?}`. The server adds `terms = "provisional: internal evaluation only; final terms set before outside delivery"` when `spdx` starts with `LicenseRef-Veriformatics`, including catalog detail, lookup entries and bundle manifests. This provisional notice does not change third-party licences.
 - `closure[]` = `{path, sha256, bytes}` — files the bundle delivers.
-- `replay` = `{status: real | recorded, command, expect_axioms[], transcript | null, note}`. `recorded` = PROTOTYPE stub: transcript copied from an earlier run at `source.commit`, not re-run by fvapi.
+- `replay` = `{status: real | recorded, kind?, command, expect_axioms[], transcript | null, note}`. `kind: fva-trust` (+ `fva_trust` = `{repo, commit, overlay, lift: {wasm, out, ns}, build[], args[]}`) = the client re-checks with fva itself: fva cloned from `repo` at `commit` + built once (cache `FVAPI_FVA_CACHE`, default `~/.cache/fvapi-dogfood`), a clean project checkout at the same commit, the bundle's files under `overlay` copied over it (identical / differ / new counted), `fva lift`, `lake build` of each `build` target in bwrap (network off, writes only in the project), then `fva trust <project> <args>`; PASS = rc 0. The client allowlist must cover fva trust's accepted axioms (`propext`, `Classical.choice`, `Quot.sound`), else FAIL: fva trust's verdict cannot enforce a narrower list. `--container` is refused for this kind (fva trust runs its own sandbox). `recorded` = PROTOTYPE stub: transcript copied from an earlier run at `source.commit`, not re-run by fvapi.
 - `check` = `{input_schema, example_input, exit_codes, recheck}` | `null` — present on entries the server can run on caller input. `recheck` = `{build: [[argv]…], run: [argv with literal "{input}"]}`, run in the extracted bundle dir with `LEAN_PATH` = bundle dir + `lean --print-libdir`; the client's `--recheck` uses it alone (no entry file names in client code).
 
 ## Routes
@@ -31,6 +31,7 @@ Fields (`fixtures/v0/catalog-vf.contrast-2x2.json`):
 | `GET /v0/bundles/{id}.tar.gz` | — | gzip tar: `manifest.json` (= entry) + closure files at their `path` | 404 |
 | `POST /v0/checks/{id}` | caller input JSON (entry's `check.input_schema`) | `check-accept.json` / `check-reject.json` (a reject is still 200) | 404; 409 `no_checker` (entry has `check: null`); 413 > 64 KiB |
 | `GET /v0/demand` | — | `demand.json` (misses newest first + `by_key` counts) | — |
+| `GET /v0/rows` | — | `{rows[]}` newest first: `{row_id, origin: miss, keys, state: queued, count, first_at, last_at, notes[]}` — derived from the demand log; misses with the same keys coalesce; every row stays `queued` (no proving workflow in the prototype) | — |
 | `GET /v0/answers` | — | `answers.json` (answer log newest first: lookups + checks) | — |
 | `GET /` | — | HTML index of console variants | — |
 | `GET /console/{variant}/` | — | static files of `console/variants/{variant}/` | 404 |
@@ -41,7 +42,8 @@ Checks: server runs the entry's compiled checker on the input (temp dir, 10 s ti
 
 ## Client (`fvapi` CLI)
 
-`fvapi [--api URL] catalog | show ID | lookup [--spec ID] [--sha256 H] [--statement TEXT] | fetch ID -o DIR | replay DIR [--axioms a,b,c] | check ID INPUT.json [--recheck] [--axioms a,b,c]`
+`fvapi [--api URL] catalog | show ID | lookup [--spec ID] [--sha256 H] [--statement TEXT] [--note TEXT] | fetch ID -o DIR | replay DIR [--axioms a,b,c] | check ID INPUT.json [--recheck] [--axioms a,b,c] | rows`
+- `lookup` miss: prints the miss + its request row, rc 4; `--note` (what the artifact is) is stored with the miss + shown on the row. A lookup body may carry `note`; it never takes part in matching.
 - `lookup`: supply at least one key. All supplied keys must match the same entry.
 - `show` + `replay`: print `licence.terms` when present.
 - `replay DIR`: verify every closure sha256 vs manifest → statement text present byte-identical at `file:line` → `real`: run `replay.command` in DIR, parse `#print axioms` lines, require an audit for every statement and every reported axiom in the **client-owned allowlist** → PASS/FAIL table, rc 0/1. Default allowlist = `{propext, Classical.choice, Quot.sound}`. `--axioms a,b,c` replaces it; otherwise `FVAPI_AXIOMS` replaces it when set. An empty override allows no axioms. A disallowed axiom → FAIL rc 1 naming it. The bundle's `expect_axioms` prints as `bundle declares: …` only; it never widens the client's list. `recorded`: print `RECORDED (not re-run)` + transcript, rc 3.

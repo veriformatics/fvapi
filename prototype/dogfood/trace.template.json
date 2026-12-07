@@ -1,0 +1,131 @@
+{
+  "fvtrace": 1,
+  "analysis": {
+    "id": "cpm-dogfood",
+    "title": "Counts per million of a small RNA-seq table",
+    "summary": "A synthetic count table (6 genes, 4 samples) normalized to counts per million with edgeR's cpm() in webR, R compiled to WebAssembly. PROTOTYPE: the dogfood chain fvTrace → fvapi → fva trust."
+  },
+  "subjects": [
+    {
+      "id": "S",
+      "title": "CPM analysis",
+      "kind": "existing"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "title": "CPM values",
+      "text": "Are the counts-per-million values in results/cpm.tsv computed correctly?"
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "subject": "S",
+      "kind": "implementation",
+      "status": "proved",
+      "route": "lean",
+      "text": "In the edgeR binary that the analysis loaded (results/edgeR.so, edgeR 4.99.10's WebAssembly build), calc_cpm_raw returns for every covered input, and each cell then holds its count × 10⁶ ÷ its library size, rounded as binary64.",
+      "evidence": {
+        "summary": "fva's proof about this exact binary. fvapi finds it by the binary's SHA-256 and delivers it as a bundle; fva trust, built from fva's public repository, re-checks it on vflab with independent kernels. Not covered: R's allocator (assumed by the proof's contract) and the R code around the call.",
+        "artifacts": [
+          {
+            "path": "results/edgeR.so",
+            "role": "the binary the proof is about"
+          }
+        ],
+        "verifier": "fva trust (fva 0f4683bd, Lean 4.35.0, independent kernels), through fvapi",
+        "statement": "Subjects.EdgerCpm.claim",
+        "replay": {
+          "command": [
+            "bash",
+            "../check-fact.sh",
+            "results/edgeR.so"
+          ]
+        }
+      },
+      "why": "The table's values come from this function, so the claim needs its result."
+    },
+    {
+      "id": "F2",
+      "subject": "S",
+      "kind": "dataflow",
+      "status": "tested",
+      "route": "lean",
+      "text": "edgeR's cpm() hands calc_cpm_raw the analysis's counts and library sizes unchanged, and the table holds what the function wrote.",
+      "evidence": {
+        "summary": "The analysis compares cpm()'s result with count × 10⁶ ÷ library size computed in R: identical, bit for bit, on all 24 cells. A test on this input, not a proof about the R wrapper.",
+        "artifacts": [
+          {
+            "path": "results/wrapper-check.txt",
+            "role": "the comparison"
+          }
+        ]
+      },
+      "why": "fva's proof covers the compiled function alone, not the R code that calls it."
+    },
+    {
+      "id": "R1",
+      "subject": "S",
+      "kind": "result",
+      "status": "tested",
+      "route": "empirical",
+      "text": "results/cpm.tsv holds, for each gene and sample, the value that cpm() returned in this run, printed with 17 significant digits so that each binary64 value reads back exactly.",
+      "evidence": {
+        "summary": "The analysis writes the table straight from cpm()'s result with sprintf(\"%.17g\").",
+        "artifacts": [
+          {
+            "path": "results/cpm.tsv",
+            "role": "the table"
+          }
+        ]
+      },
+      "why": "The claim is about the reported table, not only about the computation."
+    },
+    {
+      "id": "EN1",
+      "subject": "S",
+      "kind": "entailment",
+      "status": "open",
+      "route": "lean",
+      "text": "If calc_cpm_raw computes each cell as F1 states and the R wrapper passes the data through unchanged as F2 states, then every value in the table is its count × 10⁶ ÷ its library size, rounded as binary64.",
+      "why": "It joins the proof about the binary to the table that the analysis reports."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "question": "Q1",
+      "subject": "S",
+      "level": "descriptive",
+      "text": "Each value in results/cpm.tsv equals its count × 10⁶ ÷ its sample's library size, rounded as binary64.",
+      "headline": "The CPM table holds exactly count × 10⁶ ÷ library size.",
+      "needs": [
+        "F1",
+        "F2",
+        "R1"
+      ],
+      "entailment": "EN1"
+    }
+  ],
+  "experiments": [
+    {
+      "id": "E1",
+      "subject": "S",
+      "kind": "dry",
+      "effort": "weeks",
+      "title": "Prove the R wrapper",
+      "method": "Prove with fva that edgeR's cpm() R code passes the counts and library sizes to calc_cpm_raw unchanged (needs proofs over R code: fva deferred D51).",
+      "resources": "edgeR 4.99.10's R sources.",
+      "success": {
+        "F2": "proved"
+      },
+      "failure": {
+        "F2": "violated"
+      },
+      "caveat": "fva cannot yet prove claims about R code."
+    }
+  ],
+  "waivers": []
+}

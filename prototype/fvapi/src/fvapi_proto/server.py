@@ -133,7 +133,10 @@ def lookup(query: dict):
         return {"hit": True, "answer_id": answer, "entry_id": e["id"], "matched_on": matches[0][0], "entry": e, "bundle": f"/v0/bundles/{e['id']}.tar.gz"}
     mismatch = lookup_miss(matches)
     miss = append("demand", "m", {"query": query, **mismatch})
-    return JSONResponse({"hit": False, "miss_id": miss, "logged": True, "query": query, **mismatch}, status_code=404)
+    keys = {k: query[k] for k in ROW_KEYS if k in query}
+    row = next(r for r in rows() if r["keys"] == keys)
+    return JSONResponse({"hit": False, "miss_id": miss, "logged": True, "query": query,
+                         "row": {"row_id": row["row_id"], "state": row["state"], "count": row["count"]}, **mismatch}, status_code=404)
 
 
 @app.get("/v0/bundles/{entry_id}.tar.gz")
@@ -197,8 +200,33 @@ async def check(entry_id: str, request: Request):
 @app.get("/v0/demand")
 def demand():
     rows = records("demand")
-    counts = Counter(f"{k}:{v}" for row in rows for k, v in row["query"].items())
+    counts = Counter(f"{k}:{v}" for row in rows for k, v in row["query"].items() if k in ROW_KEYS)
     return {"misses": rows[::-1], "by_key": [{"key": key, "count": count} for key, count in counts.most_common()]}
+
+
+ROW_KEYS = ("spec_id", "artifact_sha256", "statement")
+
+
+def rows():
+    # PROTOTYPE: request rows derived from the demand log on read; misses with the same keys
+    # coalesce into one row with a count; every row stays `queued` (no proving workflow yet).
+    result = {}
+    for miss in records("demand"):
+        keys = {k: miss["query"][k] for k in ROW_KEYS if k in miss["query"]}
+        ident = json.dumps(keys, sort_keys=True)
+        row = result.setdefault(ident, {"row_id": f"r-{len(result) + 1:06d}", "origin": "miss", "keys": keys,
+                                        "state": "queued", "count": 0, "first_at": miss["at"], "notes": []})
+        row["count"] += 1
+        row["last_at"] = miss["at"]
+        note = miss["query"].get("note")
+        if isinstance(note, str) and note and note not in row["notes"]:
+            row["notes"].append(note)
+    return list(result.values())
+
+
+@app.get("/v0/rows")
+def request_rows():
+    return {"rows": rows()[::-1]}
 
 
 @app.get("/v0/answers")

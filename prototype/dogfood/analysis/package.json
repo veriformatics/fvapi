@@ -1,0 +1,12 @@
+{
+  "name": "dogfood-cpm-analysis",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE: a synthetic RNA-seq CPM analysis run in webR (R compiled to WebAssembly) with edgeR",
+  "scripts": {
+    "run": "node run.mjs"
+  },
+  "dependencies": {
+    "webr": "0.6.1"
+  }
+}

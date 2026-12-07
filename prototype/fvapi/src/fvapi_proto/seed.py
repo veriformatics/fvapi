@@ -23,7 +23,7 @@ def safe_path(path):
     return result
 
 
-DECL = re.compile(r"(?m)^(?:private\s+|protected\s+)?(?:theorem|def|lemma)\s+([^\s{(:]+)")
+DECL = re.compile(r"(?m)^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?(?:theorem|def|lemma)\s+([^\s{(:]+)")
 SCOPE = re.compile(r"(?m)^(namespace|end)[ \t]+(\S+)")
 
 

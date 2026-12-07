@@ -73,9 +73,104 @@ def fetch(api, entry_id, target):
     return {"id": entry_id, "directory": str(target), "files": len(members)}
 
 
-def run(command, root, env=None):
+def run(command, root, env=None, timeout=120):
     return subprocess.run(command, cwd=root, env=env, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+
+
+# fva trust accepts these axioms and fails every other one; a client list without one of them
+# cannot be enforced through fva trust's verdict.
+FVA_TRUST_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+LONG = 4 * 3600
+
+
+def step(checks, name, result, detail=None):
+    ok = result.returncode == 0
+    checks.append({"pass": ok, "check": name, "detail": detail or f"exit {result.returncode}"})
+    if not ok:
+        checks[-1]["fix"] = result.stdout[-4000:]
+    return ok
+
+
+def fva_checkout(cache, repo, commit, checks):
+    """The caller's fva at the bundle's commit, cloned from its public repository + built once."""
+    home = cache / "verifier"
+    src = home / "src"
+    fva = src / ".lake/build/bin/fva"
+    if not (home / f".built-{commit}").exists():
+        home.mkdir(parents=True, exist_ok=True)
+        if not (src / ".git").exists() and not step(checks, "fva clone", run(["git", "clone", "-q", repo, str(src)], home, timeout=LONG)):
+            return None
+        for name, argv in (("fva checkout", ["git", "checkout", "-q", "--detach", commit]),
+                           ("mathlib cache", ["lake", "exe", "cache", "get"]),
+                           ("fva build", ["lake", "build", "fva"])):
+            if not step(checks, name, run(argv, src, timeout=LONG)):
+                return None
+        (home / f".built-{commit}").touch()
+    # fva trust tests each kernel on known-false proofs first; fva's README omits this fetch.
+    canaries = src / "scripts/fetch-canaries"
+    if canaries.is_file() and not step(checks, "fva canaries", run(["bash", str(canaries)], src, timeout=LONG)):
+        return None
+    head = run(["git", "rev-parse", "HEAD"], src).stdout.strip()
+    dirty = run(["git", "status", "--porcelain", "--untracked-files=no"], src).stdout.strip()
+    checks.append({"pass": head == commit and not dirty and fva.is_file(), "check": "verifier",
+                   "detail": f"fva@{head[:12]} from {repo}" + (" (modified)" if dirty else "")})
+    return fva if checks[-1]["pass"] else None
+
+
+def sandboxed(argv, project):
+    # bwrap: system read-only, network off, writes only in the project + a private /tmp.
+    return ["bwrap", "--ro-bind", "/", "/", "--bind", str(project), str(project), "--tmpfs", "/tmp",
+            "--dev", "/dev", "--proc", "/proc", "--unshare-all", "--die-with-parent",
+            "--chdir", str(project)] + argv
+
+
+def replay_fva_trust(root, entry, checks, allowed, report):
+    spec = entry["replay"]["fva_trust"]
+    commit, repo = spec["commit"], spec["repo"]
+    narrower = sorted(FVA_TRUST_AXIOMS - allowed)
+    checks.append({"pass": not narrower, "check": "allowlist", "detail": "client allowlist covers fva trust's accepted axioms"
+                   if not narrower else f"fva trust accepts {', '.join(narrower)}, which the client allowlist excludes"})
+    if narrower:
+        return
+    cache = Path(os.environ.get("FVAPI_FVA_CACHE", Path.home() / ".cache/fvapi-dogfood"))
+    fva = fva_checkout(cache, repo, commit, checks)
+    if fva is None:
+        return
+    project = cache / f"project-{commit[:12]}"
+    if not (project / ".git").exists() and not step(checks, "project clone", run(["git", "clone", "-q", str(fva.parents[3]), str(project)], cache, timeout=LONG)):
+        return
+    for argv in (["git", "checkout", "-q", "-f", "--detach", commit], ["git", "clean", "-fdxq", "-e", ".lake"]):
+        if not step(checks, "project reset", run(argv, project)):
+            return
+    overlay = PurePosixPath(spec["overlay"])
+    same = differ = new = 0
+    for item in entry["closure"]:
+        path = PurePosixPath(item["path"])
+        if overlay not in path.parents:
+            continue
+        source, target = bundle_path(root, item["path"]), bundle_path(project, item["path"])
+        if target.is_file():
+            same, differ = (same + 1, differ) if target.read_bytes() == source.read_bytes() else (same, differ + 1)
+        else:
+            new += 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    checks.append({"pass": same + differ + new > 0, "check": "overlay",
+                   "detail": f"{same + differ + new} bundle files over fva@{commit[:12]}: {same} identical, {differ} differ, {new} not in fva"})
+    lift = spec["lift"]
+    if not step(checks, "lift", run([str(fva), "lift", lift["wasm"], lift["out"], "--ns", lift["ns"]], project, timeout=LONG), f"fva lift {lift['wasm']}"):
+        return
+    if not step(checks, "mathlib cache", run(["lake", "exe", "cache", "get"], project, timeout=LONG)):
+        return
+    for target in spec["build"]:
+        if not step(checks, "build (sandboxed)", run(sandboxed(["lake", "build", target], project), project, timeout=LONG), f"lake build {target}"):
+            return
+    result = run([str(fva), "trust", str(project)] + spec["args"], fva.parents[3], timeout=LONG)
+    report["transcript"] = result.stdout
+    verdict = re.search(r"(?m)^fva trust[^\n]*", result.stdout)
+    checks.append({"pass": result.returncode == 0, "check": "fva trust",
+                   "detail": (verdict[0] if verdict else f"exit {result.returncode}")})
 
 
 DEFAULT_IMAGE = "fvapi-recheck:lean-4.35.0"
@@ -169,6 +264,12 @@ def replay_bundle(directory, allowed_axioms=None, execute=run):
         return report, 3
     if replay_spec["status"] != "real":
         raise ClientError(f"Unknown replay status: {replay_spec['status']}")
+    if replay_spec.get("kind") == "fva-trust":
+        if execute is not run:
+            raise ClientError("fva-trust bundles run in fva trust's own sandbox; --container is not supported for them.")
+        replay_fva_trust(root, entry, checks, allowed, report)
+        report["status"] = "pass" if all(item["pass"] for item in checks) else "fail"
+        return report, 0 if report["status"] == "pass" else 1
     if not lean_version(root, entry["toolchain"], checks, execute):
         return report, 1
     result = execute(["sh", "-c", replay_spec["command"]], root)
@@ -259,6 +360,13 @@ def render(value, command):
         for row in rows:
             print("  ".join(str(cell).ljust(widths[i]) if i < 3 else str(cell)
                              for i, cell in enumerate(row)))
+    elif command == "rows":
+        for row in value["rows"]:
+            keys = ", ".join(f"{k} {v}" for k, v in row["keys"].items())
+            print(f"{row['row_id']}  {row['state']}  ×{row['count']}  {keys}" + (f"  ({'; '.join(row['notes'])})" if row["notes"] else ""))
+    elif command == "lookup" and value.get("hit") is False:
+        print(f"MISS {value['detail']}")
+        print(f"Request row {value['row']['row_id']}: {value['row']['state']}, seen {value['row']['count']} time(s)")
     elif command == "fetch":
         print(f"Downloaded {value['id']} to {value['directory']}")
     elif command == "replay":
@@ -312,7 +420,7 @@ def parser():
                         help="API URL (default: FVAPI_API or vflab)")
     result.add_argument("--json", action="store_true", help="Print JSON instead of a table.")
     commands = result.add_subparsers(dest="command", required=True)
-    for name in ("catalog", "show", "lookup", "fetch", "replay", "check"):
+    for name in ("catalog", "show", "lookup", "fetch", "replay", "check", "rows"):
         command = commands.add_parser(name)
         command.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                              help="Print JSON instead of a table.")
@@ -327,6 +435,7 @@ def parser():
             command.add_argument("--spec", dest="spec_id")
             command.add_argument("--sha256", dest="artifact_sha256")
             command.add_argument("--statement")
+            command.add_argument("--note", help="Context for a miss (what the artifact is); stored with the request row.")
         elif name == "fetch":
             command.add_argument("-o", "--output", required=True, help="New or empty output directory")
         elif name == "replay":
@@ -352,7 +461,16 @@ def main():
                      if getattr(args, key) is not None}
             if not query:
                 raise ClientError("Supply --spec, --sha256 or --statement. Supplied keys must match the same entry.")
-            value = request(args.api, "/v0/lookup", query)
+            if args.note:
+                query["note"] = args.note
+            try:
+                value = request(args.api, "/v0/lookup", query)
+            except ClientError as exc:
+                if exc.payload.get("hit") is not False:
+                    raise
+                value, code = exc.payload, 4
+        elif args.command == "rows":
+            value = request(args.api, "/v0/rows")
         elif args.command == "fetch":
             value = fetch(args.api, args.id, args.output)
         elif args.command == "replay":

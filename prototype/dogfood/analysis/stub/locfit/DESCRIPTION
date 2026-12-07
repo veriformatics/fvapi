@@ -1,0 +1,6 @@
+Package: locfit
+Version: 0.0.0.9000
+Title: Stub of locfit for webR
+Description: PROTOTYPE stub. locfit has no WebAssembly build, and edgeR imports it. The stub lets
+    edgeR load in webR. It stops when called; edgeR's cpm() never calls it.
+License: Apache-2.0

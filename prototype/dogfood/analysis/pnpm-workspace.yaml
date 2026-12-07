@@ -1,0 +1,3 @@
+# esbuild comes with webr's tooling; the analysis never builds with it.
+allowBuilds:
+  esbuild: false
