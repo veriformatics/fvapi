@@ -13,6 +13,7 @@ mkdir -p "$here/logs"
 log="$here/logs/check-$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}.log"
 (cd "$root" && FVAPI_VFLAB_TIMEOUT=${FVAPI_VFLAB_TIMEOUT:-10800} tools/vflab-run bash prototype/dogfood/recheck-on-vflab.sh "$sha" "$note") >"$log" 2>&1
 rc=$?
-ln -sfn "$(basename "$log")" "$here/logs/latest.log"
+# latest.log = the last re-check; a miss (exit 4) has none, its log keeps its own name.
+[[ $rc -eq 4 ]] || ln -sfn "$(basename "$log")" "$here/logs/latest.log"
 grep '^fact: ' "$log" | sed 's/^fact: //'
 exit $rc
