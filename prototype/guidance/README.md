@@ -44,6 +44,21 @@ Question: does material retrieved from OTHER subjects' proofs raise an agent's s
 - Reading (n = 3 pairs, no inference): the cheapest model solved all 3 tasks bare, the 47-line one included ⇒ the solve rate sits near its ceiling on this pool; a guidance effect could show in cost alone, and the pilot shows none (guided cheaper on t01, dearer on t02, unsolved at the turn limit on t04). A harder pool is needed for the primary metric to move.
 - Mechanics: `--restricted` + an allow rule did not confine the shell (first t01 run, kept as `void-t01-bare-nohook`: 6 free shell commands) ⇒ the PreToolUse guard; with it every other shell command is refused (2–3 attempts per run). `--max-turns 40` let runs reach 41–49 counted turns. `exp.py verify` caught a grader hole before any run (Lean prints the sorry warning with backticks: every stub passed).
 
+## Experiment 2 — harder set (user ruling after the lemma pilot: "Build a harder task set first"; protocol fixed before its first run)
+
+- Lemma-scale tasks hand the agent the proof's decomposition (every helper statement stays) ⇒ the harder task removes it: per EdgerCpm module, goal = the theorem with the heaviest in-module helper closure (helpers found by name mention, transitively); that closure is removed, statements + proofs, with every earlier theorem leaning on it; the file is cut after the goal; other theorems + all definitions stay; modules downstream of the target are hidden from `ctx/`. Eligible = closure ≥ 2 helpers + ≥ 60 proof lines with the goal's ⇒ 7 tasks m01–m07 (68–154 proof lines removed; `exp.py --set module tasks`, seed 20261208); `verify` rc 0 (stub fails by sorry alone, original passes + axiom audit).
+- The agent writes its own helper lemmas between a marker line and the goal; protected = everything above the marker + the goal statement, byte-identical.
+- Arms: `bare` | `guided` = + `related.md`: the 2 library modules (other subjects, first 300 lines each) ranked highest by BM25 against the task's protected text. Same agent, tools + guard as experiment 1; ≤ 80 turns, ≤ 2,700 s.
+- Solved = protected text intact + forbidden-token scan + elaboration without sorry + `#print axioms GOAL` ⊆ {propext, Classical.choice, Quot.sound}.
+- Primary = solved per arm, paired by task; secondary = cost, turns, checks. 7 pairs ⇒ only a near-uniform effect can reach p < 0.05 (≥ 6 discordant pairs one way); the result is read as a direction + sizes, with that limit stated. More tasks = other subjects as targets (each needs its build on vflab): a later extension.
+- Pilot (ungraded, `pilot-*`): m01 + m05 × both arms on Haiku 5.5 → floor / ceiling + cost before the graded set is ruled.
+
+### Pilot 2 (Haiku 5.5, ungraded) + the graded set, fixed before its first run
+
+- Pilot, 4 runs (`void-prefix-pilot-*`, before the two fixes below): m01 bare solved ($0.23), m01 guided gave up after 22 turns without a check (it judged the statement unprovable: `Lifted.func86` was not in `ctx/`), m05 bare unsolved at the turn limit ($0.78), m05 guided solved ($0.73) ⇒ off the ceiling, mean $0.48 per run.
+- Fixes from the pilot: `Lifted.lean` (fva lift's output, absent from fva's repository) joins `ctx/`; the run's transcript + logs moved out of the agent's work dir (one agent had opened `stream.jsonl`). Re-pilot m01 guided: solved, 55 turns, $0.58.
+- Graded set: m01–m07 × {bare, guided} × 2 replicates (`r1-`, `r2-`) = 28 runs, Haiku 5.5, order shuffled by seed 20261208, 4 at a time (`exp/run-graded.sh`); expected ≈ $14–17, ≈ 1–1.5 h. Outcome per task + arm = runs solved of 2; comparison = the 7 paired differences (sign test; counts + per-task table reported whatever the test says). A run stopped by a usage limit is discarded + rerun once; nothing else is rerun.
+
 ## Run
 
 - `bash prototype/guidance/port-probe.sh EDGER_SO` (desktop → vflab through `tools/vflab-run`; needs `prototype/dogfood/run.sh` run once: reuses its fva checkout + built project in `~/.cache/fvapi-dogfood`, works in `~/.cache/fvapi-guidance/port`) → modules built unchanged / not built + first errors.
