@@ -2,8 +2,8 @@
 name = "fvapi-proto"
 version = "0.0.0"
 description = "fvapi PROTOTYPE: v0 API (API.md) + fvapi CLI client; disposable"
-requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115", "uvicorn>=0.30"]
+requires-python = "==3.15.2"
+dependencies = ["fastapi==0.162.0", "uvicorn==0.54.0"]
 
 [project.scripts]
 fvapi-server = "fvapi_proto.server:main"
