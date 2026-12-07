@@ -119,8 +119,11 @@ def fva_checkout(cache, repo, commit, checks):
 
 
 def sandboxed(argv, project):
-    # bwrap: system read-only, network off, writes only in the project + a private /tmp.
-    return ["bwrap", "--ro-bind", "/", "/", "--bind", str(project), str(project), "--tmpfs", "/tmp",
+    # bwrap: system read-only, home hidden (elan's toolchains alone read-only), network off,
+    # writes only in the project + a private /tmp.
+    home, elan = Path.home(), Path(os.environ.get("ELAN_HOME", Path.home() / ".elan"))
+    return ["bwrap", "--ro-bind", "/", "/", "--tmpfs", str(home), "--ro-bind", str(elan), str(elan),
+            "--bind", str(project), str(project), "--tmpfs", "/tmp",
             "--dev", "/dev", "--proc", "/proc", "--unshare-all", "--die-with-parent",
             "--chdir", str(project)] + argv
 

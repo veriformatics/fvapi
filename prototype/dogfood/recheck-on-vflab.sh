@@ -26,6 +26,19 @@ echo "fact: fvapi answers sha256 $sha with entry $id"
 jq -r '.entry.statements[] | "fact: statement \(.name) (\(.file):\(.line))"' "$work/lookup.json"
 jq -r '"fact: licence \(.entry.licence.spdx)"' "$work/lookup.json"
 fvapi fetch "$id" -o "$work/bundle" || { echo "fact: fetch failed"; exit 1; }
+# Bind the answer to the request: the bundle's subject + its delivered binary must be the requested bytes.
+subj=$(jq -r '.subject.artifact.sha256' "$work/bundle/manifest.json")
+bin=$(jq -r --arg n "$(jq -r .subject.artifact.name "$work/bundle/manifest.json")" '.closure[] | select(.path | endswith("/" + $n)) | .path' "$work/bundle/manifest.json")
+binsha=$(sha256sum "$work/bundle/$bin" | cut -d' ' -f1)
+if [[ $subj != "$sha" || $binsha != "$sha" ]]; then
+	echo "fact: bundle subject $subj / delivered $bin $binsha ≠ requested $sha"
+	exit 1
+fi
+echo "fact: bundle subject + delivered $bin = requested sha256"
+# The reviewed surface (fva trust's "Read these" modules): fvTrace pins these digests through the output.
+for f in $(jq -r '.closure[].path | select(test("/(Spec|Contract)\\.lean$"))' "$work/bundle/manifest.json"); do
+	echo "fact: reviewed $f sha256 $(sha256sum "$work/bundle/$f" | cut -d' ' -f1)"
+done
 start=$SECONDS
 fvapi replay "$work/bundle" --json >"$work/replay.json"
 rc=$?

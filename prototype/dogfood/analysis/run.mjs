@@ -41,13 +41,16 @@ const res = await webR.evalRString(`
   write.table(out, "/data/cpm.tsv", sep = "\\t", quote = FALSE, col.names = NA)
   ref <- sweep(x * 1e6, 2, lib, "/")
   same <- identical(unname(y), unname(ref))
+  back <- as.matrix(read.delim("/data/cpm.tsv", row.names = 1, check.names = FALSE))
+  readback <- identical(unname(back), unname(y))
   writeLines(c(paste("edgeR", as.character(packageVersion("edgeR"))),
                paste("R", R.version.string),
                paste("cpm equals count*1e6/lib.size bit for bit:", same),
+               paste("cpm.tsv reads back bit for bit:", readback),
                paste("cells:", length(y))), "/data/wrapper-check.txt")
   so <- system.file("libs", "edgeR.so", package = "edgeR")
   file.copy(so, "/data/edgeR.so", overwrite = TRUE)
-  paste(as.character(packageVersion("edgeR")), so, same, sep = "|")
+  paste(as.character(packageVersion("edgeR")), so, same && readback, sep = "|")
 `);
 await mkdir(out, { recursive: true });
 for (const f of ['cpm.tsv', 'wrapper-check.txt', 'edgeR.so']) await writeFile(`${out}/${f}`, await webR.FS.readFile('/data/' + f));
@@ -55,6 +58,6 @@ const so = await readFile(`${out}/edgeR.so`);
 const [ver, path, same] = res.split('|');
 console.log(`analysis: edgeR ${ver} (${mode}) loaded ${path}`);
 console.log(`analysis: edgeR.so sha256 ${sha(so)} (${so.length} bytes) → ${out}/edgeR.so`);
-console.log(`analysis: cpm bit-identical to count*1e6/lib.size: ${same} → ${out}/cpm.tsv`);
+console.log(`analysis: cpm bit-identical to count*1e6/lib.size + table reads back exactly: ${same} → ${out}/cpm.tsv`);
 webR.close();
-process.exit(0);
+process.exit(same === 'TRUE' ? 0 : 1);

@@ -1,0 +1,16 @@
+{
+  "rows": [
+    {
+      "row_id": "r-000001",
+      "origin": "miss",
+      "keys": {
+        "spec_id": "unmatched.example"
+      },
+      "state": "queued",
+      "count": 1,
+      "first_at": "2026-12-07T00:00:00+00:00",
+      "last_at": "2026-12-07T00:00:00+00:00",
+      "notes": []
+    }
+  ]
+}

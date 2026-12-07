@@ -48,6 +48,10 @@ def statement(data, name):
     end = text.find(":=", match.end())
     if end < 0:
         raise ValueError(f"Statement has no definition boundary: {name}")
+    if re.search(r"\bdef\s", match.group(0)) and re.match(r"\s*Prop\s*$", text[text.find(":", match.end()) + 1:end] if text.find(":", match.end()) < end else ""):
+        # A `def … : Prop` (an fva claim) states its meaning in its body: keep the indented body.
+        nxt = re.search(r"(?m)^\S", text[end:].split("\n", 1)[1] if "\n" in text[end:] else "")
+        end = len(text) if nxt is None else text.index("\n", end) + 1 + nxt.start()
     return {"line": text.count("\n", 0, match.start()) + 1, "text": text[match.start():end].rstrip()}
 
 

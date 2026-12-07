@@ -27,11 +27,11 @@ Fields (`fixtures/v0/catalog-vf.contrast-2x2.json`):
 | `GET /v0/health` | — | `health.json` | — |
 | `GET /v0/catalog?kind=&q=` | — | `catalog.json` (`entries[]` = summaries: `id title kind claim subject toolchain replay_status licence_spdx`) | — |
 | `GET /v0/catalog/{id}` | — | full entry | 404 `unknown_entry` |
-| `POST /v0/lookup` | `{spec_id?, artifact_sha256?, statement?}` (≥1 key) | `lookup-hit.json` | 404 `lookup-miss.json` (miss logged); 422 `empty_query` |
+| `POST /v0/lookup` | `{spec_id?, artifact_sha256?, statement?, note?}` (≥1 key; `note` never matches) | `lookup-hit.json` | 404 `lookup-miss.json` (miss logged; `row` = `{row_id, state, count}` of its request row); 422 `empty_query` |
 | `GET /v0/bundles/{id}.tar.gz` | — | gzip tar: `manifest.json` (= entry) + closure files at their `path` | 404 |
 | `POST /v0/checks/{id}` | caller input JSON (entry's `check.input_schema`) | `check-accept.json` / `check-reject.json` (a reject is still 200) | 404; 409 `no_checker` (entry has `check: null`); 413 > 64 KiB |
 | `GET /v0/demand` | — | `demand.json` (misses newest first + `by_key` counts) | — |
-| `GET /v0/rows` | — | `{rows[]}` newest first: `{row_id, origin: miss, keys, state: queued, count, first_at, last_at, notes[]}` — derived from the demand log; misses with the same keys coalesce; every row stays `queued` (no proving workflow in the prototype) | — |
+| `GET /v0/rows` | — | `rows.json` = `{rows[]}` newest first: `{row_id, origin: miss, keys, state: queued, count, first_at, last_at, notes[]}` — derived from the demand log; misses with the same keys coalesce; every row stays `queued` (no proving workflow in the prototype) | — |
 | `GET /v0/answers` | — | `answers.json` (answer log newest first: lookups + checks) | — |
 | `GET /` | — | HTML index of console variants | — |
 | `GET /console/{variant}/` | — | static files of `console/variants/{variant}/` | 404 |

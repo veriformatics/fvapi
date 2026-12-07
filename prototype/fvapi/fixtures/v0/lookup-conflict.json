@@ -18,5 +18,10 @@
       "matched_entry": null
     }
   ],
-  "detail": "spec_id vf.contrast-2x2 matches vf.contrast-2x2; but artifact_sha256 000000000000… matches no entry. All supplied keys must match the same entry. The miss is logged as demand; no agent works on single requests."
+  "detail": "spec_id vf.contrast-2x2 matches vf.contrast-2x2; but artifact_sha256 000000000000… matches no entry. All supplied keys must match the same entry. The miss is logged as demand; no agent works on single requests.",
+  "row": {
+    "row_id": "r-000001",
+    "state": "queued",
+    "count": 1
+  }
 }

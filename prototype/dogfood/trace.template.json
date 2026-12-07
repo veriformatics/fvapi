@@ -3,7 +3,7 @@
   "analysis": {
     "id": "cpm-dogfood",
     "title": "Counts per million of a small RNA-seq table",
-    "summary": "A synthetic count table (6 genes, 4 samples) normalized to counts per million with edgeR's cpm() in webR, R compiled to WebAssembly. PROTOTYPE: the dogfood chain fvTrace → fvapi → fva trust."
+    "summary": "A synthetic count table (6 genes, 4 samples) normalized to counts per million with edgeR's cpm() in webR, R compiled to WebAssembly. PROTOTYPE: the dogfood chain fvTrace → fvapi → fva trust. locfit, which edgeR imports, has no WebAssembly build: the run uses a stub that stops if called, and cpm() never calls it."
   },
   "subjects": [
     {
@@ -53,9 +53,9 @@
       "kind": "dataflow",
       "status": "tested",
       "route": "lean",
-      "text": "edgeR's cpm() hands calc_cpm_raw the analysis's counts and library sizes unchanged, and the table holds what the function wrote.",
+      "text": "On this input, edgeR's cpm() returns exactly count × 10⁶ ÷ library size as computed in R, bit for bit, in every cell.",
       "evidence": {
-        "summary": "The analysis compares cpm()'s result with count × 10⁶ ÷ library size computed in R: identical, bit for bit, on all 24 cells. A test on this input, not a proof about the R wrapper.",
+        "summary": "The analysis compares cpm()'s result with count × 10⁶ ÷ library size computed in R: identical on all 24 cells. This compares outputs on one input; it does not show how the R wrapper passes the data to calc_cpm_raw.",
         "artifacts": [
           {
             "path": "results/wrapper-check.txt",
@@ -63,7 +63,7 @@
           }
         ]
       },
-      "why": "fva's proof covers the compiled function alone, not the R code that calls it."
+      "why": "fva's proof covers the compiled function alone, not the R code that calls it. A proof about the R wrapper would make this fact cover every input."
     },
     {
       "id": "R1",
@@ -71,13 +71,17 @@
       "kind": "result",
       "status": "tested",
       "route": "empirical",
-      "text": "results/cpm.tsv holds, for each gene and sample, the value that cpm() returned in this run, printed with 17 significant digits so that each binary64 value reads back exactly.",
+      "text": "results/cpm.tsv holds the values that cpm() returned in this run: read back into R, the table equals the result bit for bit.",
       "evidence": {
-        "summary": "The analysis writes the table straight from cpm()'s result with sprintf(\"%.17g\").",
+        "summary": "The analysis writes the table with sprintf(\"%.17g\"), reads it back and compares it with cpm()'s result (results/wrapper-check.txt).",
         "artifacts": [
           {
             "path": "results/cpm.tsv",
             "role": "the table"
+          },
+          {
+            "path": "results/wrapper-check.txt",
+            "role": "the read-back comparison"
           }
         ]
       },
@@ -116,7 +120,7 @@
       "kind": "dry",
       "effort": "weeks",
       "title": "Prove the R wrapper",
-      "method": "Prove with fva that edgeR's cpm() R code passes the counts and library sizes to calc_cpm_raw unchanged (needs proofs over R code: fva deferred D51).",
+      "method": "Prove with fva that edgeR's cpm() R code passes the counts and library sizes to calc_cpm_raw unchanged, for every input (needs proofs over R code: fva deferred D51).",
       "resources": "edgeR 4.99.10's R sources.",
       "success": {
         "F2": "proved"

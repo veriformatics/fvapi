@@ -83,7 +83,7 @@ class Handler(SimpleHTTPRequestHandler):
             rows = MISSES[::-1] + fixture("demand")["misses"]
             counts = Counter(f"{k}:{v}" for row in rows for k, v in row["query"].items())
             self.send_json(200, {"misses": rows, "by_key": [{"key": key, "count": count} for key, count in counts.most_common()]})
-        elif p in ("/v0/health", "/v0/catalog", "/v0/answers"):
+        elif p in ("/v0/health", "/v0/catalog", "/v0/answers", "/v0/rows"):
             self.send_json(200, fixture(p.rsplit("/", 1)[1]))
         elif p.startswith("/v0/catalog/") and (FIX / f"catalog-{p.rsplit('/', 1)[1]}.json").is_file():
             self.send_json(200, fixture(f"catalog-{p.rsplit('/', 1)[1]}"))
