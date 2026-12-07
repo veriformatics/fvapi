@@ -25,7 +25,7 @@ cp $sub/Lifted.lean "$cache/Lifted-base.lean"
 cp "$so" $sub/edgeR.so
 "$fva" lift $sub/edgeR.so $sub/Lifted.lean --ns Subjects.EdgerCpm.Lifted; echo "probe: fva lift exit $?"
 echo "probe: Lifted.lean $(wc -l <"$cache/Lifted-base.lean") → $(wc -l <$sub/Lifted.lean) lines, $(diff "$cache/Lifted-base.lean" $sub/Lifted.lean | grep -c '^[<>]') differing"
-if compgen -G "$cache/overlay/*.lean" >/dev/null; then cp "$cache"/overlay/*.lean $sub/ && echo "probe: overlay $(ls "$cache"/overlay/*.lean | wc -l) edited files"; fi
+if compgen -G "$cache/overlay/*.lean" >/dev/null; then cp "$cache"/overlay/*.lean $sub/ && echo "probe: overlay $(compgen -G "$cache/overlay/*.lean" | wc -l) edited files"; fi
 start=$SECONDS
 lake build FVATest.Subjects.EdgerCpm >"$cache/build.log" 2>&1; echo "probe: lake build exit $? in $((SECONDS - start)) s"
 ok=0 bad=0

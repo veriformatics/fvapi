@@ -17,6 +17,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from fvapi_proto import wasmfp
+
 
 class ClientError(Exception):
     def __init__(self, detail, payload=None):
@@ -370,6 +372,20 @@ def render(value, command):
     elif command == "lookup" and value.get("hit") is False:
         print(f"MISS {value['detail']}")
         print(f"Request row {value['row']['row_id']}: {value['row']['state']}, seen {value['row']['count']} time(s)")
+    elif command == "related":
+        if not value.get("related"):
+            print(f"NO RELATED PROOF {value['detail']}")
+        for item in value.get("related", []):
+            build = item["proven_build"]
+            print(f"RELATED {item['entry_id']}: {item['title']}")
+            print(f"  proven build: {build['name']} {build['artifact']['sha256']} ({build['version']})")
+            print(f"  your {', '.join(item['your_functions'])} = its {item['function']}: {item['relation']}")
+            print("  what differs (proven build → your build):")
+            for line in item["changes"]:
+                print(f"    {line}")
+            print(f"  hand-over: {item['hand_over']['delivered']}; proof: {item['hand_over']['proof']}")
+        if value.get("note"):
+            print(value["note"])
     elif command == "fetch":
         print(f"Downloaded {value['id']} to {value['directory']}")
     elif command == "replay":
@@ -423,7 +439,7 @@ def parser():
                         help="API URL (default: FVAPI_API or vflab)")
     result.add_argument("--json", action="store_true", help="Print JSON instead of a table.")
     commands = result.add_subparsers(dest="command", required=True)
-    for name in ("catalog", "show", "lookup", "fetch", "replay", "check", "rows"):
+    for name in ("catalog", "show", "lookup", "related", "fetch", "replay", "check", "rows"):
         command = commands.add_parser(name)
         command.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                              help="Print JSON instead of a table.")
@@ -439,6 +455,8 @@ def parser():
             command.add_argument("--sha256", dest="artifact_sha256")
             command.add_argument("--statement")
             command.add_argument("--note", help="Context for a miss (what the artifact is); stored with the request row.")
+        elif name == "related":
+            command.add_argument("file", help="Your WebAssembly binary; only fingerprints computed here are sent")
         elif name == "fetch":
             command.add_argument("-o", "--output", required=True, help="New or empty output directory")
         elif name == "replay":
@@ -472,6 +490,18 @@ def main():
                 if exc.payload.get("hit") is not False:
                     raise
                 value, code = exc.payload, 4
+        elif args.command == "related":
+            data = Path(args.file).read_bytes()
+            prints, skipped = wasmfp.fingerprints(data)
+            try:
+                value = request(args.api, "/v0/related", {"artifact_sha256": hashlib.sha256(data).hexdigest(), "fingerprints": prints})
+            except ClientError as exc:
+                if exc.payload.get("error") != "no_related":
+                    raise
+                value, code = exc.payload, 4
+            value["sent"] = {"fingerprints": len(prints), "skipped_functions": skipped}
+            for item in value.get("related", []):
+                item["changes"] = wasmfp.changes(item["numbering"], wasmfp.facts(data, item["your_functions"][0]))
         elif args.command == "rows":
             value = request(args.api, "/v0/rows")
         elif args.command == "fetch":

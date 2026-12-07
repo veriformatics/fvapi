@@ -28,6 +28,7 @@ Fields (`fixtures/v0/catalog-vf.contrast-2x2.json`):
 | `GET /v0/catalog?kind=&q=` | — | `catalog.json` (`entries[]` = summaries: `id title kind claim subject toolchain replay_status licence_spdx`) | — |
 | `GET /v0/catalog/{id}` | — | full entry | 404 `unknown_entry` |
 | `POST /v0/lookup` | `{spec_id?, artifact_sha256?, statement?, note?}` (≥1 key; `note` never matches) | `lookup-hit.json` | 404 `lookup-miss.json` (miss logged; `row` = `{row_id, state, count}` of its request row); 422 `empty_query` |
+| `POST /v0/related` | `{artifact_sha256?, fingerprints: {function: "cf0:<hex>"}}` | `{answer_id, related[]: {entry_id, title, function, your_functions[], relation, exact, proven_build, numbering, hand_over}, note}` | 404 `no_related`; 422 `empty_query` |
 | `GET /v0/bundles/{id}.tar.gz` | — | gzip tar: `manifest.json` (= entry) + closure files at their `path` | 404 |
 | `POST /v0/checks/{id}` | caller input JSON (entry's `check.input_schema`) | `check-accept.json` / `check-reject.json` (a reject is still 200) | 404; 409 `no_checker` (entry has `check: null`); 413 > 64 KiB |
 | `GET /v0/demand` | — | `demand.json` (misses newest first + `by_key` counts) | — |
@@ -38,11 +39,13 @@ Fields (`fixtures/v0/catalog-vf.contrast-2x2.json`):
 
 Lookup match: `spec_id` = entry `id`; `artifact_sha256` = `subject.artifact.sha256`; `statement` = whitespace-normalised equality with any `statements[].text`. All supplied keys must match the same entry. A key matching nothing, or keys matching different entries → 404 miss + demand log. `detail` explains each key's match in plain words; `mismatch[]` = `{key, value, matched_entry: <id> | null}` for each supplied key (`lookup-conflict.json`). Shared artifact/statement values may match several entries: a hit requires an entry common to all keys; the first catalog entry in that intersection wins. `matched_entry` names the first catalog match for that key; `detail` lists all matches. `matched_on` on hits stays the first supplied key (compatibility), with all keys checked.
 
+Related (guidance after a miss, PROTOTYPE): `cf0` = code fingerprint of a WebAssembly function (`src/fvapi_proto/wasmfp.py`), computed by the caller, equal across builds iff the function + every function it calls hold the same code modulo function, type + global numbering. The server compares against the functions each entry's proof is about (`subject.functions` exports of the entry's artifact). A match = routing alone: it answers no lookup and proves nothing. Hand-over (user leaning, not final): pointer + the proven build's `numbering` (function, type + import indices of the closure, imported-function count, loader export indices, data-segment sizes); the proof travels by the normal fetch (public-source entry) or not at all (private entry). `fvapi related FILE` sends the fingerprints of every function export (never the binary), diffs `numbering` against FILE and prints what differs; rc 0 match, 4 none.
+
 Checks: server runs the entry's compiled checker on the input (temp dir, 10 s timeout, CPU only) → `verdict` (`accept|reject`), raw checker `output` JSON, `exit_code`, `elapsed_ms`, `ran_on`, plus `recheck` = how the caller re-runs the same checker locally from the bundle.
 
 ## Client (`fvapi` CLI)
 
-`fvapi [--api URL] catalog | show ID | lookup [--spec ID] [--sha256 H] [--statement TEXT] [--note TEXT] | fetch ID -o DIR | replay DIR [--axioms a,b,c] | check ID INPUT.json [--recheck] [--axioms a,b,c] | rows`
+`fvapi [--api URL] catalog | show ID | lookup [--spec ID] [--sha256 H] [--statement TEXT] [--note TEXT] | related FILE | fetch ID -o DIR | replay DIR [--axioms a,b,c] | check ID INPUT.json [--recheck] [--axioms a,b,c] | rows`
 - `lookup` miss: prints the miss + its request row, rc 4; `--note` (what the artifact is) is stored with the miss + shown on the row. A lookup body may carry `note`; it never takes part in matching.
 - `lookup`: supply at least one key. All supplied keys must match the same entry.
 - `show` + `replay`: print `licence.terms` when present.

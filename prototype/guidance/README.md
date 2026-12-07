@@ -13,9 +13,11 @@ Miss = row `r-000019`: edgeR 5.1.3 `edgeR.so` (sha256 35444b08…9814, R-univers
 - The reviewed surface moves with the port: `Contract.lean` names function 207 + `Lifted.func86` / `func133` ⇒ a ported claim = a new statement the caller reviews, not the old one re-used.
 - Reading: for a near neighbour (same function, another build) the old proof carries almost the whole cost; a with/without agent experiment there has no open outcome (3,050 proof lines from scratch vs 8 substitutions). Open = distant neighbours (another function or subject), and how often a miss has a near neighbour.
 
+- Near-match answer built on this (`fvapi related FILE`, `POST /v0/related`, `prototype/fvapi/API.md` Related): the fingerprint `cf0` of `calc_cpm_raw` is equal in both builds (77 of 143 common exports keep theirs); its change list names 7 of the 8 substitutions (missing: the start code's call target `76 → 80`, implied by the imported-function count 74 → 78).
+
 Limits: one subject, one version pair, one port by one model that also read the diff first; not a controlled experiment; no claim about other functions or larger code changes.
 
 ## Run
 
 - `bash prototype/guidance/port-probe.sh EDGER_SO` (desktop → vflab through `tools/vflab-run`; needs `prototype/dogfood/run.sh` run once: reuses its fva checkout + built project in `~/.cache/fvapi-dogfood`, works in `~/.cache/fvapi-guidance/port`) → modules built unchanged / not built + first errors.
-- `… EDGER_SO OVERLAY_DIR keep [trust]` = build with edited subject files from OVERLAY_DIR on the previous copy; `trust` adds `fva trust`. Ported files = library content: they live outside git (`.scratch/`), never committed (`Decisions` → Library content).
+- `… EDGER_SO OVERLAY_DIR keep [trust]` = build with edited subject files from OVERLAY_DIR on the previous copy; `trust` adds `fva trust`. Ported files = library content: they live outside git (`.scratch/`), never committed (`Decisions`: "Library content stays out of git").

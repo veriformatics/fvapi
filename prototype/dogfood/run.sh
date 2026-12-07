@@ -4,7 +4,8 @@
 # 1 analysis: edgeR 4.99.10 (the proven webR build) computes CPM in webR
 # 2 fvTrace 0.1.0 (GitHub release) pins the edgeR fact; its replay asks fvapi by the binary's
 #   sha256, fetches the bundle and re-checks it with fva trust on vflab (check-fact.sh)
-# 3 the same analysis with today's edgeR from R-universe (5.1.3 on 2026-12-07): no proof → a request row
+# 3 the same analysis with today's edgeR from R-universe (5.1.3 on 2026-12-07): no proof → a request row,
+#   then fvapi related: the nearest proven build of the same code + what differs (guidance, no proof)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$here/logs"
@@ -47,6 +48,10 @@ bash ../check-fact.sh results-current/edgeR.so "edgeR $ver WebAssembly build (R-
 rc=$?
 echo "check-fact exit: $rc (4 = fvapi has no proof: a request row)"
 [[ $rc -eq 4 ]] || fail "expected a miss (exit 4) for today's edgeR, got exit $rc"
+step "3. fvapi related: is a proven build of the same code in the library? (fingerprints computed here; the binary stays)"
+related=$(uv run -q --project ../../fvapi fvapi related results-current/edgeR.so) || fail "expected a related proof for today's edgeR (fvapi related exit $?)"
+echo "$related"
+grep -q '^RELATED fva.edger-cpm' <<<"$related" || fail "fvapi related did not name fva.edger-cpm"
 step "3. fvapi request rows (newest first)"
 bash ../../fvapi/fvapi-on-vflab.sh rows | head -3
 step "Done: transcript $out"

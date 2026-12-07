@@ -17,6 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException
 
+from fvapi_proto import wasmfp
+
 STORE = Path(os.environ.get("FVAPI_STORE", "/srv/data/fvapi"))
 ROOT = Path(__file__).resolve().parents[2]
 STARTED = datetime.now(timezone.utc).isoformat()
@@ -137,6 +139,54 @@ def lookup(query: dict):
     row = next(r for r in rows() if r["keys"] == keys)
     return JSONResponse({"hit": False, "miss_id": miss, "logged": True, "query": query,
                          "row": {"row_id": row["row_id"], "state": row["state"], "count": row["count"]}, **mismatch}, status_code=404)
+
+
+PROVEN = {}
+
+
+def proven_functions():
+    # (entry, function, fingerprint, numbering facts) per function an entry's proof is about:
+    # `subject.functions` exports of the entry's own WebAssembly artifact, cached per artifact.
+    result = []
+    for e in entries():
+        artifact, names = e["subject"].get("artifact") or {}, e["subject"].get("functions") or []
+        item = next((c for c in e["closure"] if c["sha256"] == artifact.get("sha256")), None)
+        if not names or item is None:
+            continue
+        key = (e["id"], item["sha256"], tuple(names))
+        if key not in PROVEN:
+            data = (STORE / "entries" / e["id"] / "files" / item["path"]).read_bytes()
+            found, _ = wasmfp.fingerprints(data, set(names))
+            PROVEN[key] = [(name, digest, wasmfp.facts(data, name)) for name, digest in found.items()]
+        result += [(e, *row) for row in PROVEN[key]]
+    return result
+
+
+@app.post("/v0/related")
+def related(query: dict):
+    # Guidance after a lookup miss (PROTOTYPE): the caller sends code fingerprints it computed
+    # locally, never the binary; an equal fingerprint = the same code modulo numbering.
+    prints = query.get("fingerprints")
+    if not isinstance(prints, dict) or not prints or not all(isinstance(v, str) for v in prints.values()):
+        return error(422, "empty_query", "Supply fingerprints: {function name: cf0 fingerprint}.")
+    found = []
+    for e, name, digest, numbering in proven_functions():
+        yours = sorted(k for k, v in prints.items() if v == digest)
+        if not yours:
+            continue
+        private = e["licence"]["spdx"].startswith("LicenseRef-Veriformatics")
+        found.append({"entry_id": e["id"], "title": e["title"], "function": name, "your_functions": yours,
+                      "relation": "same code modulo numbering (the function and every function it calls)",
+                      "exact": query.get("artifact_sha256") == e["subject"]["artifact"]["sha256"],
+                      "proven_build": e["subject"], "numbering": numbering,
+                      "hand_over": {"delivered": "pointer + numbering of the proven build",
+                                    "proof": "not delivered by a related answer (private entry)" if private
+                                    else f"public source: fvapi fetch {e['id']} under its licence ({e['licence']['spdx']})"}})
+    if not found:
+        return JSONResponse({"error": "no_related", "related": [], "detail": f"None of the {len(prints)} fingerprints equals a proven function's."}, status_code=404)
+    answer = append("answers", "a", {"kind": "related", "entry_id": found[0]["entry_id"]})
+    return {"answer_id": answer, "related": found,
+            "note": "A related proof is about another build: it answers no lookup and proves nothing about yours until ported and re-checked."}
 
 
 @app.get("/v0/bundles/{entry_id}.tar.gz")
