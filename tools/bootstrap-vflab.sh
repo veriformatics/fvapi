@@ -4,6 +4,9 @@
 # memory, task + root-disk IO caps and a low CPU/IO weight, so contention resolves for the
 # service at the level where the two compete. Then the packages + pinned Node the gate uses.
 # The live cgroup values are read back and asserted; any mismatch fails the bootstrap.
+# MemoryMax = 55 GiB + 256 MiB: a run's own MemoryMax must sit below the slice's cap (offload
+# fvrun, fvdep's tools/vflab-run), so the margin lets one run hold the ruled 55G; the host keeps
+# 5 GiB of its 60.4.
 # Usage: tools/bootstrap-vflab.sh   (FVAPI_VFLAB = ssh target; needs sudo there)
 set -euo pipefail
 
@@ -18,7 +21,7 @@ Description=fvapi builds, gates + spikes (all 8 CPU threads at low weight: servi
 CPUQuota=800%
 CPUWeight=20
 IOWeight=20
-MemoryMax=55G
+MemoryMax=56576M
 MemorySwapMax=0
 TasksMax=4096
 IOReadBandwidthMax=$root_dev 250M
@@ -67,7 +70,7 @@ cg=/sys/fs/cgroup/fvapi_gate.slice
 dev="$(lsblk -sno MAJ:MIN,TYPE "$root_dev" | awk "\$2 == \"disk\" { print \$1 }" | tr -d " ")"
 want="cpu.max=800000 100000
 cpu.weight=20
-memory.max=59055800320
+memory.max=59324235776
 memory.swap.max=0
 pids.max=4096
 io.max=$dev rbps=250000000 wbps=150000000 riops=max wiops=max"
