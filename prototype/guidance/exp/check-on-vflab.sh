@@ -19,6 +19,8 @@ rc=$?
 out=${out//$work\//}
 if [[ $rc -eq 0 ]] && ! grep -q "declaration uses .sorry" <<<"$out"; then
 	echo "OK: Target.lean elaborates, no sorry"
+	# the axiom audit line first: warnings can run past the cut below (a graded run lost its audit so)
+	grep -A3 -E "depends on axioms|does not depend on any axioms" <<<"$out"
 	[[ -z $out ]] || head -c 4000 <<<"$out"
 	exit 0
 fi

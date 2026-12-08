@@ -59,6 +59,24 @@ Question: does material retrieved from OTHER subjects' proofs raise an agent's s
 - Fixes from the pilot: `Lifted.lean` (fva lift's output, absent from fva's repository) joins `ctx/`; the run's transcript + logs moved out of the agent's work dir (one agent had opened `stream.jsonl`). Re-pilot m01 guided: solved, 55 turns, $0.58.
 - Graded set: m01–m07 × {bare, guided} × 2 replicates (`r1-`, `r2-`) = 28 runs, Haiku 5.5, order shuffled by seed 20261208, 4 at a time (`exp/run-graded.sh`); expected ≈ $14–17, ≈ 1–1.5 h. Outcome per task + arm = runs solved of 2; comparison = the 7 paired differences (sign test; counts + per-task table reported whatever the test says). A run stopped by a usage limit is discarded + rerun once; nothing else is rerun.
 
+### Result — graded set (2026-12-08, Haiku 5.5, 28 runs, 0 discarded, 0 flagged)
+
+| task (goal, proof lines removed) | bare solved | guided solved | bare $ | guided $ |
+|---|---|---|---|---|
+| m01 row_loop (68) | 2/2 | 1/2 | 0.79 | 0.72 |
+| m02 allocator (154) | 2/2 | 2/2 | 0.50 | 0.57 |
+| m03 caller_data (115) | 2/2 | 2/2 | 0.16 | 0.12 |
+| m04 get_row_type2 (104) | 0/2 | 0/2 | 1.38 | 0.04 |
+| m05 allocation_prefix (98) | 2/2 | 1/2 | 1.62 | 0.98 |
+| m06 column_loop (90) | 2/2 | 2/2 | 1.65 | 2.59 |
+| m07 memory_init (96) | 2/2 | 2/2 | 0.41 | 0.38 |
+| total | 12/14 | 10/14 | 6.52 | 5.40 |
+
+- Paired differences guided − bare = [−1, 0, 0, 0, −1, 0, 0]: 0 tasks better with material, 2 worse, 5 equal; sign test p = 0.5 ⇒ no detectable effect at this size, and no sign of a benefit. Not shown: that distant material never helps (7 tasks, one subject, one model, one retrieval rule, 2 replicates).
+- Every unsolved run but one stopped by its own choice with `sorry` left (guided: 19–23 turns; one bare run hit the turn limit); the two guided losses (m01, m05) are such early stops. The $0.04 for m04 guided (two runs, 42 turns) is implausibly low against its neighbours ⇒ the cost column is the CLI's own figure, unaudited.
+- Grading correction (recorded, not a rerun): the first grading failed 3 guided runs with `axiom audit failed: no audit line` — linter warnings pushed the `#print axioms` line past the check output's 4,000-byte cut. Fix = the audit line printed first; `verify` rc 0 again; `exp.py regrade` graded all 28 stored final files anew: those 3 → solved (first verdicts kept as `solved_v1`: guided 7/14, p = 0.125), nothing else changed.
+- Reading for the product: with the subject's own definitions + the FVA library in reach, the cheapest current model proves most 60–150-line goals unaided, and library material about other programs did not raise that. Together with probe 1: guidance pays where the library holds the same code in another build (near match), not through loosely related proofs. Owed: an independent scientist pass on this design + result (a `claude` session).
+
 ## Run
 
 - `bash prototype/guidance/port-probe.sh EDGER_SO` (desktop → vflab through `tools/vflab-run`; needs `prototype/dogfood/run.sh` run once: reuses its fva checkout + built project in `~/.cache/fvapi-dogfood`, works in `~/.cache/fvapi-guidance/port`) → modules built unchanged / not built + first errors.

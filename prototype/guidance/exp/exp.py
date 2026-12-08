@@ -332,6 +332,22 @@ def cmd_run(args):
     print(json.dumps({k: v for k, v in record.items() if k != "grade_output"}))
 
 
+def cmd_regrade(args):
+    """Grade every stored final Target.lean again (after a grader fix); the first verdict stays as solved_v1."""
+    ts = tasks()
+    for p in sorted(runs_dir().glob("r[0-9]*-*/result.json")):
+        r, t = json.loads(p.read_text()), None
+        t = ts[r["task"]]
+        final = (p.parent / "work/Target.lean").read_text()
+        intact = final.startswith(t["prefix"]) and t["goal"] in final[len(t["prefix"]):] if SET == "module" else final.startswith(t["head"])
+        passed, output = check(final, t["name"]) if intact else (False, "the protected text was changed")
+        r.setdefault("solved_v1", r["solved"])
+        changed = "" if bool(passed) == r["solved_v1"] else f"  (was {r['solved_v1']})"
+        r.update(solved=bool(passed), intact=intact, grade_output=output[-800:])
+        p.write_text(json.dumps(r, indent=1))
+        print(f"{p.parent.name}: solved {r['solved']}{changed}")
+
+
 def cmd_summary(args):
     rows = [json.loads(p.read_text()) for p in sorted(runs_dir().glob("*/result.json")) if not p.parent.name.startswith("void-")]
     print("tag    task arm     solved wall_s turns checks cost_usd  in+cache_read/out  flags")
@@ -358,6 +374,7 @@ def main():
     s = sub.add_parser("verify"); s.add_argument("--prune", type=int, default=0, help="keep the first N verified tasks")
     s = sub.add_parser("run"); s.add_argument("task"); s.add_argument("arm", choices=("bare", "guided")); s.add_argument("--model", default="claude-haiku-5-5"); s.add_argument("--tag", default="", help="run-directory prefix (pilot-)")
     sub.add_parser("summary")
+    sub.add_parser("regrade")
     args = p.parse_args()
     global SET
     SET = args.set
