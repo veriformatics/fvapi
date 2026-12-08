@@ -12,13 +12,13 @@ ssh -o BatchMode=yes "$host" 'set -euo pipefail
 root_dev=/dev/mapper/ubuntu--vg-ubuntu--lv
 sudo tee /etc/systemd/system/fvapi_gate.slice >/dev/null <<UNIT
 [Unit]
-Description=fvapi builds, gates + spikes (the service keeps 2 of 8 CPU threads, 20 GiB + disk headroom)
+Description=fvapi builds, gates + spikes (all 8 CPU threads at low weight: services outrank it; the host keeps 6 GiB + disk headroom)
 
 [Slice]
-CPUQuota=600%
+CPUQuota=800%
 CPUWeight=20
 IOWeight=20
-MemoryMax=40G
+MemoryMax=54G
 MemorySwapMax=0
 TasksMax=4096
 IOReadBandwidthMax=$root_dev 250M
@@ -65,9 +65,9 @@ fi
 cg=/sys/fs/cgroup/fvapi_gate.slice
 # systemd applies IO limits to the whole disk behind the volume.
 dev="$(lsblk -sno MAJ:MIN,TYPE "$root_dev" | awk "\$2 == \"disk\" { print \$1 }" | tr -d " ")"
-want="cpu.max=600000 100000
+want="cpu.max=800000 100000
 cpu.weight=20
-memory.max=42949672960
+memory.max=57982058496
 memory.swap.max=0
 pids.max=4096
 io.max=$dev rbps=250000000 wbps=150000000 riops=max wiops=max"
