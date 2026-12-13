@@ -183,7 +183,7 @@ def prepare(args):
             make(f"P2-RS-{mask:02d}-{scope}", "profile", "profile", names=names, scope=scope,
                  expected={"rc": 0 if ok else "nonzero", "valid": ok})
     for suffix, mutate, field in [
-        ("version", lambda p: p.update(version=2), "version"),
+        ("version", lambda p: p.update(version=3), "version"),
         ("runtime-missing", lambda p: p.pop("runtime", None), "runtime"),
         ("exporter-hash", lambda p: p["exporter"].update(sha256="0" * 64), "exporter"),
         ("comparator-hash", lambda p: p["comparator"].update(sha256="0" * 64), "comparator"),
