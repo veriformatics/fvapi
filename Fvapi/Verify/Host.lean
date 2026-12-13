@@ -85,6 +85,8 @@ def checkHost (pre : System.FilePath) (p : Profile) (runtime : Bool) : IO (List 
     problems := problems ++ [⟨"toolchain", s!"{p.toolchain} != installed {installed}"⟩]
   for (k, i) in p.kernels.zipIdx do
     problems := problems ++ (← checkPinned pre s!"kernels[{i}].sha256" k.pinned)
+    for (l, j) in k.libraries.zipIdx do
+      problems := problems ++ (← checkPinned pre s!"kernels[{i}].libraries[{j}].sha256" l)
   problems := problems ++ (← checkPinned pre "exporter.sha256" p.exporter)
   problems := problems ++ (← checkPinned pre "comparator.sha256" p.comparator)
   let src := pre / p.comparatorSource

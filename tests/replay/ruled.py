@@ -35,6 +35,10 @@ SPECS = {
     "post-comparator": {"comparator": "change-solution"},
     "post-kernel": {"action": "solution-change"},
     "missing-export": {"action": "solution-unlink"},
+    # D131: a kernel's input = its attempt's link to the package's staged copy; the first kernel
+    # changing that copy leaves the solution export + every later kernel's own copy intact.
+    "staged-change": {"action": "staged-change", "fault_kernel": "leanchecker"},
+    "staged-unlink": {"action": "staged-unlink", "fault_kernel": "leanchecker"},
     "late-pin": {"action": "late-pin", "fault_kernel": "con-leche"},
     "earlier-unnamed": {"modes": {"con-leche": "missing-feature"}},
     "cause-pin": {"action": "cause-pin", "fault_kernel": "con-leche",
@@ -62,7 +66,7 @@ GROUPS = {
     "baseline": ["cause-pin", "late-io", "challenge-add", "dependency-input", "build-challenge-add"],
     "exports": ["valid", "comparator-error", "comparator-timeout", "empty-challenge", "empty-solution",
                 "nonzero-challenge", "nonzero-solution", "export-io", "post-comparator",
-                "post-kernel", "missing-export"],
+                "post-kernel", "missing-export", "staged-change", "staged-unlink"],
     "late": ["late-pin", "earlier-unnamed", "cause-pin", "late-io"],
     "freeze": ["source-byte", "challenge-byte", "challenge-missing", "challenge-unreadable",
                "source-add", "challenge-add",
@@ -141,7 +145,7 @@ def validate(h, case, label, rc, record, events):
         h.need(all(e["sha256"] == solution for e in kernels),
                "every executed kernel read the recorded immutable solution bytes")
     passed = label in {"valid", "two-configs", "name-underscore", "name-prime", "build-output",
-                       "build-output-early", "runtime-once"}
+                       "build-output-early", "runtime-once", "staged-change", "staged-unlink"}
     wanted = []
     if label in {"cause-pin", "late-io", "earlier-unnamed"}:
         wanted += ["unnamed_unsupported", "kernel_crashed"]
@@ -188,8 +192,13 @@ def validate(h, case, label, rc, record, events):
         h.need(bool(faults), "late fault actually occurred")
         h.need("con-ron" not in [e["name"] for e in kernels], "affected later kernel never runs")
     if label == "late-io":
+        # D131: con-leche's attempt directory made read-only → the next package call cannot
+        # replace its work base: a staging fault, not a config write.
         h.need(os.geteuid() != 0 and any(e["operation"] == "readonly-directory" for e in faults),
-               "ordinary owner produced a real config permission fault")
+               "ordinary owner produced a real permission fault under the package's work base")
+        h.need("export_failed" in record.get("causes", []) and
+               any(d.startswith("staging: ") for d in record.get("diagnostics", [])),
+               "the late IO fault stops the run as a staging failure")
         h.need(any(r.get("name") == "con-leche" and r.get("status") == "crash" for r in rows),
                "late IO retains earlier completed kernel status")
     if label in {"empty-challenge", "empty-solution", "nonzero-challenge", "nonzero-solution",
@@ -214,8 +223,14 @@ def validate(h, case, label, rc, record, events):
                "real comparison accepted before the export changed")
         h.need(not kernels, "no kernel receives post-comparator changed bytes")
         return
-    if label in {"post-kernel", "missing-export", "source-byte", "challenge-byte", "challenge-missing",
-                 "challenge-unreadable", "source-add", "challenge-add", "dependency-input", "build-output"}:
+    if label in {"staged-change", "staged-unlink"}:
+        order = [e["role"] if e["role"] == "fault" else e.get("name") for e in events
+                 if e["role"] in ("fault", "kernel")]
+        h.need("fault" in order and any(n in h.NAMES for n in order[order.index("fault") + 1:]),
+               "later kernels ran after the staged fault (and read the original bytes)")
+    if label in {"post-kernel", "missing-export", "staged-change", "staged-unlink", "source-byte",
+                 "challenge-byte", "challenge-missing", "challenge-unreadable", "source-add",
+                 "challenge-add", "dependency-input", "build-output"}:
         h.need(bool(faults), "last kernel actually changed its owned file")
         h.need(set(names) == set(h.NAMES) and all(r.get("status") == "accept" for r in rows),
                "every kernel accepted the original immutable export before the late fault")

@@ -34,15 +34,23 @@ def mappedKernel : KernelSpec := {
 def kernelValue (args : List String) (template : Option Value := none) : Value :=
   .object <| [("name", .str "nanoda"), ("executable", .str "/fixture"),
     ("sha256", .str (String.ofList (List.replicate 64 '0'))),
-    ("args", .arr (args.map .str)), ("timeout_ms", .int 1),
+    ("args", .arr (args.map .str)), ("env", .object []), ("timeout_ms", .int 1),
     ("status_map", .object [("0", .str "accept")])] ++
     template.toList.map (fun v => ("config_template", v))
 
 def hexRun (n : Nat) (c : Char) : Value := .str (String.ofList (List.replicate n c))
 
-/-- A minimal schema-1 profile (parse-level; host identity is `checkHost`'s). -/
+def baseCaps : List (String × Value) := [("export_ms", .int 1), ("comparator_ms", .int 1),
+  ("memory_bytes", .int 1), ("keep_bytes", .int 1), ("output_bytes", .int 1), ("tmp_bytes", .int 1)]
+
+def baseRecheck : List (String × Value) := [("package", .str "fvaRecheck"),
+  ("version", .str "0.1.0"), ("tag", .str "fvaRecheck-v0.1.0"), ("commit", hexRun 40 'a'),
+  ("tree", hexRun 40 'b'), ("source_key", hexRun 64 'c'), ("files_sha256", hexRun 64 'd'),
+  ("mode", .str "off")]
+
+/-- A minimal schema-2 profile (parse-level; host identity is `checkHost`'s). -/
 def baseProfile : List (String × Value) := [
-  ("version", .int 1), ("toolchain", .str "leanprover/lean4:v4.35.0"),
+  ("version", .int 2), ("toolchain", .str "leanprover/lean4:v4.35.0"),
   ("runtime", .object [("sha256", hexRun 64 'a')]), ("export_format", .str "fvapi.export.v1"),
   ("exporter", .object [("executable", .str "{lean_prefix}/bin/leanexport"),
     ("sha256", hexRun 64 'b')]),
@@ -51,7 +59,7 @@ def baseProfile : List (String × Value) := [
   ("canaries", .object [("source_repo", .str "repo"), ("source_commit", hexRun 40 'e'),
     ("set_sha256", hexRun 64 'f'), ("known_sha256", hexRun 64 '0'), ("files", .object [])]),
   ("policy_version", .int 1),
-  ("caps", .object [("export_ms", .int 1), ("comparator_ms", .int 1), ("memory_bytes", .int 1)]),
+  ("caps", .object baseCaps), ("recheck", .object baseRecheck),
   ("kernels", .arr [kernelValue ["{export}"]])]
 
 /-- The field `parseProfile` names for `ms` (its id recomputed), `ok` when it parses. -/
@@ -72,6 +80,175 @@ def kernelSet (key : String) (value : Value) (v : Value) : Value :=
   match v with
   | .obj ms => .object (if ms.any (·.1 == key) then setField key value ms else (key, value) :: ms)
   | other => other
+
+/-! D131 differential: the pre-package status mapping + argv/config substitution (2b5a9525
+`Replay/Decision.lean` `adaptStatus`, `Replay.lean` `substitute`/`template`: same bodies,
+public, local names shortened) against the package path, over inputs generated from fixed
+seeds. Paths: the package's own (ASCII, no placeholder text) + one with a space + a non-ASCII
+letter (wider than the package renders). Stderr is always whole here: the cut boundary =
+`tests/replay/bindings.py decline-cut`. -/
+namespace Pre131
+
+def adaptStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
+    (stderr : String) : KernelStatus × Option String :=
+  if timedOut then (.timeout, none)
+  else match rc with
+  | none => (.crash, none)
+  | some rc =>
+    if rc > 128 then (.crash, none)
+    else match spec.statusMap.lookup rc with
+    | some .accept => (.accept, none)
+    | some .reject =>
+      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
+      else (.reject, none)
+    | some .decline =>
+      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
+      else match spec.declinePattern.bind (Regex.search · stderr) with
+      | none => (.crash, some "unnamed_unsupported")
+      | some feature => (.decline feature,
+          if feature.trimAscii.isEmpty then some "unnamed_unsupported" else none)
+    | none => (.crash, none)
+
+def substitute (exportPath configPath : String) (axioms : List String) (s : String) : String :=
+  s.replace "{export}" exportPath |>.replace "{config}" configPath
+    |>.replace "{axioms}" (",".intercalate axioms)
+
+mutual
+def template (e c : String) (axioms : List String) : Value → Value
+  | .str "{axioms}" => .arr (axioms.map .str)
+  | .str s => .str (substitute e c axioms s)
+  | .arr xs => .arr (templateList e c axioms xs)
+  | .obj ms => .obj (templateMembers e c axioms ms)
+  | v => v
+def templateList (e c : String) (a : List String) : List Value → List Value
+  | [] => []
+  | v :: vs => template e c a v :: templateList e c a vs
+def templateMembers (e c : String) (a : List String) :
+    List (String × Value) → List (String × Value)
+  | [] => []
+  | (k, v) :: ms => (k, template e c a v) :: templateMembers e c a ms
+end
+
+def argv (e c : String) (axioms args : List String) : List String :=
+  args.flatMap fun arg => if arg == "{axioms}" then axioms else [substitute e c axioms arg]
+
+end Pre131
+
+/-- A 64-bit LCG (MMIX constants): the generator state. -/
+structure Gen where
+  s : Nat
+  deriving Inhabited
+
+def Gen.next (g : Gen) : Nat × Gen :=
+  let s := (g.s * 6364136223846793005 + 1442695040888963407) % 18446744073709551616
+  (s / 65536, ⟨s⟩)
+
+/-- One of `x :: xs`. -/
+def Gen.pick {α : Type} (g : Gen) (x : α) (xs : List α) : α × Gen :=
+  let (n, g) := g.next
+  ((x :: xs)[n % (xs.length + 1)]?.getD x, g)
+
+/-- Fewer than `bound` picks of `x :: xs`. -/
+def Gen.many {α : Type} (g : Gen) (bound : Nat) (x : α) (xs : List α) : List α × Gen := Id.run do
+  let (n, g0) := g.next
+  let mut g := g0
+  let mut out : Array α := #[]
+  for _ in [0:n % bound] do
+    let (v, g') := g.pick x xs
+    g := g'
+    out := out.push v
+  return (out.toList, g)
+
+def stderrPool : List String := ["UNSUPPORTED:", "UNSUPPORTED: ", "deep recursion detected",
+  "unknown constant 'Nat.foo'", "unknown constant Bar.baz", "\n", "aab", "b", "", "é", "xyyy",
+  "\r\n", "unknown constant '"]
+
+def statusCase (g : Gen) : (KernelSpec × Option Nat × Bool × String) × Gen := Id.run do
+  let (codes, g0) := g.many 5 0 [1, 2, 3, 4, 127, 128]
+  let mut g := g0
+  let mut statusMap : List (Nat × Mapped) := []
+  for c in codes do
+    let (m, g') := g.pick Mapped.accept [.reject, .decline]
+    g := g'
+    unless statusMap.any (·.1 == c) do statusMap := statusMap ++ [(c, m)]
+  let (decline, g1) := g.pick none [some "^UNSUPPORTED:(.*)$",
+    some "unknown constant '?([A-Za-z0-9_.']+)", some "^a*a*(b?)$", some "x(y*)"]
+  let (crash, g2) := g1.pick none [some "deep recursion detected", some "^a*a*(b?)$",
+    some "UNSUP"]
+  let (rc, g3) := g2.pick none [some 0, some 1, some 2, some 3, some 4, some 127, some 128,
+    some 129, some 137, some 255]
+  let (t, g4) := g3.next
+  let (parts, g5) := g4.many 4 "UNSUPPORTED:x" stderrPool
+  let spec := { mappedKernel with statusMap, declinePattern := decline, crashPattern := crash }
+  return ((spec, rc, t % 8 == 0, String.join parts), g5)
+
+def statusAgrees (n : Nat) : Bool := Id.run do
+  let mut g : Gen := ⟨131⟩
+  for _ in [0:n] do
+    let ((spec, rc, timedOut, stderr), g') := statusCase g
+    g := g'
+    if Recheck.statusOf spec rc timedOut stderr != Pre131.adaptStatus spec rc timedOut stderr then
+      return false
+  return true
+
+def axiomPool : List String :=
+  ["Classical.choice", "Quot.sound", "{export}", "{config}", "", "a,b", "{axioms}", "é"]
+
+def textPool : List String := ["{config}", "{axioms}", "pre:{export}:post", "{export}|{config}",
+  "inline:{axioms}", "{conf{axioms}ig}", "lit", "", "{ex{config}port}", "{export}{export}",
+  "\"q\\", "tab\tnl\n", "\u007f"]
+
+def pathPool : List String := ["con-ron.config", "/fvaRecheck/src/export",
+  "/fvaRecheck/src/nanoda.config", "/tmp/x y/é"]
+
+def argvAgrees (n : Nat) : Bool := Id.run do
+  let mut g : Gen := ⟨977⟩
+  for _ in [0:n] do
+    let (axioms, g1) := g.many 4 "propext" axiomPool
+    let (args, g2) := g1.many 5 "{export}" textPool
+    let (e, g3) := g2.pick "export" pathPool
+    let (c, g4) := g3.pick "export" pathPool
+    g := g4
+    let rendered := (Recheck.argPieces axioms args).map (FvaRecheck.render e c)
+    if rendered != Pre131.argv e c axioms args then return false
+  return true
+
+partial def genValue (depth : Nat) (g : Gen) : Value × Gen := Id.run do
+  let (k, g0) := g.next
+  let r := k % 8
+  if depth == 0 || r < 3 then
+    return (Value.str (g0.pick "{export}" textPool).1, (g0.pick "{export}" textPool).2)
+  if r == 3 then return (.int (Int.ofNat (k % 97)), g0)
+  if r == 4 then return (if k % 16 < 8 then .bool true else .null, g0)
+  let (len, g1) := g0.next
+  let mut g := g1
+  if r == 5 then
+    let mut xs : Array Value := #[]
+    for _ in [0:len % 4] do
+      let (v, g') := genValue (depth - 1) g
+      g := g'
+      xs := xs.push v
+    return (.arr xs.toList, g)
+  let mut ms : Array (String × Value) := #[]
+  for _ in [0:len % 4] do
+    let (key, g') := g.pick "export" ["{export}", "a", "b", "{config}"]
+    let (v, g'') := genValue (depth - 1) g'
+    g := g''
+    ms := ms.push (key, v)
+  return (.obj ms.toList, g)
+
+def configAgrees (n : Nat) : Bool := Id.run do
+  let mut g : Gen := ⟨4049⟩
+  for _ in [0:n] do
+    let (axioms, g1) := g.many 4 "propext" axiomPool
+    let (v, g2) := genValue 3 g1
+    let (e, g3) := g2.pick "export" pathPool
+    let (c, g4) := g3.pick "export" pathPool
+    g := g4
+    if (FvaRecheck.render e c (Recheck.templatePieces axioms v)).toUTF8.data.toList !=
+        (print (Pre131.template e c axioms v)).data.toList then
+      return false
+  return true
 
 /-- Prints PASS|FAIL per case, then the slowest case; exits with the failure count. -/
 def main : IO UInt32 := do
@@ -294,6 +471,10 @@ def main : IO UInt32 := do
             match Read.kernel "kernels[0]" v with
             | .error p => p.field == "kernels[0].args"
             | .ok _ => false
+  , check "replay D131: package status = the 2b5a9525 mapping over 20,000 generated runs" fun _ =>
+      statusAgrees 20000
+  , check "replay D131: package argv + config bytes = 2b5a9525's substitution (5,000 each)"
+      fun _ => argvAgrees 5000 && configAgrees 5000
     -- SHA-256 known answers (FIPS 180-2 examples) through HACL* (docs/contracts/U3-codecs.md S3).
   , check "sha256: FIPS 180-2 'abc', empty, 448-bit message" fun _ =>
       hex (sha256 "abc".toUTF8) ==
@@ -331,9 +512,9 @@ def main : IO UInt32 := do
           kernelField (kernelSet "status_map" (.object [(code, .str "reject")]) k) ==
             "kernels[0].status_map",
     check "profile C1: every cap and kernel deadline is positive" fun _ =>
-      ["export_ms", "comparator_ms", "memory_bytes"].all (fun name =>
-        let caps := .object (setField name (.int 0)
-          [("export_ms", .int 1), ("comparator_ms", .int 1), ("memory_bytes", .int 1)])
+      ["export_ms", "comparator_ms", "memory_bytes", "keep_bytes", "output_bytes",
+          "tmp_bytes"].all (fun name =>
+        let caps := .object (setField name (.int 0) baseCaps)
         profileField (setField "caps" caps baseProfile) == "caps." ++ name) &&
         kernelField (kernelSet "timeout_ms" (.int 0) (kernelValue ["{export}"])) ==
           "kernels[0].timeout_ms",
@@ -358,6 +539,39 @@ def main : IO UInt32 := do
         ("source_commit", hexRun 40 'g'), ("set_sha256", hexRun 64 'f'),
         ("known_sha256", hexRun 64 '0'), ("files", .object [])]) baseProfile) ==
           "canaries.source_commit",
+    check "profile D131: schema 2 alone, recheck pin shape, kept stream within the output cap"
+        fun _ =>
+      profileField (setField "version" (.int 1) baseProfile) == "version" &&
+        profileField (setField "version" (.int 3) baseProfile) == "version" &&
+        profileField (setField "caps" (.object (setField "keep_bytes" (.int 2) baseCaps))
+          baseProfile) == "caps.keep_bytes" &&
+        [("package", .str "fva"), ("mode", .str "nested"), ("commit", hexRun 40 'g'),
+            ("tree", hexRun 39 'a'), ("source_key", hexRun 64 'A'),
+            ("files_sha256", .int 0)].all (fun (key, v) =>
+          profileField (setField "recheck" (.object (setField key v baseRecheck)) baseProfile) ==
+            "recheck." ++ key) &&
+        profileField (setField "recheck" (.object (baseRecheck.filter (·.1 != "tag")))
+          baseProfile) == "recheck.tag",
+    check "profile D131: kernel env names + library pins" fun _ =>
+      let k := kernelValue ["{export}"]
+      kernelField (kernelSet "env" (.object [("LC_ALL", .str "C")]) k) == "ok" &&
+        [("A=B", .str "x"), ("", .str "x"), ("X", .int 1)].all (fun (name, v) =>
+          (kernelField (kernelSet "env" (.object [(name, v)]) k)).startsWith "kernels[0].env") &&
+        kernelField (kernelSet "libraries" (.arr [.object [("path", .str "/lib.so"),
+          ("sha256", hexRun 64 'e')]]) k) == "ok" &&
+        kernelField (kernelSet "libraries" (.arr [.object [("path", .str "/lib.so"),
+          ("sha256", hexRun 63 'e')]]) k) == "kernels[0].libraries[0].sha256" &&
+        kernelField (kernelSet "libraries" (.object []) k) == "kernels[0].libraries",
+    check "profile D131: {lean_prefix} only as a path's first component" fun _ =>
+      let k := kernelValue ["{export}"]
+      let lib (path : String) := kernelSet "libraries"
+        (.arr [.object [("path", .str path), ("sha256", hexRun 64 'e')]]) k
+      kernelField (lib "{lean_prefix}/lib/lean/libx.so") == "ok" &&
+        kernelField (lib "/opt/libx.so") == "ok" &&
+        kernelField (lib "/local/{lean_prefix}/libx.so") == "kernels[0].libraries[0].path" &&
+        kernelField (lib "{lean_prefix}/a/{lean_prefix}/b") == "kernels[0].libraries[0].path" &&
+        kernelField (kernelSet "executable" (.str "/x/{lean_prefix}/k") k) ==
+          "kernels[0].executable",
     check "profile S19: decline requires a capture; literal crash pattern remains valid" fun _ =>
       let k := kernelValue ["{export}"]
       kernelField (kernelSet "decline_pattern" (.str "^UNSUPPORTED:x$") k) ==

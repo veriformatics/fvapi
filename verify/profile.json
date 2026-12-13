@@ -1,6 +1,6 @@
 {
-  "id": "sha256:6aac8a8121725bab0d5778954081f7799996fa40ba1d4dc9ebb3f365e178b6da",
-  "version": 1,
+  "id": "sha256:ea712bc524bcd3295301d9d04aad3b1416eb5102a23f734785c1f405ddf3b6f1",
+  "version": 2,
   "toolchain": "leanprover/lean4:v4.35.0",
   "runtime": {
     "rule": "sha256 of `find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum` in {lean_prefix}",
@@ -55,11 +55,39 @@
       "name": "leanchecker",
       "executable": "{lean_prefix}/bin/leanchecker",
       "sha256": "12c38901cdbfab178f1bf6145dd30012e9a3b2c11ca695292a5884fa3cbaddb6",
+      "libraries": [
+        {
+          "path": "{lean_prefix}/lib/lean/libLake_shared.so",
+          "sha256": "d68867df340056b40726fde3939a9d2021901cc6944f971dd6a6a778bd9ea25b"
+        },
+        {
+          "path": "{lean_prefix}/lib/lean/libInit_shared.so",
+          "sha256": "7831b707e868cee76c353d26649fbd8981b2f4d7e0329af55bbf4fa9e0c69350"
+        },
+        {
+          "path": "{lean_prefix}/lib/lean/libleanshared_2.so",
+          "sha256": "141cbfdb3bc2016cd68e0bebc2e5494818213b462ed985afa6d975d4872fb8ec"
+        },
+        {
+          "path": "{lean_prefix}/lib/lean/libleanshared_1.so",
+          "sha256": "691bf49d9e542a15808fad9d1f8c5df45860166f77efa57961b5335e65a3a0ed"
+        },
+        {
+          "path": "{lean_prefix}/lib/lean/libleanshared.so",
+          "sha256": "efef27df56f2197139afe12f1a2b63913a05f1aba81ce88824c44100431ed8c4"
+        }
+      ],
       "args": [
         "--silent",
         "--from-export",
         "{export}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -75,6 +103,12 @@
         "--from-export",
         "{export}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -89,6 +123,12 @@
         "--import",
         "{export}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -104,6 +144,12 @@
       "args": [
         "{config}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -126,6 +172,12 @@
       "args": [
         "{export}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -139,6 +191,12 @@
       "args": [
         "{export}"
       ],
+      "env": {
+        "LEAN_STACK_SIZE_KB": "65536",
+        "LEAN_NUM_THREADS": "2",
+        "LEAN_IMPORT_WORKERS": "1",
+        "LC_ALL": "C"
+      },
       "timeout_ms": 120000,
       "status_map": {
         "0": "accept",
@@ -352,6 +410,19 @@
   "caps": {
     "export_ms": 900000,
     "comparator_ms": 900000,
-    "memory_bytes": 8589934592
+    "memory_bytes": 8589934592,
+    "keep_bytes": 1048576,
+    "output_bytes": 1048576,
+    "tmp_bytes": 268435456
+  },
+  "recheck": {
+    "package": "fvaRecheck",
+    "version": "0.1.0",
+    "tag": "fvaRecheck-v0.1.0",
+    "commit": "af4583eee2591adbda7794cf6c71b8ab7078f5de",
+    "tree": "bca0a5dd338b42780b49018e684884b8442e78ad",
+    "source_key": "00bd0ed6640964901b4404e1c27ff5c9a908d6acb25310b9fa1a6acbb56c7c6f",
+    "files_sha256": "6dc08349c7eba73b1c256a89d7d29f2d75cadc3d7af162ee040576a44811d0b4",
+    "mode": "full"
   }
 }

@@ -1,0 +1,23 @@
+name = "fvaRecheck"
+version = "0.1.0"
+defaultTargets = ["FvaRecheck", "FvaRecheckProof", "fvaRecheckTest"]
+testDriver = "fvaRecheckTest"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "FvaRecheck"
+
+# the proofs: built by `lake build`, outside the library + test import closure (contract C1)
+[[lean_lib]]
+name = "FvaRecheckProof"
+roots = ["FvaRecheck.Proof"]
+
+[[lean_lib]]
+name = "FvaRecheckTest"
+
+[[lean_exe]]
+name = "fvaRecheckTest"
+root = "FvaRecheckTest.Main"

@@ -285,6 +285,15 @@ probe imports plant_import "import Lean" bash tools/check-imports.sh
 plant_audit_import() { sed -i '1i import FvapiSpec.Policy' Fvapi/Cli.lean; }
 probe imports-audit-tree plant_audit_import "import FvapiSpec.Policy" bash tools/check-imports.sh
 
+# imports (D131): shipped code importing the vendored package's proofs; the vendored library
+# importing fvapi.
+plant_recheck_proof() { sed -i '1i import FvaRecheck.Proof' Fvapi/Cli.lean; }
+probe imports-recheck-proof plant_recheck_proof "import FvaRecheck.Proof" bash tools/check-imports.sh
+plant_recheck_upward() { sed -i '1i import Fvapi.Json' vendor/fvaRecheck/FvaRecheck/Json.lean; }
+probe imports-recheck-library plant_recheck_upward "import Fvapi.Json" bash tools/check-imports.sh
+plant_self_audit_import() { sed -i '1i import Fvapi.Verify.Recheck' Fvapi/Verify/Profile.lean; }
+probe imports-self-audit plant_self_audit_import "self-audit surface" bash tools/check-imports.sh
+
 # profile: a tampered kernel hash; a dropped comparator target; a missing kernel; a wrong id; a wrong
 # runtime digest. The runtime manifest (≈ 18k files) is hashed once here by the stage's own rule and
 # reused; the gate's `profile` stage hashes it in full on every run.
@@ -304,6 +313,20 @@ plant_id() { jq_edit '.id = "sha256:" + ("0" * 64)'; }
 probe profile-id plant_id "!= recomputed" profile_stage
 plant_runtime() { jq_edit '.runtime.sha256 = ("0" * 64)'; }
 probe profile-runtime plant_runtime "runtime manifest" profile_stage
+plant_library() { jq_edit '.kernels[0].libraries[0].sha256 = ("0" * 64)'; }
+probe profile-library plant_library "leanchecker: library" profile_stage
+# The profile id recomputed after a plant (jq canonical bytes, no final LF), so the planted field is
+# the only difference a check can name.
+reid() {
+    local d
+    d="$(jq -S -c 'del(.id)' verify/profile.json | head -c -1 | sha256sum | cut -c1-64)"
+    jq_edit ".id = \"sha256:$d\""
+}
+plant_recheck_pin() { jq_edit '.recheck.commit = ("0" * 40)' && reid; }
+probe profile-recheck plant_recheck_pin "recheck fields differing from the lock: ['commit']" \
+    profile_stage
+plant_recheck_mode() { jq_edit '.recheck.mode = "off"' && reid; }
+probe profile-mode plant_recheck_mode "the shipped profile runs mode full" profile_stage
 plant_canary_pin() { jq_edit '.canaries.files["prelude-15704/replaced-prelude"] = ("0" * 64)'; }
 probe profile-canary-pin plant_canary_pin "canaries.files != pinned canary set" profile_stage
 plant_canary_bytes() {
@@ -431,11 +454,12 @@ probe replay-rc-json-exact plant_rc_json "assertion: replay-rc-json-exact" \
 plant_placeholder_substitution() {
     python3 -I - <<'PY'
 from pathlib import Path
-path = Path("Fvapi/Verify/Replay.lean")
+# D131: in-text {axioms} is rendered at two sites (argv pieces, config template strings).
+path = Path("Fvapi/Verify/Recheck.lean")
 text = path.read_text()
-old = '    |>.replace "{axioms}" (",".intercalate axioms)'
-assert text.count(old) == 1
-path.write_text(text.replace(old, '    |>.replace "{unbound_axioms}" (",".intercalate axioms)'))
+old = 't.replace "{axioms}" (",".intercalate axioms)'
+assert text.count(old) == 2
+path.write_text(text.replace(old, 't.replace "{unbound_axioms}" (",".intercalate axioms)'))
 PY
 }
 probe replay-placeholder-substitution plant_placeholder_substitution \
@@ -508,6 +532,24 @@ probe vendor-byte plant_vendor_byte "Hacl_Hash_SHA2.c sha256 differs" bash tools
 probe vendor-missing plant_vendor_missing "Hacl_Krmllib.h missing" bash tools/check-vendor.sh
 probe vendor-extra plant_vendor_extra "planted.c not in" bash tools/check-vendor.sh
 probe vendor-deps plant_vendor_row "hacl-star/planted has no row" bash tools/check-deps.sh
+
+# recheck (D131): a vendored runtime source byte; a library module outside the source key's
+# list; a lock relocked without the profile.
+recheck_pin() { python3 -I tools/pin-recheck.py; }
+plant_recheck_source() { printf '\n-- planted\n' >>vendor/fvaRecheck/FvaRecheck/Rules.lean; }
+probe recheck-source plant_recheck_source "!= lock source_key" recheck_pin
+# A name that a prefix-anchored exclusion (Proof\.lean…) would miss.
+plant_recheck_module() { printf 'namespace FvaRecheck\nend FvaRecheck\n' >vendor/fvaRecheck/FvaRecheck/Proof.leanAux.lean; }
+probe recheck-module plant_recheck_module "FvaRecheck/Proof.leanAux.lean is a library module outside" \
+    recheck_pin
+plant_recheck_files() {
+    jq '.files["FvaRecheck/Proof.lean"] = ("0" * 64)' vendor/fvaRecheck/lock.json >vendor/fvaRecheck/lock.tmp &&
+        mv vendor/fvaRecheck/lock.tmp vendor/fvaRecheck/lock.json
+}
+probe recheck-files plant_recheck_files "files_sha256" recheck_pin
+plant_recheck_manager() { sed -i 's/fvaRecheck-v(?<currentValue>/fvaRecheck-x(?<currentValue>/' renovate.json; }
+probe renovate-recheck plant_recheck_manager "vendor/fvaRecheck/lock.json: extracted" \
+    python3 -I tools/check-renovate.py
 
 # renovate: a manager that stops matching; a half-applied version bump.
 plant_manager() { sed -i 's/leanprover\/lean4:v(?<currentValue>/leanprover\/lean5:v(?<currentValue>/' renovate.json; }

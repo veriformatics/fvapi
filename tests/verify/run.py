@@ -44,7 +44,7 @@ def profile_cases(fixture, directory):
     count = 0
 
     def run(label, value, scope="caller", runtime=False, valid=True, field=None, exact_rc=None,
-            human=False):
+            human=False, detail=None):
         nonlocal count
         fixture.relock(path, value)
         argv = [str(fixture.BINARY), "dev", "profile", "--profile", str(path), "--scope", scope]
@@ -72,8 +72,9 @@ def profile_cases(fixture, directory):
                         f"{label}: truthful performed runtime check")
             if field:
                 diagnostics = record.get("diagnostics", [])
-                require(any(isinstance(item, dict) and item.get("field") == field
-                            for item in diagnostics), f"{label}: diagnostic field {field}")
+                require(any(isinstance(item, dict) and item.get("field") == field and
+                            (detail is None or item.get("detail") == detail)
+                            for item in diagnostics), f"{label}: diagnostic field {field} {detail or ''}")
         count += 1
         print(f"PASS profile-cli: {label}")
 
@@ -91,13 +92,30 @@ def profile_cases(fixture, directory):
     wrong["toolchain"] = "leanprover/lean4:v0.0.0"
     run("Ttoolchain", wrong, valid=False, field="toolchain", exact_rc=1)
     wrong = copy.deepcopy(original)
-    wrong["version"] = 2
+    wrong["version"] = 3
     run("Dreport invalid result", wrong, valid=False, field="version")
     run("human invalid field", wrong, valid=False, human=True)
-    for name in ("export_ms", "comparator_ms", "memory_bytes"):
+    for name in ("export_ms", "comparator_ms", "memory_bytes", "keep_bytes", "output_bytes",
+                 "tmp_bytes"):
         wrong = copy.deepcopy(original)
         wrong["caps"][name] = 0
         run("positive " + name, wrong, valid=False, field="caps." + name)
+    wrong = copy.deepcopy(original)
+    wrong["recheck"]["source_key"] = "0" * 64
+    run("D131 recheck pin vs the linked package", wrong, valid=False, field="recheck.source_key",
+        exact_rc=1)
+    # D131 R4: the package's config references, both directions invalid (accepted before D131).
+    # The fixture's kernels name {export} alone and carry no template.
+    wrong = copy.deepcopy(original)
+    nanoda = next(k for k in wrong["kernels"] if k["name"] == "nanoda")
+    nanoda["args"] = ["{config}", "{export}"]
+    run("D131 {config} without a template", wrong, valid=False, field="kernels (kernel nanoda)",
+        detail="config-reference-without-template", exact_rc=1)
+    wrong = copy.deepcopy(original)
+    nanoda = next(k for k in wrong["kernels"] if k["name"] == "nanoda")
+    nanoda["config_template"] = {"export_file_path": "{export}"}
+    run("D131 a template without {config}", wrong, valid=False, field="kernels (kernel nanoda)",
+        detail="template-without-config-reference", exact_rc=1)
     wrong = copy.deepcopy(original)
     wrong["kernels"][0]["timeout_ms"] = 0
     run("positive timeout_ms", wrong, valid=False, field="kernels[0].timeout_ms")

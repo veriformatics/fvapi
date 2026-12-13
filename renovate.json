@@ -74,6 +74,18 @@
     },
     {
       "customType": "regex",
+      "description": "Vendored fva re-check package (vendor/fvaRecheck/lock.json): its release tag + the tag's commit; python3 -I tools/vendor-fvarecheck.py TAG + python3 -I tools/pin-recheck.py --write relock its files + the profile identity",
+      "managerFilePatterns": [
+        "/^vendor/fvaRecheck/lock\\.json$/"
+      ],
+      "matchStrings": [
+        "\"upstream\":\\s*\"https://github\\.com/(?<depName>[^\"]+)\",\\s*\"tag\":\\s*\"fvaRecheck-v(?<currentValue>[^\"]+)\",\\s*\"commit\":\\s*\"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^fvaRecheck-v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
       "description": "Public fva verifier capsule; tools/pin-capsule.sh COMMIT relocks runtime, manifest and canary identities",
       "managerFilePatterns": [
         "/^verify/capsule\\.lock$/"

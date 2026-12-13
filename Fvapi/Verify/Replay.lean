@@ -12,9 +12,16 @@ private def inventoryChecker : String := include_str "../../tools/lean/Inventory
 
 structure KernelRun where
   result : KernelResult
-  process : ProcessResult
+  wallMs : Nat := 0
+  /-- The exit code of an `exited` end (none: deadline). -/
+  rc : Option Nat := none
   config : Option String := none
   cause : Option String := none
+  /-- The sizes of the kernel's stdout + stderr files (the package keeps `caps.keep_bytes` of each;
+  `caps.output_bytes` = `prlimit --fsize`: a write past it fails, in any file the kernel
+  writes). -/
+  outBytes : Option Nat := none
+  errBytes : Option Nat := none
 
 private def statusName : KernelStatus → String
   | .accept => "accept"
@@ -30,10 +37,12 @@ private def KernelRun.toJson (k : KernelRun) : Value :=
   .object <| [("name", .str k.result.kernel.name),
     ("lineage", .str (match k.result.kernel.lineage with
       | .lean => "lean" | .nanoda => "nanoda" | .con => "con")),
-    ("status", .str (statusName k.result.status)), ("wall_ms", .int k.process.wallMs),
-    ("rc", rcJson k.process.rc)] ++
+    ("status", .str (statusName k.result.status)), ("wall_ms", .int k.wallMs),
+    ("rc", rcJson k.rc)] ++
     (match k.result.status with | .decline f => [("feature", .str f)] | _ => []) ++
-    (k.config.toList.map fun c => ("config", .str c))
+    (k.config.toList.map fun c => ("config", .str c)) ++
+    (k.outBytes.toList.map fun n => ("stdout_bytes", .int n)) ++
+    (k.errBytes.toList.map fun n => ("stderr_bytes", .int n))
 
 structure Record where
   claim : Claim
@@ -68,10 +77,10 @@ private def invalidInventory (json : Bool) (detail : String) : IO UInt32 := do
   return 1
 
 private def failure (opts : Options) (inv : Inventory) (cause detail : String)
-    (profile : String := "") : IO UInt32 := do
+    (profile : String := "") (more : List String := []) : IO UInt32 := do
   for claim in inv.claims do
     let r : Record := {
-      claim, profile, facts := { setupCauses := [cause] }
+      claim, profile, facts := { setupCauses := cause :: more }
       diagnostics := [detail] }
     emit opts.json (r.toJson [])
   return 1
@@ -86,49 +95,26 @@ private def config (c : Claim) (axioms : List String) : Value :=
 
 private def identity (v : Value) : String := "sha256:" ++ Hash.hex (Hash.sha256 (print v))
 
-private def substitute (exportPath configPath : String) (axioms : List String)
-    (s : String) : String :=
-  s.replace "{export}" exportPath |>.replace "{config}" configPath
-    |>.replace "{axioms}" (",".intercalate axioms)
-
-mutual
-private def template (exportPath configPath : String) (axioms : List String) : Value → Value
-  | .str "{axioms}" => .arr (axioms.map .str)
-  | .str s => .str (substitute exportPath configPath axioms s)
-  | .arr xs => .arr (templateList exportPath configPath axioms xs)
-  | .obj ms => .obj (templateMembers exportPath configPath axioms ms)
-  | v => v
-private def templateList (e c : String) (a : List String) : List Value → List Value
-  | [] => []
-  | v :: vs => template e c a v :: templateList e c a vs
-private def templateMembers (e c : String) (a : List String) :
-    List (String × Value) → List (String × Value)
-  | [] => []
-  | (k, v) :: ms => (k, template e c a v) :: templateMembers e c a ms
-end
-
 private def digestMatches (path : System.FilePath) (expected : String) : IO Bool := do
   try return Hash.hex (← Hash.sha256File path) == expected catch _ => return false
 
-private def runKernel (opts : Options) (pre directory solution : System.FilePath)
-    (p : Profile) (k : KernelSpec) : IO KernelRun := do
-  let configPath := directory / (k.id.name ++ ".json")
-  let mut configId := none
-  if let some v := k.configTemplate then
-    let generated := template solution.toString configPath.toString opts.axioms v
-    IO.FS.writeBinFile configPath (print generated)
-    configId := some (identity generated)
-    makeReadOnly configPath
-  let args := k.args.flatMap fun arg =>
-    if arg == "{axioms}" then opts.axioms
-    else [substitute solution.toString configPath.toString opts.axioms arg]
-  let process ← runProcess opts.packagePath directory k.id.name k.timeoutMs p.memoryBytes
-    (resolve pre k.pinned.executable).toString args.toArray
-  let (status, cause) := adaptStatus k process.rc process.timedOut process.stderr
-  return ⟨⟨k.id, status⟩, process, configId, cause⟩
+/-- One package attempt as fvapi's run record (the exit code of an `exited` end, else none). -/
+private def runOf (k : KernelSpec) (fallback : List Nat) (a : FvaRecheck.Attempt) :
+    Option KernelRun :=
+  match a.origin, a.status, a.provenance with
+  | .run o, some s, some pv =>
+    let (status, cause) := Recheck.judged fallback s pv
+    some { result := ⟨k.id, status⟩, wallMs := o.wallMs
+           rc := match o.end with
+             | .exited n => some n
+             | _ => none
+           outBytes := some o.out.total, errBytes := some o.err.total
+           config := a.configSha.map ("sha256:" ++ ·), cause }
+  | _, _, _ => none
 
 private def runClaim (opts : Options) (pre directory challenge : System.FilePath)
-    (p : Profile) (claim : Claim) (progress : IO.Ref Record) : IO Record := do
+    (p : Profile) (tools : FvaRecheck.Tools) (claim : Claim) (progress : IO.Ref Record) :
+    IO Record := do
   IO.FS.createDirAll directory
   let cfg := config claim opts.axioms
   let configPath := directory / "comparator.json"
@@ -169,32 +155,76 @@ private def runClaim (opts : Options) (pre directory challenge : System.FilePath
       (← digestMatches s.stdoutPath solutionHash) do
     return { record with facts := { record.facts with exportsOk := false } }
   if cause.isSome then return record
+  -- D131: each kernel alone through the package, so its pins are hashed right before its launch
+  -- (a later kernel's pin change stops the run with the earlier results kept).
   for k in p.kernels do
     let record ← progress.get
-    let problems ← checkPinned pre "kernel" k.pinned
-    unless problems.isEmpty do
+    let fallback := (Recheck.kernelOf p opts.axioms k).2
+    let outcome ← Recheck.run p opts.axioms pre (directory / "recheck") s.stdoutPath solutionHash
+      tools k
+    let (attempts, causes) := match outcome with
+      | .checked as _ _ _ => (as, [])
+      | .infra cs as _ => (as, cs)
+      | .invalid _ => ([], [])
+    if let .invalid ps := outcome then
       return { record with
         facts := { record.facts with
-          setupCauses := record.facts.setupCauses ++ ["kernel_identity_mismatch"] }
-        diagnostics := problems.map (fun x => x.detail) }
-    let result ← runKernel opts pre directory s.stdoutPath p k
+          setupCauses := record.facts.setupCauses ++ ["profile_mismatch"] }
+        diagnostics := record.diagnostics ++ ps.map fun x => s!"{x.scope} {x.code} {x.subject}" }
+    let pins := causes.filter (·.kind == .pin)
+    unless pins.isEmpty do
+      -- Every applicable cause: one kernel's pins can hold a missing file and a changed one.
+      let gone ← pins.mapM fun c => do return !(← System.FilePath.pathExists (c.path.getD ""))
+      return { record with
+        facts := { record.facts with
+          setupCauses := record.facts.setupCauses ++
+            (if gone.any id then ["kernel_missing"] else []) ++
+            (if gone.any (!·) then ["kernel_identity_mismatch"] else []) }
+        diagnostics := record.diagnostics ++ pins.map fun c => s!"{c.path.getD ""}: {c.msg}" }
+    if causes.any (·.kind == .staging) then
+      return { record with
+        facts := { record.facts with exportsOk := false }
+        diagnostics := record.diagnostics ++ causes.map fun c => s!"{c.kind.name}: {c.msg}" }
+    let runs := attempts.filterMap (runOf k fallback)
     let record := { record with
-      kernels := record.kernels ++ [result]
+      kernels := record.kernels ++ runs
       facts := { record.facts with
-        setupCauses := record.facts.setupCauses ++ result.cause.toList } }
+        setupCauses := record.facts.setupCauses ++ runs.filterMap (·.cause) }
+      diagnostics := record.diagnostics ++ causes.map fun c => s!"{c.kind.name}: {c.msg}" }
     progress.set record
     unless (← digestMatches s.stdoutPath solutionHash) &&
         (← digestMatches c.stdoutPath challengeHash) do
       return { record with facts := { record.facts with exportsOk := false } }
+  -- The package's proven fvapi preset must agree with P1's verdict on the same runs.
+  let record ← progress.get
+  let rs := record.kernels.map (·.result)
+  if (complete (p.kernels.map (·.id)) rs && Fvapi.Verify.verdict rs == .pass) !=
+      Recheck.policyPass p rs then
+    let record := { record with
+      facts := { record.facts with
+        setupCauses := record.facts.setupCauses ++ ["profile_mismatch"] }
+      diagnostics := record.diagnostics ++ ["the package's fvapi policy disagrees with P1"] }
+    progress.set record
   progress.get
 
-private def hostCause (pre : System.FilePath) (p : Profile) (problems : List Problem) :
-    IO String := do
+/-- Every applicable host-preflight cause (P3): per differing pinned kernel file (a library is the
+kernel's as much as its executable: the package's own rule) `kernel_missing` when it is gone, else
+`kernel_identity_mismatch`; any other host problem → `profile_mismatch`. -/
+private def hostCauses (pre : System.FilePath) (p : Profile) (problems : List Problem) :
+    IO (List String) := do
+  let mut causes : List String := []
+  let mut pinned : List String := []
   for (k, i) in p.kernels.zipIdx do
-    if problems.any (fun x => x.field == s!"kernels[{i}].sha256") then
-      if !(← (resolve pre k.pinned.executable).pathExists) then return "kernel_missing"
-      return "kernel_identity_mismatch"
-  return "profile_mismatch"
+    let files := (s!"kernels[{i}].sha256", k.pinned) ::
+      k.libraries.zipIdx.map fun (l, j) => (s!"kernels[{i}].libraries[{j}].sha256", l)
+    for (field, f) in files do
+      if problems.any (·.field == field) then
+        pinned := field :: pinned
+        let c := if (← (resolve pre f.executable).pathExists) then "kernel_identity_mismatch"
+          else "kernel_missing"
+        unless causes.contains c do causes := causes ++ [c]
+  if problems.any (fun x => !pinned.contains x.field) then causes := causes ++ ["profile_mismatch"]
+  return causes
 
 private def executeWith (opts : Options) (directory : System.FilePath) (inv : Inventory) :
     IO UInt32 := do
@@ -208,8 +238,20 @@ private def executeWith (opts : Options) (directory : System.FilePath) (inv : In
   let pre ← leanPrefix
   let problems ← checkHost pre p false
   unless problems.isEmpty do
-    return ← failure opts inv (← hostCause pre p problems)
-      ("\n".intercalate (problems.map fun x => s!"{x.field}: {x.detail}")) p.id
+    let causes ← hostCauses pre p problems
+    return ← failure opts inv (causes.headD "profile_mismatch")
+      ("\n".intercalate (problems.map fun x => s!"{x.field}: {x.detail}")) p.id causes.tail
+  let pinned := Recheck.pinProblems p opts.axioms
+  unless pinned.isEmpty do
+    return ← failure opts inv "profile_mismatch"
+      ("\n".intercalate (pinned.map fun x => s!"{x.field}: {x.detail}")) p.id
+  let tools ← match ← FvaRecheck.Tools.resolve (Recheck.modeOf p.recheck.mode) with
+    | .ok t => pure t
+    | .error e => return ← failure opts inv "kernel_missing" s!"kernel launcher: {e}" p.id
+  -- D131 R3: a sandbox's /tmp is sized (the package runs an unsized one with a note alone).
+  unless tools.notes.isEmpty do
+    return ← failure opts inv "kernel_missing" s!"kernel launcher: {"; ".intercalate tools.notes}"
+      p.id
   let (snapshotId, frozen) ← match ← (snapshot opts.expectedSource inv.claims).toBaseIO with
     | .error e => return ← failure opts inv "challenge_mismatch" s!"{e}" p.id
     | .ok x => pure x
@@ -245,7 +287,7 @@ private def executeWith (opts : Options) (directory : System.FilePath) (inv : In
       claim, profile := p.id, snapshot := snapshotId, snapshotTree := frozen.identity
       config := identity (config claim opts.axioms) } : Record)
     let r ← try
-      runClaim opts pre (directory / s!"claim-{i}") challenge p claim progress
+      runClaim opts pre (directory / s!"claim-{i}") challenge p tools claim progress
     catch e => do
       let record ← progress.get
       pure { record with

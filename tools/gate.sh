@@ -157,7 +157,8 @@ lean_style() { bash tools/lean-style.sh; }
 # Every target; `warningAsError` turns lints into failures, `autoImplicit` off rejects implicit
 # variables (probes plant both).
 lean_build() {
-    lake build Fvapi FvapiProofs TestsU2 TestsU3 TestsU3B fvapi «fvapi-tests» «fvapi-tests-u2» \
+    lake build Fvapi FvapiProofs FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi «fvapi-tests» \
+        «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
         «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
 }
@@ -185,7 +186,13 @@ probes() { bash tools/gate-probe.sh --base && python3 tools/test-vflab-identity.
 # Capsule-dependent probes stay on the audit CI shard; no argument runs every probe.
 audit_probes() { bash tools/gate-probe.sh --audit; }
 
-capsule() { bash tools/capsule-root-control.sh; }
+# Typed manifest entries (D131: git | path) on synthetic repos, then the capsule root control.
+capsule() {
+    local rc=0
+    python3 -I tests/capsule/typed.py || rc=1
+    bash tools/capsule-root-control.sh || rc=1
+    return $rc
+}
 
 self_audit() {
     local path
@@ -199,6 +206,7 @@ profile() {
     bash tools/check-profile.sh || rc=1
     python3 -I tests/verify/run.py host || rc=1
     python3 -I tests/verify/run.py profile || rc=1
+    python3 -I tests/verify/recheck-identity.py || rc=1
     return $rc
 }
 
@@ -225,6 +233,8 @@ blackbox() {
     bash tests/replay/placeholder-substitution.sh || rc=1
     python3 -I tests/replay/bindings.py exit128 || rc=1
     python3 -I tests/replay/bindings.py relative || rc=1
+    python3 -I tests/replay/bindings.py pin-causes || rc=1
+    python3 -I tests/replay/bindings.py decline-cut || rc=1
     python3 -I tests/replay/ruled.py --prebuilt || rc=1
     python3 -I tests/replay/process-controls.py all --prebuilt || rc=1
     return $rc
@@ -248,7 +258,8 @@ wire() {
     return $rc
 }
 
-# Shipped modules import Init, Std + Fvapi alone (`Decisions` → `Stack`: a Std-only server binary).
+# Shipped modules import Init, Std, Fvapi + the vendored FvaRecheck library alone (`Decisions` →
+# `Stack`: a Std-only server binary); the self-audit surface reaches no FvaRecheck module.
 imports() { bash tools/check-imports.sh; }
 
 spec() { sh .agent/spec-lint .agent/spec.md; }
@@ -344,7 +355,8 @@ fanout() {
 # docs/dependencies.md naming its update path + scanner.
 deps() { bash tools/check-deps.sh; }
 
-# Vendored upstream C (HACL*) = its lock, byte for byte, nothing extra (U3 contract S1).
+# Vendored upstream code (HACL* C, fvaRecheck Lean) = its lock, byte for byte, nothing extra (U3
+# contract S1, D131 R1).
 vendor() { bash tools/check-vendor.sh; }
 
 # The SHA-256 C core under ASan + UBSan vs HACL's own one-shot (U3 contract S5).

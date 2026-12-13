@@ -71,7 +71,7 @@ def prepare(directory):
     version = subprocess.run(["lean", "--version"], capture_output=True, text=True, check=True)
     toolchain = "leanprover/lean4:v" + version.stdout.split("version ", 1)[1].split(",", 1)[0]
     profile = {
-        "version": 1, "id": "", "toolchain": toolchain,
+        "version": 2, "id": "", "toolchain": toolchain,
         "runtime": {"sha256": manifest(prefix)}, "export_format": "fvapi.export.v1",
         "exporter": dict(pin),
         "comparator": dict(pin, source="src/Check.lean", source_sha256=digest(source),
@@ -79,8 +79,11 @@ def prepare(directory):
         "canaries": {"source_repo": "synthetic", "source_commit": "a" * 40,
                      "set_sha256": "b" * 64, "known_sha256": "c" * 64, "files": {}},
         "policy_version": 1,
-        "caps": {"export_ms": 1, "comparator_ms": 1, "memory_bytes": 1},
-        "kernels": [dict(pin, name=name, args=["{export}"], timeout_ms=1,
+        "caps": {"export_ms": 1, "comparator_ms": 1, "memory_bytes": 1, "keep_bytes": 1,
+                 "output_bytes": 1, "tmp_bytes": 1},
+        # The shipped pin: `fvapi dev profile` checks it against the linked package (D131).
+        "recheck": json.loads((ROOT / "verify/profile.json").read_text())["recheck"],
+        "kernels": [dict(pin, name=name, args=["{export}"], env={}, timeout_ms=1,
                          status_map={"0": "accept"}) for name in NAMES],
     }
     path = directory / "profile.json"

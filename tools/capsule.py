@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -128,6 +128,68 @@ def clean_source(repo, revision, label, tree=None):
             "source_sha256": digest(canonical(manifest)), "clean": True}
 
 
+def nested(repo, lock, package, root_packages):
+    """D131: a path package inside the pinned fva checkout. Its dir resolves inside the checkout
+    (relative, no `..`, no symlink step); clean_source of the checkout already holds its tracked
+    bytes, so it is bound by its subtree id at the pinned commit; its toolchain is the lock's; its
+    own manifest adds no package beyond the root manifest's git pins; its build outputs are facts."""
+    name, rel = package.get("name"), package.get("dir")
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel:
+        fail(f"path package {name}: dir {rel!r} is not relative")
+    parts = PurePosixPath(rel).parts
+    if not parts or ".." in parts:
+        fail(f"path package {name}: dir {rel!r} leaves the fva checkout")
+    path = repo
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            fail(f"path package {name}: dir {rel!r} crosses a symlink")
+    if not path.is_dir():
+        fail(f"path package {name}: dir {rel!r} missing")
+    sub = "/".join(parts)
+    # `<rev>:<path>` takes the rest of the argument as the path, so the type is checked apart.
+    found = subprocess.run(["git", "rev-parse", "--verify", "-q", f"{lock['commit']}:{sub}"],
+                           cwd=repo, capture_output=True, timeout=60)
+    kind = subprocess.run(["git", "cat-file", "-t", found.stdout.decode().strip() or "-"],
+                          cwd=repo, capture_output=True, timeout=60) if found.returncode == 0 else None
+    if kind is None or kind.returncode != 0 or kind.stdout.decode().strip() != "tree":
+        fail(f"path package {name}: {sub} is not a tree of the pinned commit")
+    toolchain = path / "lean-toolchain"
+    if not toolchain.is_file() or toolchain.is_symlink() or sha(toolchain) != lock["toolchain_sha256"]:
+        fail(f"path package {name}: lean-toolchain differs from the pinned toolchain")
+    own = json.loads((path / "lake-manifest.json").read_text())
+    pins = {(p.get("name"), p.get("rev")) for p in root_packages if p.get("type") == "git"}
+    for dep in own.get("packages", []):
+        if dep.get("type") != "git" or (dep.get("name"), dep.get("rev")) not in pins:
+            fail(f"path package {name}: its manifest names {dep.get('name')!r} outside the root pins")
+    build = path / ".lake/build/lib"
+    outputs = sorted(p for p in build.rglob("*") if p.is_file() and not p.is_symlink()) \
+        if build.is_dir() and not build.is_symlink() else []
+    if not outputs:
+        fail(f"path package {name}: no build outputs under {sub}/.lake/build/lib")
+    built = [[str(p.relative_to(path)), sha(p)] for p in outputs]
+    return {"dir": rel, "path": sub, "tree": found.stdout.decode().strip(),
+            "toolchain_sha256": sha(path / "lean-toolchain"),
+            "manifest_sha256": sha(path / "lake-manifest.json"),
+            "build": {"files": len(built), "sha256": digest(canonical(built))}}
+
+
+def dependencies(repo, lock):
+    """fva's manifest entries by type: `git` = a clean checkout at its rev (facts unchanged since
+    P5), `path` = a nested package (D131); any other type fails."""
+    packages = json.loads((repo / "lake-manifest.json").read_text())["packages"]
+    deps, local = {}, {}
+    for package in packages:
+        kind, name = package.get("type"), package.get("name")
+        if kind == "git":
+            deps[name] = clean_source(repo / ".lake/packages" / name, package["rev"], name)
+        elif kind == "path":
+            local[name] = nested(repo, lock, package, packages)
+        else:
+            fail(f"manifest package {name}: unsupported type {kind!r}")
+    return deps, local
+
+
 def canaries(repo, lock, profile):
     set_file = repo / "trust/canaries/set.tsv"
     known = repo / "trust/canaries/known.tsv"
@@ -160,11 +222,7 @@ def facts(dest, lock, profile):
                        ("manifest_sha256", "lake-manifest.json")):
         if sha(repo / rel) != lock[field]:
             fail(f"{rel}: sha256 != capsule.lock {field}")
-    deps = {}
-    manifest = json.loads((repo / "lake-manifest.json").read_text())
-    for package in manifest["packages"]:
-        deps[package["name"]] = clean_source(repo / ".lake/packages" / package["name"],
-                                               package["rev"], package["name"])
+    deps, local = dependencies(repo, lock)
     bins = {}
     for name in ("fva", "fvamut"):
         path = repo / ".lake/build/bin" / name
@@ -175,8 +233,9 @@ def facts(dest, lock, profile):
                for p in sorted((repo / "FVATest/Mutate").glob("*.lean"))}
     if not runners:
         fail("runner sources missing")
-    return {"source": source, "dependencies": deps, "binaries": bins,
-            "runner_sources": runners, "canaries": canaries(repo, lock, profile)}
+    # A git-only manifest (fva before fvaRecheck) keeps P5's record shape: no `local` member.
+    return {"source": source, "dependencies": deps, **({"local": local} if local else {}),
+            "binaries": bins, "runner_sources": runners, "canaries": canaries(repo, lock, profile)}
 
 
 def verify(dest, lock, profile, identity, key):
@@ -189,8 +248,8 @@ def verify(dest, lock, profile, identity, key):
     if record.get("pre_clean") is not True or record.get("post_clean") is not True:
         fail("capsule.json pre/post cleanliness")
     got = facts(dest, lock, profile)
-    for field in ("source", "dependencies", "binaries", "runner_sources", "canaries"):
-        if got[field] != record.get(field):
+    for field in ("source", "dependencies", "local", "binaries", "runner_sources", "canaries"):
+        if got.get(field) != record.get(field):
             fail(f"capsule {field}: bytes differ from published identities")
     return record
 

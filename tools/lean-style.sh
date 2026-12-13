@@ -6,7 +6,8 @@ set -uo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root" || exit 1
 
-mapfile -t files < <(git ls-files -co --exclude-standard -- '*.lean')
+# vendor/ = upstream bytes pinned by their lock (never restyled).
+mapfile -t files < <(git ls-files -co --exclude-standard -- '*.lean' ':!vendor/')
 rc=0
 for f in "${files[@]}"; do
     LC_ALL=C.UTF-8 awk -v f="$f" '

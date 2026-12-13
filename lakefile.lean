@@ -85,6 +85,19 @@ lean_lib Fvapi where
   needs := #[`@/inventory_source]
   moreLinkObjs := #[libfvapinative]
 
+/-- fva's shared multi-kernel re-check (D131): the released package's library, vendored byte-exact
+(`vendor/fvaRecheck/lock.json`, `tools/vendor-fvarecheck.py`) and built in this package, so
+replay's frozen snapshot holds its sources (a Lake `require` would fetch inside challenge
+builds). -/
+lean_lib FvaRecheck where
+  srcDir := "vendor" / "fvaRecheck"
+
+/-- The package's own proofs (`Policy.eval` ↔ `Pass`, `classify` satisfies `Classify`, the fvapi
+bridge), rebuilt here on the vendored bytes. -/
+lean_lib FvaRecheckProof where
+  srcDir := "vendor" / "fvaRecheck"
+  roots := #[`FvaRecheck.Proof]
+
 /-- Audit tree (never imported by shipped code): reviewed vocabulary, closed claims, proofs. -/
 lean_lib FvapiProofs where
   globs := #[.one `FvapiProofs, .submodules `FvapiSpec, .submodules `FvapiSelf,

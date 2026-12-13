@@ -92,6 +92,8 @@ def main() -> int:
         lock = json.loads(path.read_text(encoding="utf-8"))
         want = [{"depName": lock["upstream"].removeprefix("https://github.com/"),
                  "currentDigest": lock["commit"]}]
+        if "tag" in lock:  # a released package (D131 fvaRecheck): its tag's version too
+            want[0]["currentValue"] = lock["version"]
         rel = str(path.relative_to(ROOT))
         got = extract(path, rel)
         if got != want:

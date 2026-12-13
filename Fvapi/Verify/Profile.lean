@@ -3,9 +3,10 @@ import Fvapi.Json
 import Fvapi.Verify.Policy
 import Fvapi.Verify.Regex
 
-/-! The verification profile (`docs/contracts/U2-trust.md` P2, schema 1): parsed from its JSON
-with every problem named by its field path, the run-set rule per scope, and the id rule. Host
-identity checks (executables, comparator source, runtime) live in `Fvapi.Verify.Host`. -/
+/-! The verification profile (`docs/contracts/U2-trust.md` P2 + D131, schema 2): parsed from its
+JSON with every problem named by its field path, the run-set rule per scope, and the id rule. Host
+identity checks (executables, comparator source, runtime) live in `Fvapi.Verify.Host`; the
+re-check package's own checks in `Fvapi.Verify.Recheck`. -/
 
 namespace Fvapi.Verify
 
@@ -45,13 +46,37 @@ inductive Mapped where
 structure KernelSpec where
   id : KernelId
   pinned : Pinned
+  /-- Sysroot shared libraries the executable loads, pinned beside it (D131: per-kernel pins). -/
+  libraries : List Pinned := []
   args : List String
+  /-- The kernel's whole environment (D131: nothing else is inherited). -/
+  env : List (String × String) := []
   timeoutMs : Nat
   /-- Exit code → status; an unmapped exit is a crash. -/
   statusMap : List (Nat × Mapped)
   declinePattern : Option String
   crashPattern : Option String
   configTemplate : Option Value
+  deriving Repr
+
+/-- How the re-check package isolates each kernel run: its bwrap sandbox, or none. -/
+inductive RecheckMode where
+  | full
+  | off
+  deriving DecidableEq, Repr
+
+/-- The fva re-check package release the kernels run through (D131): the vendored copy's lock
+(`vendor/fvaRecheck/lock.json`) by name, version, tag, commit, package tree, source key + files
+digest, and the isolation mode. -/
+structure RecheckPin where
+  package : String
+  version : String
+  tag : String
+  commit : String
+  tree : String
+  sourceKey : String
+  filesSha256 : String
+  mode : RecheckMode
   deriving Repr
 
 structure Profile where
@@ -69,6 +94,11 @@ structure Profile where
   exportMs : Nat
   comparatorMs : Nat
   memoryBytes : Nat
+  /-- Bytes of each kernel stream the status rules read; the output file cap; sandbox `/tmp`. -/
+  keepBytes : Nat
+  outputBytes : Nat
+  tmpBytes : Nat
+  recheck : RecheckPin
   kernels : List KernelSpec
   deriving Repr
 
@@ -122,21 +152,63 @@ def strs (path : String) : Value → Read (List String)
   | .arr xs => xs.mapIdxM fun i v => str s!"{path}[{i}]" v
   | _ => throw ⟨path, "not an array"⟩
 
-/-- 64 lowercase hex digits. -/
-def sha256 (path : String) (v : Value) : Read String := do
+/-- `n` lowercase hex digits. -/
+def hex (n : Nat) (path : String) (v : Value) : Read String := do
   let s ← str path v
-  unless s.length == 64 && s.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) do
-    throw ⟨path, "not 64 lowercase hex digits"⟩
+  unless s.length == n && s.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) do
+    throw ⟨path, s!"not {n} lowercase hex digits"⟩
   return s
 
-def pinned (path : String) (v : Value) (optional : List String := []) : Read Pinned := do
+/-- 64 lowercase hex digits. -/
+def sha256 (path : String) (v : Value) : Read String := hex 64 path v
+
+/-- A pinned file: `exeKey` (`executable`, a library's `path`) + `sha256`. -/
+def pinned (path : String) (v : Value) (optional : List String := [])
+    (exeKey : String := "executable") : Read Pinned := do
   let ms ← members path v
-  keys path ms ["executable", "sha256"] optional
-  let exe ← str (join path "executable") (← get path ms "executable")
+  keys path ms [exeKey, "sha256"] optional
+  let exe ← str (join path exeKey) (← get path ms exeKey)
   -- The hashed file and the executed one must be one file: no working-directory-relative path.
   unless exe.startsWith "/" || exe.startsWith "{lean_prefix}/" do
-    throw ⟨join path "executable", exe ++ " is neither absolute nor under {lean_prefix}"⟩
+    throw ⟨join path exeKey, exe ++ " is neither absolute nor under {lean_prefix}"⟩
+  -- D131: the package roots `{lean_prefix}/…` at the sysroot and reads any other path as is,
+  -- while the host check substitutes: anywhere else the two would hash different files.
+  let lead := if exe.startsWith "{lean_prefix}/" then 1 else 0
+  unless (exe.splitOn "{lean_prefix}").length == lead + 1 do
+    throw ⟨join path exeKey, exe ++ " names {lean_prefix} past its first component"⟩
   return ⟨exe, ← sha256 (join path "sha256") (← get path ms "sha256")⟩
+
+/-- A kernel's environment: names without `=` or NUL, values without NUL (duplicate names are a
+JSON decode error). -/
+def env (path : String) (v : Value) : Read (List (String × String)) := do
+  (← members path v).mapM fun (k, x) => do
+    unless !k.isEmpty && !k.contains '=' && !k.contains (Char.ofNat 0) do
+      throw ⟨join path k, "not an environment variable name"⟩
+    let s ← str (join path k) x
+    if s.contains (Char.ofNat 0) then throw ⟨join path k, "holds NUL"⟩
+    return (k, s)
+
+/-- The re-check package pin (D131). -/
+def recheck (v : Value) : Read RecheckPin := do
+  let ms ← members "recheck" v
+  keys "recheck" ms ["package", "version", "tag", "commit", "tree", "source_key", "files_sha256",
+    "mode"] []
+  let field (key : String) : Read Value := get "recheck" ms key
+  let package ← str "recheck.package" (← field "package")
+  unless package == "fvaRecheck" do throw ⟨"recheck.package", s!"{package} is not fvaRecheck"⟩
+  let mode ← match ← field "mode" with
+    | .str "full" => pure RecheckMode.full
+    | .str "off" => pure RecheckMode.off
+    | _ => throw ⟨"recheck.mode", "not full or off"⟩
+  return {
+    package
+    version := ← str "recheck.version" (← field "version")
+    tag := ← str "recheck.tag" (← field "tag")
+    commit := ← hex 40 "recheck.commit" (← field "commit")
+    tree := ← hex 40 "recheck.tree" (← field "tree")
+    sourceKey := ← sha256 "recheck.source_key" (← field "source_key")
+    filesSha256 := ← sha256 "recheck.files_sha256" (← field "files_sha256")
+    mode }
 
 /-- The canary pins: `{source_repo, source_commit (40 hex), set_sha256, known_sha256,
 files {name: sha256}}` (bytes join with the capsule, U2 part B). -/
@@ -184,8 +256,8 @@ end
 
 def kernel (path : String) (v : Value) : Read KernelSpec := do
   let ms ← members path v
-  keys path ms ["name", "executable", "sha256", "args", "timeout_ms", "status_map"]
-    ["decline_pattern", "crash_pattern", "config_template"]
+  keys path ms ["name", "executable", "sha256", "args", "env", "timeout_ms", "status_map"]
+    ["libraries", "decline_pattern", "crash_pattern", "config_template"]
   let name ← str (join path "name") (← get path ms "name")
   let some id := KernelId.ofName? name | throw ⟨join path "name", s!"{name} is not a kernel id"⟩
   let opt (key : String) : Read (Option String) :=
@@ -209,10 +281,17 @@ def kernel (path : String) (v : Value) : Read KernelSpec := do
       | .ok parsed =>
         if key == "decline_pattern" && parsed.captures != 1 then
           throw ⟨join path key, "must have one feature capture"⟩
+  let libraries ← match (Value.obj ms).get? "libraries" with
+    | none => pure []
+    | some (.arr xs) => xs.mapIdxM fun i x => pinned s!"{join path "libraries"}[{i}]" x [] "path"
+    | some _ => throw ⟨join path "libraries", "not an array"⟩
   return {
     id
     pinned := ← pinned path (.obj (ms.filter fun m => m.1 == "executable" || m.1 == "sha256"))
-    args, timeoutMs
+    libraries
+    args
+    env := ← env (join path "env") (← get path ms "env")
+    timeoutMs
     statusMap := ← statusMap (join path "status_map") (← get path ms "status_map")
     declinePattern, crashPattern, configTemplate }
 
@@ -226,13 +305,14 @@ def profileId (v : Value) : String :=
     | other => other
   "sha256:" ++ Hash.hex (Hash.sha256 (print rest))
 
-/-- The schema-1 profile `v` (a decoded JSON value), or the first problem found. -/
+/-- The schema-2 profile `v` (a decoded JSON value), or the first problem found. The version is
+read first: another schema's fields are not this one's. -/
 def parseProfile (v : Value) : Read Profile := do
   let ms ← Read.members "" v
-  Read.keys "" ms ["id", "version", "toolchain", "runtime", "export_format", "exporter",
-    "comparator", "canaries", "policy_version", "caps", "kernels"] []
   let version ← Read.nat "version" (← Read.get "" ms "version")
-  unless version == 1 do throw ⟨"version", s!"{version} is not schema 1"⟩
+  unless version == 2 do throw ⟨"version", s!"{version} is not schema 2"⟩
+  Read.keys "" ms ["id", "version", "toolchain", "runtime", "export_format", "exporter",
+    "comparator", "canaries", "policy_version", "caps", "recheck", "kernels"] []
   let id ← Read.str "id" (← Read.get "" ms "id")
   unless id == profileId v do throw ⟨"id", s!"{id} != recomputed {profileId v}"⟩
   let runtime ← Read.members "runtime" (← Read.get "" ms "runtime")
@@ -240,7 +320,8 @@ def parseProfile (v : Value) : Read Profile := do
   let cms ← Read.members "comparator" comparator
   Read.keys "comparator" cms ["executable", "sha256", "source", "source_sha256", "targets"] []
   let caps ← Read.members "caps" (← Read.get "" ms "caps")
-  Read.keys "caps" caps ["export_ms", "comparator_ms", "memory_bytes"] []
+  Read.keys "caps" caps ["export_ms", "comparator_ms", "memory_bytes", "keep_bytes", "output_bytes",
+    "tmp_bytes"] []
   let kernels ← match ← Read.get "" ms "kernels" with
     | .arr xs => xs.mapIdxM fun i k => Read.kernel s!"kernels[{i}]" k
     | _ => throw ⟨"kernels", "not an array"⟩
@@ -252,6 +333,9 @@ def parseProfile (v : Value) : Read Profile := do
   unless policyVersion == 1 do throw ⟨"policy_version", s!"{policyVersion} is not policy 1"⟩
   let canaries ← Read.get "" ms "canaries"
   Read.canaries canaries
+  let keepBytes ← Read.positive "caps.keep_bytes" (← Read.get "caps" caps "keep_bytes")
+  let outputBytes ← Read.positive "caps.output_bytes" (← Read.get "caps" caps "output_bytes")
+  unless keepBytes ≤ outputBytes do throw ⟨"caps.keep_bytes", "exceeds caps.output_bytes"⟩
   return {
     id
     toolchain := ← Read.str "toolchain" (← Read.get "" ms "toolchain")
@@ -269,6 +353,10 @@ def parseProfile (v : Value) : Read Profile := do
     exportMs := ← Read.positive "caps.export_ms" (← Read.get "caps" caps "export_ms")
     comparatorMs := ← Read.positive "caps.comparator_ms" (← Read.get "caps" caps "comparator_ms")
     memoryBytes := ← Read.positive "caps.memory_bytes" (← Read.get "caps" caps "memory_bytes")
+    keepBytes
+    outputBytes
+    tmpBytes := ← Read.positive "caps.tmp_bytes" (← Read.get "caps" caps "tmp_bytes")
+    recheck := ← Read.recheck (← Read.get "" ms "recheck")
     kernels }
 
 /-- Parses the profile and checks its run set for `scope`. -/

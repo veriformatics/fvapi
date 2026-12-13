@@ -18,7 +18,7 @@ def usage : String :=
 def report (json : Bool) (record : Value) (human : String) : IO Unit :=
   if json then IO.println (String.fromUTF8! (print record)) else IO.println human
 
-/-- `dev profile`: the profile parses (schema 1, id rule), its run set fits `scope`, and its
+/-- `dev profile`: the profile parses (schema 2, id rule), its run set fits `scope`, and its
 pinned bytes match this host (`--runtime` adds the ≈ 18k-file runtime manifest). -/
 def profile (path : System.FilePath) (scope : Scope) (runtime json : Bool) : IO UInt32 := do
   let fail (problems : List Problem) : IO UInt32 := do
@@ -35,7 +35,8 @@ def profile (path : System.FilePath) (scope : Scope) (runtime json : Bool) : IO 
   match checkProfile scope v with
   | .error p => fail [p]
   | .ok p =>
-    let problems ← checkHost (← leanPrefix) p runtime
+    let problems := (← checkHost (← leanPrefix) p runtime) ++
+      Recheck.pinProblems p ["propext", "Classical.choice", "Quot.sound"]
     unless problems.isEmpty do return ← fail problems
     report json (.object [("valid", .bool true), ("id", .str p.id),
         ("scope", .str (match scope with | .caller => "caller" | .service => "service")),

@@ -2,8 +2,10 @@
 # Gate stage `profile` (docs/contracts/U2-trust.md P2): verify/profile.json names exactly what this
 # host executes — each kernel, the exporter + Lake (comparator) by sha256 under `lean
 # --print-prefix`, the comparator source hash + its fixed target set (parsed from the installed
-# Lake/CLI/Check.lean), the toolchain runtime manifest — plus the service run set (the six
-# kernels, once each) and the profile id rule. Each difference is named; rc 1 on any.
+# Lake/CLI/Check.lean), each kernel library pin, the toolchain runtime manifest — plus the service
+# run set (the six kernels, once each), the profile id rule and the re-check package pin (D131:
+# `recheck` = vendor/fvaRecheck/lock.json, tools/pin-recheck.py). Each difference is named; rc 1 on
+# any.
 # Canary bytes are fetched from public pins and rehashed on every invocation (no capsule build).
 set -uo pipefail
 
@@ -28,6 +30,19 @@ check_exe() { # LABEL EXECUTABLE SHA256
 while IFS=$'\t' read -r label exe sha; do
     check_exe "$label" "$exe" "$sha"
 done < <(jq -r '(.kernels[] | [.name, .executable, .sha256]), ["exporter", .exporter.executable, .exporter.sha256], ["comparator", .comparator.executable, .comparator.sha256] | @tsv' "$profile")
+while IFS=$'\t' read -r label lib sha; do
+    path="${lib//\{lean_prefix\}/$prefix}"
+    if [[ ! -f "$path" ]]; then
+        bad "$label: library $path missing"
+    elif [[ "$(sha256sum "$path" | cut -c1-64)" != "$sha" ]]; then
+        bad "$label: library $path sha256 differs from the profile"
+    fi
+done < <(jq -r '.kernels[] | .name as $n | (.libraries // [])[] | [$n, .path, .sha256] | @tsv' "$profile")
+python3 -I "$root/tools/pin-recheck.py" "$profile" >/dev/null || bad "recheck pin (tools/pin-recheck.py)"
+# D131 R6: the shipped profile replays real kernels sandboxed (fake-kernel fixtures run mode off).
+if [[ "$profile" -ef "$root/verify/profile.json" && "$(jq -r .recheck.mode "$profile")" != full ]]; then
+    bad "recheck.mode $(jq -r .recheck.mode "$profile"): the shipped profile runs mode full"
+fi
 
 names="$(jq -r '.kernels[].name' "$profile" | sort | paste -sd' ' -)"
 [[ "$names" == "con-leche con-ron lean4lean leanchecker leanchecker-paranoid nanoda" ]] ||

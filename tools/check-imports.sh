@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Shipped modules (Main.lean, Fvapi.lean, Fvapi/**) import Init, Std + Fvapi alone, so the server
-# binary stays Std-only (`Decisions` → `Stack`). Prints `file:line: import X` per violation.
+# Shipped modules (Main.lean, Fvapi.lean, Fvapi/**) import Init, Std, Fvapi + the vendored re-check
+# library FvaRecheck (never its proofs) alone, and that library imports Init, Std + itself alone, so
+# the server binary stays Std-only (`Decisions` → `Stack`); the self-audit surface
+# (Fvapi.Verify.Profile + every Fvapi module it imports, transitively) reaches no FvaRecheck module,
+# so fva trust's Profile domain never audits the package (D131 R1). Prints `file:line: import X`
+# per violation.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,15 +14,56 @@ if [[ ${#files[@]} -eq 0 ]]; then
     printf 'imports: no shipped module found\n' >&2
     exit 1
 fi
-awk '
-    match($0, /^[ \t]*((public|private|meta)[ \t]+)*import[ \t]+/) {
-        n = split(substr($0, RSTART + RLENGTH), mods, /[ \t]+/)
-        for (i = 1; i <= n; i++) {
-            if (mods[i] == "" || mods[i] ~ /^--/) break
-            if (mods[i] !~ /^(Init|Std|Fvapi)(\.|$)/) {
-                printf "%s:%d: import %s\n", FILENAME, FNR, mods[i]
-                bad = 1
+mapfile -t vendored < <(git ls-files -co --exclude-standard -- vendor/fvaRecheck/FvaRecheck.lean \
+    'vendor/fvaRecheck/FvaRecheck/*.lean' ':!vendor/fvaRecheck/FvaRecheck/Proof.lean' \
+    ':!vendor/fvaRecheck/FvaRecheck/Proof/*')
+if [[ ${#vendored[@]} -eq 0 ]]; then
+    printf 'imports: no vendored FvaRecheck library module found\n' >&2
+    exit 1
+fi
+# ALLOW = the import roots a file may name; FvaRecheck.Proof* stays out of both sets.
+scan() {
+    awk -v allow="$1" '
+        match($0, /^[ \t]*((public|private|meta)[ \t]+)*import[ \t]+/) {
+            n = split(substr($0, RSTART + RLENGTH), mods, /[ \t]+/)
+            for (i = 1; i <= n; i++) {
+                if (mods[i] == "" || mods[i] ~ /^--/) break
+                if (mods[i] !~ ("^(" allow ")(\\.|$)") || mods[i] ~ /^FvaRecheck\.Proof(\.|$)/) {
+                    printf "%s:%d: import %s\n", FILENAME, FNR, mods[i]
+                    bad = 1
+                }
             }
         }
-    }
-    END { exit bad }' "${files[@]}" >&2
+        END { exit bad }' "${@:2}" >&2
+}
+rc=0
+scan 'Init|Std|Fvapi|FvaRecheck' "${files[@]}" || rc=1
+scan 'Init|Std|FvaRecheck' "${vendored[@]}" || rc=1
+surface=()
+queue=(Fvapi.Verify.Profile)
+declare -A seen=()
+while [[ ${#queue[@]} -gt 0 ]]; do
+    mod="${queue[0]}"
+    queue=("${queue[@]:1}")
+    [[ -z "${seen[$mod]:-}" ]] || continue
+    seen[$mod]=1
+    file="${mod//.//}.lean"
+    [[ -f "$file" ]] || continue
+    surface+=("$file")
+    mapfile -t -O "${#queue[@]}" queue < <(awk '
+        match($0, /^[ \t]*((public|private|meta)[ \t]+)*import[ \t]+/) {
+            n = split(substr($0, RSTART + RLENGTH), mods, /[ \t]+/)
+            for (i = 1; i <= n; i++) {
+                if (mods[i] == "" || mods[i] ~ /^--/) break
+                if (mods[i] ~ /^Fvapi(\.|$)/) print mods[i]
+            }
+        }' "$file")
+done
+if [[ ${#surface[@]} -eq 0 ]]; then
+    printf 'imports: Fvapi/Verify/Profile.lean (the self-audit surface) not found\n' >&2
+    rc=1
+elif ! scan 'Init|Std|Fvapi' "${surface[@]}"; then
+    printf 'imports: the self-audit surface (Fvapi.Verify.Profile + its Fvapi imports) reaches FvaRecheck\n' >&2
+    rc=1
+fi
+exit $rc

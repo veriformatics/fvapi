@@ -121,9 +121,13 @@ def kernel(name):
             export.parent.chmod(0o555)
             event(role="fault", operation="readonly-directory", path=str(export.parent))
         elif action == "solution-change":
-            change(export)
+            change(scratch / "claim-0/solution-export.stdout")
         elif action == "solution-unlink":
-            change(export, "unlink")
+            change(scratch / "claim-0/solution-export.stdout", "unlink")
+        elif action == "staged-change":
+            change(export.absolute())
+        elif action == "staged-unlink":
+            change(export.absolute(), "unlink")
         elif action == "source-byte":
             change(CASE / "expected-source/FvapiSelf/Tiny.lean")
         elif action == "challenge-byte":

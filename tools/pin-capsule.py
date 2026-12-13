@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,6 +37,18 @@ def main():
         chain = blob("lean-toolchain")
         if chain.decode().strip() != (ROOT / "lean-toolchain").read_text().strip():
             raise ValueError("capsule toolchain differs; update the runtime profile together")
+        # D131: entries typed git | path; a path package is a subtree of this commit on the same
+        # toolchain (tools/capsule.py binds its bytes, resolved dir + build outputs at build time).
+        for package in json.loads(blob("lake-manifest.json"))["packages"]:
+            kind, name, rel = package.get("type"), package.get("name"), package.get("dir")
+            if kind == "path":
+                parts = PurePosixPath(rel).parts if isinstance(rel, str) and rel else ()
+                if not parts or rel.startswith("/") or ".." in parts:
+                    raise ValueError(f"path package {name}: dir {rel!r} leaves the fva checkout")
+                if blob("/".join(parts) + "/lean-toolchain") != chain:
+                    raise ValueError(f"path package {name}: toolchain differs from the capsule's")
+            elif kind != "git":
+                raise ValueError(f"manifest package {name}: unsupported type {kind!r}")
         lock.update(commit=commit, source_tree=subprocess.check_output(
             ["git", "-C", str(repo), "rev-parse", f"{commit}^{{tree}}"], timeout=60).decode().strip(),
             toolchain=chain.decode().strip(), toolchain_sha256=sha(chain),

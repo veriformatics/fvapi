@@ -1,28 +1,14 @@
-import Fvapi.Verify.Profile
+import Fvapi.Verify.Recheck
 
 namespace Fvapi.Verify.Replay
 
-/-- The deadline flag comes from the supervisor. A missing capture is malformed (crash);
-a matched blank capture stays a decline fact, whose inadmissibility P1 judges. -/
+/-- fvapi's status for one ended kernel run (D131: fva's re-check package classifies it through
+U38 C13's translation of the profile's status map + patterns, `Recheck.statusOf`). The deadline
+flag comes from the supervisor; a missing exit code is a crash; a decline-mapped exit without its
+feature, or with a blank one, adds `unnamed_unsupported`. -/
 def adaptStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
     (stderr : String) : KernelStatus × Option String :=
-  if timedOut then (.timeout, none)
-  else match rc with
-  | none => (.crash, none)
-  | some rc =>
-    if rc > 128 then (.crash, none)
-    else match spec.statusMap.lookup rc with
-    | some .accept => (.accept, none)
-    | some .reject =>
-      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
-      else (.reject, none)
-    | some .decline =>
-      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
-      else match spec.declinePattern.bind (Regex.search · stderr) with
-      | none => (.crash, some "unnamed_unsupported")
-      | some feature => (.decline feature,
-          if feature.trimAscii.isEmpty then some "unnamed_unsupported" else none)
-    | none => (.crash, none)
+  Recheck.statusOf spec rc timedOut stderr
 
 def mapStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
     (stderr : String) : KernelStatus :=
