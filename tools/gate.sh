@@ -295,12 +295,15 @@ shell() {
     shellcheck -- "${files[@]}"
 }
 
-# History + every tracked or untracked-unignored file; live validation stays off (no network).
+# History + every tracked or untracked-unignored file; live validation stays off (no network);
+# config .betterleaks.toml (default rules + the fvaRecheck digest allowlist; a missing file fails);
+# --verbose names each finding (rule, file, line), its value redacted.
 secrets() {
     local rc=0 leaks
     leaks="$(pinned betterleaks)" || return 1
-    "$leaks" git --no-banner --redact . || rc=1
-    git ls-files -co --exclude-standard -z | xargs -0 -r "$leaks" dir --no-banner --redact || rc=1
+    "$leaks" git --config .betterleaks.toml --no-banner --redact --verbose . || rc=1
+    git ls-files -co --exclude-standard -z |
+        xargs -0 -r "$leaks" dir --config .betterleaks.toml --no-banner --redact --verbose || rc=1
     return $rc
 }
 

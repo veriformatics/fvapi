@@ -1,0 +1,17 @@
+# betterleaks config: tools/gate.sh `secrets` passes it to both scans; probe `secrets-allowlist`.
+[extend]
+useDefault = true
+
+# generic-api-key reads a key-named field with a high-entropy value as an API key. These lines hold
+# SHA-256 digests of the vendored fvaRecheck release (public source) that the gate recomputes from
+# the vendored bytes: `source_key` (tools/pin-recheck.py in stage profile: the release rule's hash =
+# lock = profile pin) + the lock's file hash of FvaRecheck/SourceKey.lean (stage vendor) ⇒ any other
+# value there fails those stages. Exempt = rule + file + whole line, all three (the line keeps its
+# newline, hence \s*$; a git patch line may carry its + prefix).
+[[allowlists]]
+description = "fvaRecheck release digests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^vendor/fvaRecheck/lock\.json$''', '''^verify/profile\.json$''']
+regexTarget = "line"
+regexes = ['''^\+?\s*"(source_key|FvaRecheck/SourceKey\.lean)": "[0-9a-f]{64}",?\s*$''']

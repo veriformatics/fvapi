@@ -551,6 +551,14 @@ plant_recheck_manager() { sed -i 's/fvaRecheck-v(?<currentValue>/fvaRecheck-x(?<
 probe renovate-recheck plant_recheck_manager "vendor/fvaRecheck/lock.json: extracted" \
     python3 -I tools/check-renovate.py
 
+# secrets: .betterleaks.toml exempts the fvaRecheck digest lines alone; the same digest under
+# another field name in the same file still fires.
+secrets_stage() { bash -c 'source tools/gate.sh; secrets'; }
+plant_secrets_field() {
+    sed -i -E 's/^( *)"source_key": ("[0-9a-f]{64}"),$/&\n\1"api_key": \2,/' vendor/fvaRecheck/lock.json
+}
+probe secrets-allowlist plant_secrets_field "generic-api-key" secrets_stage
+
 # renovate: a manager that stops matching; a half-applied version bump.
 plant_manager() { sed -i 's/leanprover\/lean4:v(?<currentValue>/leanprover\/lean5:v(?<currentValue>/' renovate.json; }
 probe renovate-extract plant_manager "lean-toolchain: extracted" python3 -I tools/check-renovate.py
