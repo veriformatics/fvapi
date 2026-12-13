@@ -4,6 +4,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -118,6 +119,10 @@ def prepare(args):
         profile["kernels"] = []
         profile["canaries"] = copy.deepcopy(profile.get("canaries", {}))
         profile["canaries"]["files"] = {}
+        # D131 input adaptation: the re-check package clears each kernel's environment and runs it
+        # unsandboxed only in mode off; the fake kernel needs U2_TEST_TRACE + PATH and host writes.
+        if isinstance(profile.get("recheck"), dict):
+            profile["recheck"]["mode"] = "off"
         for name in names if names is not None else KERNELS:
             executable = case_root / "bin" / name
             executable.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +131,9 @@ def prepare(args):
             mode = (modes or {}).get(name, "accept")
             profile["kernels"].append({
                 "name": name, "executable": str(executable), "sha256": sha(executable),
-                "args": [mode, name, "{export}"], "timeout_ms": 400 if mode == "timeout" else 2000,
+                "args": [mode, name, "{export}"],
+                "env": {"U2_TEST_TRACE": str(case_root / "trace.jsonl"), "PATH": os.environ.get("PATH", "")},
+                "timeout_ms": 400 if mode == "timeout" else 2000,
                 "status_map": {"0": "accept", "3": "reject", "4": "decline"},
                 "decline_pattern": "^UNSUPPORTED:(.*)$",
             })
