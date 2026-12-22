@@ -1,6 +1,6 @@
 # Review ledger — IMPLEMENT whole product
 
-Rows = each unit's fixed check set, opened before its diff is read; status `open` | `pass` | `fixed <sha>` | `deferred <deferred.md row>`. The phase closes with no `open` row (CLAUDE.md `Engineering`: review terminates on a fixed check set).
+Rows = each unit's fixed check set, opened before its diff is read; status `open` | `pass` | `fixed <sha>` | `deferred <deferred.md row>`. The phase closes with no `open` row (`.agent/law/late.md` `Review`: review terminates on a check set fixed before the diff is read).
 
 | Unit | Check | Status | Evidence |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 # U1 Foundation — contract (agent-read; frozen after consultant-13's review)
 
-Sources: `.agent/spec.md` `Decisions` → `Sessions + placement`, `Gate + CI`, `Stack`, `Openness`, `Code licence`; CLAUDE.md `Execution` (gate command, timing output, step ledger, fast gate, CI gate, evidence) + `Engineering` (purpose-built checks with planted inputs, verification integrity, tiers).
+Sources: `.agent/spec.md` `Decisions` → `Sessions + placement`, `Gate + CI`, `Stack`, `Openness`, `Code licence`; CLAUDE.md `Execution` (evidence); `.agent/law/late.md` `Gate` (gate command, timing output, step ledger, fast gate, CI gate) + `Engineering` (purpose-built checks with planted inputs, verification integrity, tiers).
 
 Tiers: **kernel** = gate aggregation + selection, every check predicate that decides green, probe verdicts, runner status + lifecycle + isolation, fan-out wiring, CI-helper completion. **data** = package metadata + fetched artifact records, revalidated before use by the gate's own identity checks (`tools/fetch-tools.sh` digests, `lake` build).
 

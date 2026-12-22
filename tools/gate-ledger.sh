@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Reads + classifies the step ledger tools/gate.sh appends (.gate/ledger.tsv; columns in its
-# header) = the record of which stages buy signal: unique catches per wall-clock (CLAUDE.md
-# `Execution`). Each red classifies on the spot — product | gate | flake | planted — and a rerun
-# counts only once its red sits classified here. Run where the gate ran (vflab keeps the ledger
-# per worktree workspace): tools/vflab-run bash tools/gate-ledger.sh [reds|classify|summary].
+# header) = the record of which stages buy signal: unique catches per wall-clock
+# (.agent/law/late.md `Gate`). Each red classifies on the spot — product | gate | flake |
+# planted — and a rerun counts only once its red sits classified here. Run where the gate ran
+# (vflab keeps the ledger per worktree workspace):
+# tools/vflab-run bash tools/gate-ledger.sh [reds|classify|summary].
 # Usage: gate-ledger.sh [reds]               unclassified reds, each with its line number
 #        gate-ledger.sh classify LINE CLASS  set that red row's class
 #        gate-ledger.sh summary              per stage: runs, reds by class, mean/max/total seconds

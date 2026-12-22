@@ -21,7 +21,7 @@ elapsed() {
     printf '%d.%d' $((us / 1000000)) $((us / 100000 % 10))
 }
 
-# Step ledger = the record of which stages buy signal (CLAUDE.md `Execution`): one TSV row per
+# Step ledger = the record of which stages buy signal (.agent/law/late.md `Gate`): one TSV row per
 # stage per run, appended to the gitignored .gate/ledger.tsv of the run's root as the stage ends
 # (tools/vflab-run keeps it across runs). Columns: date (run start, UTC), tree (the graded file
 # set: tracked + untracked-unignored, so HEAD alone would miss uncommitted edits), kind (gate |
