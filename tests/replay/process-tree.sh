@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 lake build fvapi > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log" >&2; exit 2; }
 python3 -I TestsU2/fixtures.py prepare --root "$scratch" --repo "$root" \
-    --base verify/profile.json > "$scratch/prepare.json"
+    --base "${U2_BASE_PROFILE:-verify/profile.json}" > "$scratch/prepare.json"
 failed=0
 for case_id in P3-R07-reject P3-R08-timeout-tree; do
     case_root="$scratch/$case_id"

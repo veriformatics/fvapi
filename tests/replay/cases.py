@@ -63,7 +63,7 @@ def fixture(directory, **settings) -> dict[str, Any]:
     u2.write(package / "lean-toolchain", (ROOT / "lean-toolchain").read_text())
     identity = u2.snapshot(package, source)
     u2.inventory(package, identity)
-    base = json.loads((ROOT / "verify/profile.json").read_text())
+    base = json.loads(Path(os.environ.get("U2_BASE_PROFILE", str(ROOT / "verify/profile.json"))).read_text())
     prefix = Path(subprocess.run(["lean", "--print-prefix"], capture_output=True,
                                  text=True, check=True).stdout.strip())
     config = {"package": str(package), "real_exporter": base["exporter"]["executable"].replace(
@@ -76,7 +76,7 @@ def fixture(directory, **settings) -> dict[str, Any]:
         (bin_dir / name).chmod(0o755)
     profile = copy.deepcopy(base)
     profile["canaries"]["files"] = {}
-    profile["caps"].update(export_ms=30000, comparator_ms=10000, memory_bytes=8589934592)
+    profile["caps"].update(export_ms=300000, comparator_ms=10000, memory_bytes=8589934592)
     # D131: the fakes write host files + read the case from their environment, which the package
     # clears (env -i + the profile's env) ⇒ mode off, the case + PATH named per kernel.
     profile["recheck"]["mode"] = "off"

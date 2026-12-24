@@ -11,7 +11,7 @@ scratch=$(mktemp -d "$root/.lake/proof-subtree.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 lake build fvapi > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log" >&2; exit 2; }
 python3 -I TestsU2/fixtures.py prepare --root "$scratch" --repo "$root" \
-    --base verify/profile.json > "$scratch/prepare.json"
+    --base "${U2_BASE_PROFILE:-verify/profile.json}" > "$scratch/prepare.json"
 case_root="$scratch/P3-R01-valid"
 python3 -I - "$case_root/package" <<'PY'
 import json

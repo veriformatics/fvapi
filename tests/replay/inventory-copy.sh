@@ -15,7 +15,7 @@ if ! lake build fvapi > "$scratch/build.log" 2>&1; then
     exit 2
 fi
 python3 -I TestsU2/fixtures.py prepare --root "$scratch" --repo "$root" \
-    --base verify/profile.json > "$scratch/prepare.json"
+    --base "${U2_BASE_PROFILE:-verify/profile.json}" > "$scratch/prepare.json"
 case_root="$scratch/P3-R01-valid"
 cp "$case_root/package/verify/claims.json" "$case_root/original-inventory.json"
 python3 -I - "$case_root" <<'PY'

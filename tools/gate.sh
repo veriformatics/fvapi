@@ -221,24 +221,35 @@ inventory() {
     lake env lean --run tools/lean/Inventory.lean
 }
 
-# Blind U2 groups + replay binding, process ownership + ruled fault controls.
+# Blind U2 groups + replay binding, process ownership + ruled fault controls. A replay hashes the whole
+# toolchain (3.0 GB, 73 % of a fixture replay's CPU): inventory-copy.sh replays under the installed one,
+# every other suite under a prefix that links to it (tests/replay/prefix.py).
 blackbox() {
-    local rc=0
+    local rc=0 scratch
     bash TestsU2/run-blackbox.sh profile || rc=1
-    bash TestsU2/run-blackbox.sh replay || rc=1
-    bash TestsU2/run-blackbox.sh inventory || rc=1
     bash tests/replay/inventory-copy.sh || rc=1
-    bash tests/replay/process-tree.sh || rc=1
-    bash tests/replay/proof-subtree.sh || rc=1
-    bash tests/replay/blackbox-workers.sh || rc=1
-    bash tests/replay/rc-json-exact.sh || rc=1
-    bash tests/replay/placeholder-substitution.sh || rc=1
-    python3 -I tests/replay/bindings.py exit128 || rc=1
-    python3 -I tests/replay/bindings.py relative || rc=1
-    python3 -I tests/replay/bindings.py pin-causes || rc=1
-    python3 -I tests/replay/bindings.py decline-cut || rc=1
-    python3 -I tests/replay/ruled.py --prebuilt || rc=1
-    python3 -I tests/replay/process-controls.py all --prebuilt || rc=1
+    mkdir -p .lake && scratch="$(mktemp -d "$root/.lake/replay-prefix.XXXXXX")" || return 1
+    python3 -I tests/replay/prefix.py "$scratch/toolchain" >"$scratch/env" || return 1
+    (
+        # shellcheck disable=SC1091
+        source "$scratch/env"
+        rc=0
+        bash TestsU2/run-blackbox.sh replay || rc=1
+        bash TestsU2/run-blackbox.sh inventory || rc=1
+        bash tests/replay/process-tree.sh || rc=1
+        bash tests/replay/proof-subtree.sh || rc=1
+        bash tests/replay/blackbox-workers.sh || rc=1
+        bash tests/replay/rc-json-exact.sh || rc=1
+        bash tests/replay/placeholder-substitution.sh || rc=1
+        python3 -I tests/replay/bindings.py exit128 || rc=1
+        python3 -I tests/replay/bindings.py relative || rc=1
+        python3 -I tests/replay/bindings.py pin-causes || rc=1
+        python3 -I tests/replay/bindings.py decline-cut || rc=1
+        python3 -I tests/replay/ruled.py --prebuilt || rc=1
+        python3 -I tests/replay/process-controls.py all --prebuilt || rc=1
+        exit $rc
+    ) || rc=1
+    rm -rf -- "$scratch"
     return $rc
 }
 

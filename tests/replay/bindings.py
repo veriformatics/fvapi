@@ -512,7 +512,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bindings-", dir=ROOT / ".lake") as directory:
         root = Path(directory)
         prepared = command(["python3", "-I", "TestsU2/fixtures.py", "prepare", "--root", str(root),
-                            "--repo", str(ROOT), "--base", str(ROOT / "verify/profile.json")])
+                            "--repo", str(ROOT), "--base",
+                            os.environ.get("U2_BASE_PROFILE", str(ROOT / "verify/profile.json"))])
         if prepared.returncode:
             raise SetupError(prepared.stdout + prepared.stderr)
         try:
