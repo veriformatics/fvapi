@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "name": "smoke",
+  "kind": "test",
+  "order": 150,
+  "build": "build-cli",
+  "argv": [
+    "bash",
+    "tests/cli/smoke.sh",
+    ".lake/build/bin/fvapi-cli"
+  ],
+  "helpers": [],
+  "inputs": [
+    "tests/cli",
+    "Fvapi/Version.lean"
+  ],
+  "env": {},
+  "tools": [
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "cli"
+  ],
+  "late": []
+}

@@ -93,6 +93,8 @@ probes      lean
 capsule     audit
 self-audit  audit
 audit-probes audit
+mutation    mutation
+mutation-probes mutation
 blackbox    lean
 tests-u3    lean
 tests-u3b   lean
@@ -151,7 +153,11 @@ registry_ok() {
 # otherwise); stages call this path, never a PATH lookup.
 pinned() { bash tools/fetch-tools.sh "$1" >&2 && printf '%s' "$root/.tools/bin/$1"; }
 
-tools() { bash tools/fetch-tools.sh; }
+tools() {
+    local names=()
+    mapfile -t names < <(awk 'NF == 5 && $1 !~ /^#/ && $1 !~ /^mutation-/ {print $1}' tools/tools.lock)
+    bash tools/fetch-tools.sh "${names[@]}"
+}
 
 # Lean sources: no tab, no trailing whitespace, lines ≤ 100 characters, final newline.
 lean_style() { bash tools/lean-style.sh; }
@@ -159,16 +165,27 @@ lean_style() { bash tools/lean-style.sh; }
 # Every target; `warningAsError` turns lints into failures, `autoImplicit` off rejects implicit
 # variables (probes plant both).
 lean_build() {
+    local projected mutation_targets=()
+    projected="$(python3 -I -B tools/mutation-targets.py)" || return 1
+    mapfile -t mutation_targets <<<"$projected"
     lake build Fvapi FvapiLean FvapiProofs FvapiFuzz FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi \
-        «fvapi-digest» «fvapi-tests-digest» «fvapi-tests» «fvapi-tests-u2» \
+        «fvapi-digest» «fvapi-tests-digest» «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
-        «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
+        «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay» "${mutation_targets[@]}"
 }
 
-# The driver's cases, then the blind U2 policy suite (exhaustive differential vs its oracle).
+# Every unit driver (one per domain, each file under tests/unit/ but the harness its root), then the
+# blind U2 policy suite (exhaustive differential vs its oracle).
 lean_test() {
-    local rc=0
-    lake test || rc=1
+    local rc=0 unit units=()
+    mapfile -t units < <(sed -nE 's/^lean_exe «(fvapi-unit-[a-z]+)» where$/\1/p' lakefile.lean)
+    if [[ ${#units[@]} -eq 0 || ${#units[@]} -ne $(($(find tests/unit -name '*.lean' | wc -l) - 1)) ]]; then
+        printf 'lean-test: %d unit executables for the files under tests/unit/\n' "${#units[@]}" >&2
+        return 1
+    fi
+    for unit in "${units[@]}"; do
+        lake exe "$unit" || rc=1
+    done
     lake exe «fvapi-tests-u2» all || rc=1
     python3 -I tests/verify/regex-oracle.py || rc=1
     return $rc
@@ -179,14 +196,16 @@ cli() {
     local rc=0
     bash tests/cli/smoke.sh "$root/.lake/build/bin/fvapi" || rc=1
     python3 -I tests/verify/run.py usage || rc=1
+    python3 -I tests/verify/run.py registered --prebuilt || rc=1
     return $rc
 }
 
 # Each purpose-built check passes on a clean copy, fails on its planted input, passes restored.
 probes() { bash tools/gate-probe.sh --base && python3 tools/test-vflab-identity.py; }
 
-# Capsule-dependent probes stay on the audit CI shard; no argument runs every probe.
+# Capsule-dependent probes stay on the audit CI shard, the mutation harness's on its own.
 audit_probes() { bash tools/gate-probe.sh --audit; }
+mutation_probes() { bash tools/gate-probe.sh --mutation; }
 
 # Typed manifest entries (D131: git | path) on synthetic repos, then the capsule root control.
 capsule() {
@@ -201,6 +220,10 @@ self_audit() {
     path="$(bash tools/build-capsule.sh)" || return 1
     python3 -I tools/self-audit.py --capsule "$path"
 }
+
+# Every production mutant's stored evidence is current + ruled, three stored cells reproduce. The
+# harness installs the pinned userspace its cells run in.
+mutation() { python3 -I -B tools/mutation.py check; }
 
 # verify/profile.json names exactly the kernels, exporter, comparator + runtime this host executes.
 profile() {

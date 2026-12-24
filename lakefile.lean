@@ -9,7 +9,6 @@ package fvapi where
   keywords := #["formal-verification", "lean", "api"]
   license := "Apache-2.0 WITH LLVM-exception"
   licenseFiles := #["LICENSE"]
-  testDriver := "«fvapi-tests»"
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩, ⟨`warningAsError, true⟩]
 
 /-! ## Native code: HACL*'s verified SHA-256 + fvapi's shim (`docs/contracts/U3-codecs.md` S2) -/
@@ -128,8 +127,50 @@ lean_exe «fvapi-digest» where
 lean_exe «fvapi-tests-digest» where
   root := `tests.digest.Vectors
 
-lean_exe «fvapi-tests» where
-  root := `Tests
+/-! One unit driver + one developer binary per domain (contract P7b F6): a changed module rebuilds
++ stales the results of its own domain alone. Gate stage `lean-test` runs every `fvapi-unit-*`. -/
+
+lean_lib TestsUnit where
+  roots := #[`tests.unit.Harness]
+
+lean_exe «fvapi-unit-cli» where
+  root := `tests.unit.Cli
+
+lean_exe «fvapi-unit-dev» where
+  root := `tests.unit.Dev
+
+lean_exe «fvapi-unit-policy» where
+  root := `tests.unit.Policy
+
+lean_exe «fvapi-unit-regex» where
+  root := `tests.unit.Regex
+
+lean_exe «fvapi-unit-decision» where
+  root := `tests.unit.Decision
+
+lean_exe «fvapi-unit-hash» where
+  root := `tests.unit.Hash
+
+lean_exe «fvapi-unit-profile» where
+  root := `tests.unit.Profile
+
+lean_exe «fvapi-unit-json» where
+  root := `tests.unit.Json
+
+lean_exe «fvapi-cli» where
+  root := `tests.dev.Cli
+
+lean_exe «fvapi-dev-profile» where
+  root := `tests.dev.Profile
+
+lean_exe «fvapi-dev-replay» where
+  root := `tests.dev.Replay
+
+lean_exe «fvapi-dev-fsync» where
+  root := `tests.dev.Fsync
+
+lean_exe «fvapi-dev-wire» where
+  root := `tests.dev.Wire
 
 lean_exe «fvapi-tests-host» where
   root := `tests.verify.Host

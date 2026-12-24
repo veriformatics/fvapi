@@ -1,0 +1,36 @@
+{
+  "schema": 2,
+  "name": "u3",
+  "kind": "test",
+  "order": 250,
+  "build": "build-u3",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-suites.py",
+    "u3"
+  ],
+  "helpers": [
+    "tools/mutation-test.py",
+    "tools/mutation-suites.py",
+    "tools/mutation-corpus.py"
+  ],
+  "inputs": [
+    "TestsU3"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "json",
+    "hash"
+  ],
+  "late": []
+}

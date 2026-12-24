@@ -43,20 +43,31 @@ def main (args : List String) : IO UInt32 := do
   | ["outer", root] => outerError root
   | ["freeze-set", root] => frozenSet root
   | mode :: directory :: ms :: command :: rest =>
-    unless mode == "process" || mode == "pid2" do
+    let alone := mode == "pid2" || mode == "pid2-check"
+    unless alone || mode == "process" do
       IO.eprintln "setup: replay-io: process mode"; return 2
     let some ms := ms.toNat? | IO.eprintln "setup: replay-io: timeout_ms"; return 2
     let directory : System.FilePath := directory
-    if mode == "pid2" then
+    if alone then
       unless (← IO.FS.readFile "/proc/self/stat").startsWith "1 (" do
         IO.eprintln "setup: replay-io: PID1 required before private allocator reset"; return 2
       -- Runtime threads get high ids before exec; leave authentic pid2 for the first child.
       IO.FS.writeFile "/proc/sys/kernel/ns_last_pid" "1"
     let r ← runProcess directory directory "probe" ms 2147483648 command rest.toArray
     let pgid ← try IO.FS.readFile (directory / "probe.pgid") catch _ => pure ""
+    let pgid := pgid.trimAscii.toString
+    if mode == "pid2-check" then
+      -- The process that would judge the envelope cannot run beside PID 1's first child:
+      -- judge here.
+      unless pgid == "2" do
+        IO.eprintln s!"setup: replay-io: the first supervisor's process group is {pgid}, not 2"
+        return 2
+      let clean := (r.stderr.splitOn "cleanup failed").length == 1
+      return ← need (r.rc == some 0 && !r.timedOut && clean)
+        "first child with process group 2: rc 0, no cleanup error"
     let value := .object [
       ("rc", (r.rc.map fun n => Value.int n).getD .null), ("timed_out", .bool r.timedOut),
-      ("stderr", .str r.stderr), ("pgid", .str pgid.trimAscii.toString)]
+      ("stderr", .str r.stderr), ("pgid", .str pgid)]
     IO.println (String.fromUTF8! (print value))
     return 0
-  | _ => IO.eprintln "setup: replay-io: outer|freeze-set|process"; return 2
+  | _ => IO.eprintln "setup: replay-io: outer|freeze-set|process|pid2|pid2-check"; return 2

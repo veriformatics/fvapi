@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-dev-profile",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-dev-profile"
+  ],
+  "roots": [
+    "tests.dev.Profile"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 118,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

@@ -1,0 +1,36 @@
+{
+  "schema": 2,
+  "name": "wire-smoke",
+  "kind": "test",
+  "order": 200,
+  "build": "build-dev-wire",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/wire/smoke.py",
+    ".lake/build/bin/fvapi-dev-wire"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/wire"
+  ],
+  "env": {},
+  "tools": [
+    "python"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "wire"
+  ],
+  "late": []
+}

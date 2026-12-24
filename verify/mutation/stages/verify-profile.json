@@ -1,0 +1,46 @@
+{
+  "schema": 2,
+  "name": "verify-profile",
+  "kind": "test",
+  "order": 250,
+  "build": "build-dev-profile",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/verify/run.py",
+    "profile",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/verify",
+    "verify/profile.json"
+  ],
+  "env": {
+    "FVAPI_BIN": ".lake/build/bin/fvapi-dev-profile"
+  },
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "policy",
+    "regex",
+    "profile",
+    "host",
+    "dev-profile",
+    "recheck"
+  ],
+  "late": []
+}

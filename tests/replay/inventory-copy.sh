@@ -9,7 +9,7 @@ source "$root/TestsU2/interface.sh"
 mkdir -p .lake
 scratch=$(mktemp -d "$root/.lake/inventory-input.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-if ! lake build fvapi > "$scratch/build.log" 2>&1; then
+if [[ -z ${U2_FVAPI_BIN:-} ]] && ! lake build fvapi > "$scratch/build.log" 2>&1; then
     printf 'SETUP: replay binary does not build\n' >&2
     cat "$scratch/build.log" >&2
     exit 2

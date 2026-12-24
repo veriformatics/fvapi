@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / ".lake/build/bin/fvapi"
+BINARY = Path(os.environ.get("FVAPI_BIN", str(ROOT / ".lake/build/bin/fvapi")))
 HARNESS = ROOT / ".lake/build/bin/fvapi-tests-replay"
 NAMES = ["leanchecker", "leanchecker-paranoid", "lean4lean", "nanoda", "con-leche", "con-ron"]
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]

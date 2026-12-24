@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "name": "build-u3",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-tests-u3",
+    "fvapi-tests-u3-oracle"
+  ],
+  "roots": [
+    "TestsU3.Main",
+    "TestsU3.OracleMain"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

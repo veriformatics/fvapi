@@ -1,0 +1,39 @@
+{
+  "schema": 2,
+  "name": "verify-host",
+  "kind": "test",
+  "order": 200,
+  "build": "build-verify-host",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/verify/run.py",
+    "host",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/verify",
+    "verify/profile.json"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "host"
+  ],
+  "late": []
+}

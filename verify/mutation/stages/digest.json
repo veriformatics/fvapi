@@ -1,0 +1,39 @@
+{
+  "schema": 2,
+  "name": "digest",
+  "kind": "test",
+  "order": 430,
+  "build": "build-digest",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/digest/operation.py",
+    ".lake/build/bin",
+    "fvapi-cli"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/digest"
+  ],
+  "env": {},
+  "tools": [
+    "python"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1082
+  },
+  "groups": [
+    "digest",
+    "digest-answer",
+    "cli"
+  ],
+  "late": []
+}

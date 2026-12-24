@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "name": "unit-decision",
+  "kind": "test",
+  "order": 100,
+  "build": "build-unit-decision",
+  "argv": [
+    ".lake/build/bin/fvapi-unit-decision"
+  ],
+  "helpers": [],
+  "inputs": [],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "decision",
+    "recheck"
+  ],
+  "late": [
+    "cli",
+    "dev",
+    "dev-profile",
+    "dev-replay",
+    "policy",
+    "regex",
+    "profile",
+    "host",
+    "replay",
+    "json",
+    "hash",
+    "wire",
+    "sys"
+  ]
+}

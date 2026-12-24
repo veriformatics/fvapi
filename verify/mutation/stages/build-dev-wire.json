@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-dev-wire",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-dev-wire"
+  ],
+  "roots": [
+    "tests.dev.Wire"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 101,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

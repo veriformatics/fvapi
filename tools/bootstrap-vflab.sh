@@ -46,12 +46,15 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommend
 # re-runs it on its consumed stdin (rc 125). Gate jobs are never restarted.
 if [ -d /etc/needrestart/conf.d ]; then
     sudo tee /etc/needrestart/conf.d/fvapi-gate.conf >/dev/null <<\NR
-# fvapi + fvdep gate jobs = transient systemd-run units (tools/vflab-run): never restart them.
+# fvapi + fvdep gate jobs = transient systemd-run units (tools/vflab-run), the parents + cells of
+# the mutation harness likewise: never restart them.
 $nrconf{override_rc}{qr(^run-.+\.service$)} = 0;
+$nrconf{override_rc}{qr(^fvapi-(mutation|cell)-.+\.service$)} = 0;
 NR
     sudo perl -e "our %nrconf; do \"/etc/needrestart/needrestart.conf\"; die \$@ if \$@;
-        exit((\$nrconf{override_rc}{(grep { \"run-p1-i1.service\" =~ /\$_/ }
-            sort keys %{\$nrconf{override_rc}})[0]} // 1) == 0 ? 0 : 1)" ||
+        exit(grep { my \$unit = \$_; (\$nrconf{override_rc}{(grep { \$unit =~ /\$_/ }
+            sort keys %{\$nrconf{override_rc}})[0] // \"\"} // 1) != 0 }
+            qw(run-p1-i1.service fvapi-mutation-1.service fvapi-cell-1-1.service))" ||
         { echo "needrestart still restarts gate units" >&2; exit 1; }
 fi
 mkdir -p ~/gate/ws

@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-unit-regex",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-unit-regex"
+  ],
+  "roots": [
+    "tests.unit.Regex"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

@@ -76,7 +76,8 @@ private def readExactly (count : Nat) : IO (Option ByteArray) := do
   return some bytes
 
 def run (args : List String) : IO UInt32 := do
-  let some commands := parse args | IO.eprint usage; return 2
+  let "run" :: ops := args | IO.eprint usage; return 2
+  let some commands := parse ops | IO.eprint usage; return 2
   if commands.isEmpty then IO.eprint usage; return 2
   let slot ← IO.mkRef (none : Option Writer)
   for command in commands do

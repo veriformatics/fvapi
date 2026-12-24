@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "name": "usage-profile",
+  "kind": "test",
+  "order": 150,
+  "build": "build-dev-profile",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/verify/run.py",
+    "usage",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/verify",
+    "verify/profile.json"
+  ],
+  "env": {
+    "FVAPI_BIN": ".lake/build/bin/fvapi-dev-profile"
+  },
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "dev",
+    "dev-profile"
+  ],
+  "late": []
+}

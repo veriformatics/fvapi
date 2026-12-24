@@ -1,0 +1,37 @@
+{
+  "schema": 2,
+  "name": "regex-oracle",
+  "kind": "test",
+  "order": 200,
+  "build": "build-regex-oracle",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/verify/regex-oracle.py",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/verify/regex-oracle.py"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "regex"
+  ],
+  "late": []
+}

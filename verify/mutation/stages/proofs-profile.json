@@ -1,0 +1,22 @@
+{
+  "schema": 2,
+  "name": "proofs-profile",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.Profile",
+    "+FvapiProof.Profile"
+  ],
+  "roots": [
+    "FvapiSelf.Profile",
+    "FvapiProof.Profile"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 65,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "profile"
+  ]
+}

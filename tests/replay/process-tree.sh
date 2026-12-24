@@ -23,7 +23,7 @@ cleanup() {
     rm -rf -- "$scratch"
 }
 trap cleanup EXIT
-lake build fvapi > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log" >&2; exit 2; }
+[[ -n ${U2_FVAPI_BIN:-} ]] || lake build fvapi > "$scratch/build.log" 2>&1 || { cat "$scratch/build.log" >&2; exit 2; }
 python3 -I TestsU2/fixtures.py prepare --root "$scratch" --repo "$root" \
     --base "${U2_BASE_PROFILE:-verify/profile.json}" > "$scratch/prepare.json"
 failed=0

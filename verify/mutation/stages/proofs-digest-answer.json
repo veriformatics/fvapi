@@ -1,0 +1,22 @@
+{
+  "schema": 2,
+  "name": "proofs-digest-answer",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.DigestAnswer",
+    "+FvapiProof.DigestAnswer"
+  ],
+  "roots": [
+    "FvapiSelf.DigestAnswer",
+    "FvapiProof.DigestAnswer"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 304,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "digest-answer"
+  ]
+}

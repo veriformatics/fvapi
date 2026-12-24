@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-regex-oracle",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-tests-regex"
+  ],
+  "roots": [
+    "tests.verify.Regex"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 2,
+  "name": "proofs-wire",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.Wire",
+    "+FvapiProof.Wire.Model",
+    "+FvapiProof.Wire.Request",
+    "+FvapiProof.Wire.Response",
+    "+FvapiProof.Wire.Tables",
+    "+FvapiProof.Wire.EncodeResponse",
+    "+FvapiProof.Wire.EncodeRequest"
+  ],
+  "roots": [
+    "FvapiSelf.Wire",
+    "FvapiProof.Wire.Model",
+    "FvapiProof.Wire.Request",
+    "FvapiProof.Wire.Response",
+    "FvapiProof.Wire.Tables",
+    "FvapiProof.Wire.EncodeResponse",
+    "FvapiProof.Wire.EncodeRequest"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 257,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "wire"
+  ]
+}

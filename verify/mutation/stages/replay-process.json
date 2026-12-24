@@ -1,0 +1,44 @@
+{
+  "schema": 2,
+  "name": "replay-process",
+  "kind": "test",
+  "order": 300,
+  "build": "build-replay",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "python3",
+    "-I",
+    "tests/replay/process-controls.py",
+    "deadline",
+    "--prebuilt",
+    "--",
+    "python3",
+    "-I",
+    "tests/replay/process-controls.py",
+    "reap-wait",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/replay"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "replay"
+  ],
+  "late": []
+}

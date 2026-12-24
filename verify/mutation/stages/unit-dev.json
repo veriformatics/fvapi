@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "name": "unit-dev",
+  "kind": "test",
+  "order": 100,
+  "build": "build-unit-dev",
+  "argv": [
+    ".lake/build/bin/fvapi-unit-dev"
+  ],
+  "helpers": [],
+  "inputs": [],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "dev-replay"
+  ],
+  "late": [
+    "cli",
+    "dev",
+    "dev-profile",
+    "policy",
+    "regex",
+    "profile",
+    "host",
+    "recheck",
+    "decision",
+    "replay",
+    "json",
+    "hash",
+    "wire",
+    "sys"
+  ]
+}

@@ -26,8 +26,14 @@ if [[ ! -s .lake/tests-u3/json.tsv || ! -s .lake/tests-u3/nist.tsv ||
     exit 2
 fi
 if [[ "$suite" == self ]]; then target=fvapi-tests-u3-oracle; else target=fvapi-tests-u3; fi
-lake build "$target" > .lake/tests-u3/build.log 2>&1
-rc=$?
+rc=0
+if [[ $prepared -eq 0 ]]; then
+    lake build "$target" > .lake/tests-u3/build.log 2>&1
+    rc=$?
+elif [[ ! -x .lake/build/bin/$target ]]; then
+    printf 'setup: %s is not built\n' "$target" >&2
+    exit 2
+fi
 if [[ $rc -ne 0 ]]; then
     head -35 .lake/tests-u3/build.log >&2
     printf '%s setup: adapter/target unavailable (lake rc=%s)\n' "$suite" "$rc" >&2

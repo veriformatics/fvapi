@@ -1,0 +1,33 @@
+{
+  "schema": 2,
+  "name": "u3b-wire",
+  "kind": "test",
+  "order": 320,
+  "build": "build-dev-wire",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-suites.py",
+    "u3b-wire"
+  ],
+  "helpers": [
+    "tools/mutation-test.py",
+    "tools/mutation-suites.py"
+  ],
+  "inputs": [
+    "TestsU3B"
+  ],
+  "env": {},
+  "tools": [
+    "python"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 400,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "wire"
+  ],
+  "late": []
+}

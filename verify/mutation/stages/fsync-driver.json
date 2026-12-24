@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "name": "fsync-driver",
+  "kind": "test",
+  "order": 200,
+  "build": "build-dev-fsync",
+  "argv": [
+    "bash",
+    "tests/fsync/driver.sh"
+  ],
+  "helpers": [],
+  "inputs": [
+    "tests/fsync/driver.sh"
+  ],
+  "env": {
+    "FVAPI_BIN": ".lake/build/bin/fvapi-dev-fsync"
+  },
+  "tools": [
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "sys"
+  ],
+  "late": []
+}

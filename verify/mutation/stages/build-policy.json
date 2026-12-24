@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-policy",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-tests-u2"
+  ],
+  "roots": [
+    "TestsU2.Policy"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

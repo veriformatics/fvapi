@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-unit-decision",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-unit-decision"
+  ],
+  "roots": [
+    "tests.unit.Decision"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 107,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

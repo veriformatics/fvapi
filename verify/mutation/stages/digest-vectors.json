@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "name": "digest-vectors",
+  "kind": "test",
+  "order": 200,
+  "build": "build-digest",
+  "argv": [
+    ".lake/build/bin/fvapi-tests-digest"
+  ],
+  "helpers": [],
+  "inputs": [
+    "docs/digest-sd1"
+  ],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "digest"
+  ],
+  "late": []
+}

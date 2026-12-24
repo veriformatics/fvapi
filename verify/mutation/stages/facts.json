@@ -1,0 +1,20 @@
+{
+  "schema": 2,
+  "name": "facts",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "Fvapi",
+    "FvapiLean"
+  ],
+  "roots": [
+    "Fvapi",
+    "FvapiLean"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 129,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

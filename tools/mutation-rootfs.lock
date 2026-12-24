@@ -1,0 +1,568 @@
+{
+  "schema": 1,
+  "format": "fvapi-rootfs-v1",
+  "snapshot": "20261102T000000Z",
+  "base": {
+    "version": "26.04.1",
+    "sha256": "a496a960472ce474a59590b8987d3a1135d3cbef1991f3b1abe8cacfea8bf85a",
+    "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-amd64.tar.gz"
+  },
+  "packages": [
+    {
+      "name": "binutils",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/binutils_2.46-3ubuntu2_amd64.deb",
+      "sha256": "d14fc7bf644b495083f77c99ff168f1a2215c8b3b7ad5202e0345dc1092002b0",
+      "bytes": 224544
+    },
+    {
+      "name": "binutils-common",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/binutils-common_2.46-3ubuntu2_amd64.deb",
+      "sha256": "3c846f001d87b16e5038a3919ca975276808a2db17459308a9d0f965c1cddac5",
+      "bytes": 221612
+    },
+    {
+      "name": "binutils-x86-64-linux-gnu",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.46-3ubuntu2_amd64.deb",
+      "sha256": "91fa094c31783f7ccf0f0df8ed06447655c40476ba61fc95dbd245a313f8171e",
+      "bytes": 1150176
+    },
+    {
+      "name": "bubblewrap",
+      "version": "0.11.1-1ubuntu0.3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/bubblewrap/bubblewrap_0.11.1-1ubuntu0.3_amd64.deb",
+      "sha256": "d3a6c1b6b0e0474eaed6dbd055c0d601fd875af153976a0dc4aae75f4ea10868",
+      "bytes": 51032
+    },
+    {
+      "name": "cpp",
+      "version": "4:15.2.0-5ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-defaults/cpp_15.2.0-5ubuntu1_amd64.deb",
+      "sha256": "05a64873a18fb10d52ba2c8ee1fd0a605a974d75264d824ef2771c799f49ea63",
+      "bytes": 22420
+    },
+    {
+      "name": "cpp-15",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/cpp-15_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "baacc9086e17c8cadc3603365e660f907bca483de4446e56e6f1bc25da4c02be",
+      "bytes": 1030
+    },
+    {
+      "name": "cpp-15-x86-64-linux-gnu",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/cpp-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "1649aa71c45b047feda5b9ca303c94799bdba5befa5c9de9735cbfc59c3ef93f",
+      "bytes": 12899858
+    },
+    {
+      "name": "cpp-x86-64-linux-gnu",
+      "version": "4:15.2.0-5ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-defaults/cpp-x86-64-linux-gnu_15.2.0-5ubuntu1_amd64.deb",
+      "sha256": "18b35148f64d0bb17b5c34efa6bdeefa4df9ca122ba12130f7245bccd65a950a",
+      "bytes": 5840
+    },
+    {
+      "name": "gcc",
+      "version": "4:15.2.0-5ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-defaults/gcc_15.2.0-5ubuntu1_amd64.deb",
+      "sha256": "d780844418b745c432a5d6c85f055625f37e27523b026baee0c87d386a0aab0a",
+      "bytes": 5010
+    },
+    {
+      "name": "gcc-15",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/gcc-15_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "28da225c111d3ce9d230209cca24db46ec645f631f593f188bef718d8a1e4711",
+      "bytes": 539118
+    },
+    {
+      "name": "gcc-15-base",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/gcc-15-base_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "5a302d705d562fb7e150415b00651c00fed58b633faadff0b332eac1b73fadb3",
+      "bytes": 39040
+    },
+    {
+      "name": "gcc-15-x86-64-linux-gnu",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/gcc-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "df0e5375c9e981b18e396c2e9ec1e359f226576a9b94a311bf07603f3ca6023a",
+      "bytes": 25433044
+    },
+    {
+      "name": "gcc-x86-64-linux-gnu",
+      "version": "4:15.2.0-5ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-defaults/gcc-x86-64-linux-gnu_15.2.0-5ubuntu1_amd64.deb",
+      "sha256": "7393f33be5584941bcfbd03a25901058c708046ee5dded01c21d56652a2d0eb7",
+      "bytes": 1208
+    },
+    {
+      "name": "git",
+      "version": "1:2.53.0-1ubuntu1.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/git/git_2.53.0-1ubuntu1.1_amd64.deb",
+      "sha256": "5d3bbbb8e5bee7ddeb1d023b9a9d2063633e30c3ec404fd1d75136d9c6e48603",
+      "bytes": 4223290
+    },
+    {
+      "name": "git-man",
+      "version": "1:2.53.0-1ubuntu1.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/git/git-man_2.53.0-1ubuntu1.1_all.deb",
+      "sha256": "eb1cee09de463a9fbc6ec6fb4e418c7a1d20c222ede95cc66667b1aef31255eb",
+      "bytes": 1197068
+    },
+    {
+      "name": "libasan8",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libasan8_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "d59b3a851c0b58759e9f940fa407f68a6ef46401381e5389c74e5ded5419262d",
+      "bytes": 3184374
+    },
+    {
+      "name": "libatomic1",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libatomic1_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "82fa61135e7154d7958feaa91ec1808a688eb1e0e06822ab35e99e2480feb148",
+      "bytes": 11396
+    },
+    {
+      "name": "libbinutils",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/libbinutils_2.46-3ubuntu2_amd64.deb",
+      "sha256": "1376a5e49c8dc2ba938fadc15fce40dd01c7fbf1adf2d506a2a7cf7148e347c8",
+      "bytes": 602104
+    },
+    {
+      "name": "libbrotli1",
+      "version": "1.2.0-3ubuntu0.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/brotli/libbrotli1_1.2.0-3ubuntu0.1_amd64.deb",
+      "sha256": "bedeef1cf3268f90338c411cdb0a45b224d0660fd2240f310f380316c8244606",
+      "bytes": 343132
+    },
+    {
+      "name": "libc-bin",
+      "version": "2.43-2ubuntu2.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/glibc/libc-bin_2.43-2ubuntu2.4_amd64.deb",
+      "sha256": "bc4f50a0aebbb348598749c291a3742f9485d94b044715d382388607b9159a1b",
+      "bytes": 700954
+    },
+    {
+      "name": "libc-dev-bin",
+      "version": "2.43-2ubuntu2.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/glibc/libc-dev-bin_2.43-2ubuntu2.4_amd64.deb",
+      "sha256": "515a2f156a94b7467842409f9bd9db1330b136f44a1791ed747f0708fb1a7227",
+      "bytes": 23328
+    },
+    {
+      "name": "libc-gconv-modules-extra",
+      "version": "2.43-2ubuntu2.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/glibc/libc-gconv-modules-extra_2.43-2ubuntu2.4_amd64.deb",
+      "sha256": "c2194b87c7f628722036bbe9f9bbdf20c1ebdb05ecd68b7a3a52dd1a76f3c5d6",
+      "bytes": 1362202
+    },
+    {
+      "name": "libc6",
+      "version": "2.43-2ubuntu2.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/glibc/libc6_2.43-2ubuntu2.4_amd64.deb",
+      "sha256": "a613b457f3ff9c84ebd28af8a05afdec22605ad9aed87c71e3a6ae5170aeb9ca",
+      "bytes": 2104056
+    },
+    {
+      "name": "libc6-dev",
+      "version": "2.43-2ubuntu2.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/glibc/libc6-dev_2.43-2ubuntu2.4_amd64.deb",
+      "sha256": "17bb816a65a25c3416854eef7e9cc6d9a3761f45bad0d44e49bc676b7bab1769",
+      "bytes": 2294116
+    },
+    {
+      "name": "libcap2",
+      "version": "1:2.75-10ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libc/libcap2/libcap2_2.75-10ubuntu2_amd64.deb",
+      "sha256": "150603a0792b1d22aa0bde0a26c27b413018c799284003e4b43cba587a5b3a18",
+      "bytes": 29264
+    },
+    {
+      "name": "libcc1-0",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libcc1-0_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "484ac5fd30a19bfade8db336fe70f3c046beccd1c9a9ac327fcd89d29dd5a125",
+      "bytes": 51154
+    },
+    {
+      "name": "libctf-nobfd0",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/libctf-nobfd0_2.46-3ubuntu2_amd64.deb",
+      "sha256": "5ca038ae110ddf65e190b9fe88822592abd45cecba5001f3e4ce7692ca1f31be",
+      "bytes": 101990
+    },
+    {
+      "name": "libctf0",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/libctf0_2.46-3ubuntu2_amd64.deb",
+      "sha256": "34b1757ce619720541c7e1e8d8f3aa506cb327731374e284ffb6ec872a2c566f",
+      "bytes": 100082
+    },
+    {
+      "name": "libcurl3t64-gnutls",
+      "version": "8.18.0-1ubuntu2.8",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/c/curl/libcurl3t64-gnutls_8.18.0-1ubuntu2.8_amd64.deb",
+      "sha256": "8db913e1fa5a694ca6ba7b828bd18c5204e6853ac07fe7ed9c6e1f94e3444d8e",
+      "bytes": 421066
+    },
+    {
+      "name": "liberror-perl",
+      "version": "0.17030-1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb",
+      "sha256": "cb85c869fe056e9e466efcfa3403408b0a87db1da1cafa585140a9be59fe58a1",
+      "bytes": 23518
+    },
+    {
+      "name": "libexpat1",
+      "version": "2.7.4-1ubuntu0.2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/e/expat/libexpat1_2.7.4-1ubuntu0.2_amd64.deb",
+      "sha256": "0063e68d742facfd3c46d7d7df9eb0d85f13e0fc294908a4f138d45557607837",
+      "bytes": 98836
+    },
+    {
+      "name": "libffi8",
+      "version": "3.5.2-4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libf/libffi/libffi8_3.5.2-4_amd64.deb",
+      "sha256": "4a7423124bbd459c0aa38b7389ec7802fa6899654767a95fc27de70967fedd48",
+      "bytes": 26348
+    },
+    {
+      "name": "libgcc-15-dev",
+      "version": "15.2.0-16ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-15/libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb",
+      "sha256": "32fa5bde1891f46fd4f422e466c863fb78e834b634e1aa08211c8eea68870af5",
+      "bytes": 2866236
+    },
+    {
+      "name": "libgdbm-compat4t64",
+      "version": "1.26-1build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gdbm/libgdbm-compat4t64_1.26-1build1_amd64.deb",
+      "sha256": "e9ef750cc8ba426dee52f56aba0150e7e463b2658173bed8c4ca2927eec1c447",
+      "bytes": 6796
+    },
+    {
+      "name": "libgdbm6t64",
+      "version": "1.26-1build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gdbm/libgdbm6t64_1.26-1build1_amd64.deb",
+      "sha256": "0752eddff4c494d682f433cac2f1d25196f0a405eb8c6b0b10ec46432f6fec71",
+      "bytes": 36470
+    },
+    {
+      "name": "libgnutls30t64",
+      "version": "3.8.12-2ubuntu1.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gnutls28/libgnutls30t64_3.8.12-2ubuntu1.1_amd64.deb",
+      "sha256": "b08d4e2842cd53dbe1565a46bd11d6f7ecb36bc08b236802ae4da744cae9f691",
+      "bytes": 1028572
+    },
+    {
+      "name": "libgomp1",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libgomp1_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "add19738c63794d2aa9ac529d3b8aebe2e88980faecb6c1c59f07aefd6c3c314",
+      "bytes": 162278
+    },
+    {
+      "name": "libgprofng0",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/libgprofng0_2.46-3ubuntu2_amd64.deb",
+      "sha256": "6b066ab912300b2c6a965a9a8045da45c237a52b76c2c11d8f2ceaf7aabfacbb",
+      "bytes": 897584
+    },
+    {
+      "name": "libgssapi-krb5-2",
+      "version": "1.22.1-2ubuntu4.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/k/krb5/libgssapi-krb5-2_1.22.1-2ubuntu4.1_amd64.deb",
+      "sha256": "d156dd940bff6dec8b6880cd0da4d515398d03d7b2e8b3163a935e701f80aa27",
+      "bytes": 146908
+    },
+    {
+      "name": "libhogweed6t64",
+      "version": "3.10.2-1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/n/nettle/libhogweed6t64_3.10.2-1_amd64.deb",
+      "sha256": "1c8c808ab24ff3018ac886e3f311edee0f2d4d97d12d3908be52343e89807046",
+      "bytes": 200902
+    },
+    {
+      "name": "libhwasan0",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libhwasan0_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "6bd25c936289463c6472290d3b4377edf8dd4f5e3a07f356fb0adf2de04a8055",
+      "bytes": 1731164
+    },
+    {
+      "name": "libidn2-0",
+      "version": "2.3.8-4build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libi/libidn2/libidn2-0_2.3.8-4build1_amd64.deb",
+      "sha256": "92bdac0f443a648859d06dee3defb9c96864fd76df6cfe617ca70bb261344767",
+      "bytes": 67564
+    },
+    {
+      "name": "libisl23",
+      "version": "0.27-1build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/i/isl/libisl23_0.27-1build1_amd64.deb",
+      "sha256": "02ea5de2ab6ddba978606ad58647bf6371ea68c0ed63aa5d6d0d3b8c1fe77ea3",
+      "bytes": 690670
+    },
+    {
+      "name": "libitm1",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libitm1_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "ef841c269b5e9f324e38b1069f712a13c29237051f037847d1de79441dc3a9a2",
+      "bytes": 30036
+    },
+    {
+      "name": "libjansson4",
+      "version": "2.14-2build4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/j/jansson/libjansson4_2.14-2build4_amd64.deb",
+      "sha256": "1dc986ac3cf112384919d1a339a952e8a86bede9890a4489c016fdc266a036ca",
+      "bytes": 33250
+    },
+    {
+      "name": "libk5crypto3",
+      "version": "1.22.1-2ubuntu4.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/k/krb5/libk5crypto3_1.22.1-2ubuntu4.1_amd64.deb",
+      "sha256": "8e99ef104a6bf49bea708747fdf4c28eb4fcebd6dba9e55ecfa919211eb5ab75",
+      "bytes": 81998
+    },
+    {
+      "name": "libkeyutils1",
+      "version": "1.6.3-6ubuntu3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/k/keyutils/libkeyutils1_1.6.3-6ubuntu3_amd64.deb",
+      "sha256": "ea7d3cc642ffe2459c35a85c894f80e92499b9eba13bdcb225e0aa751c0970be",
+      "bytes": 10634
+    },
+    {
+      "name": "libkrb5-3",
+      "version": "1.22.1-2ubuntu4.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/k/krb5/libkrb5-3_1.22.1-2ubuntu4.1_amd64.deb",
+      "sha256": "54612a2019863c44d80218f40d40670c3684108f4b2a760aae644ab68457e239",
+      "bytes": 360714
+    },
+    {
+      "name": "libkrb5support0",
+      "version": "1.22.1-2ubuntu4.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/k/krb5/libkrb5support0_1.22.1-2ubuntu4.1_amd64.deb",
+      "sha256": "127d735efece139dfb7109ac3709da7eb8923bef090c20a10dbaf4c4fa45001d",
+      "bytes": 33546
+    },
+    {
+      "name": "libldap-common",
+      "version": "2.6.10+dfsg-1ubuntu5",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/o/openldap/libldap-common_2.6.10%2bdfsg-1ubuntu5_all.deb",
+      "sha256": "919b209f5040c1dca1d9c3912521e4bc476028c2e16905ab09347004a599a722",
+      "bytes": 36036
+    },
+    {
+      "name": "libldap2",
+      "version": "2.6.10+dfsg-1ubuntu5",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/o/openldap/libldap2_2.6.10%2bdfsg-1ubuntu5_amd64.deb",
+      "sha256": "8d3a361e8655a0ff4a390243059949fa6f22d42d0e266f58b57c124eb21d2993",
+      "bytes": 204284
+    },
+    {
+      "name": "liblsan0",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/liblsan0_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "c90895d3b6cd164fcb54def68c7dff74419f869c837fa607e3f54c1a0e742263",
+      "bytes": 1394078
+    },
+    {
+      "name": "libmpc3",
+      "version": "1.3.1-3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/m/mpclib3/libmpc3_1.3.1-3_amd64.deb",
+      "sha256": "a95c75b486f26fe8b140a632fd9e2883b7e2efc21f7586e155d27d2d2ff0ddc0",
+      "bytes": 54628
+    },
+    {
+      "name": "libmpfr6",
+      "version": "4.2.2-3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/m/mpfr4/libmpfr6_4.2.2-3_amd64.deb",
+      "sha256": "74defa71b7f81d66b103afccfce750ad356976696b40c96c846ddc956fcfe937",
+      "bytes": 361268
+    },
+    {
+      "name": "libnettle8t64",
+      "version": "3.10.2-1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/n/nettle/libnettle8t64_3.10.2-1_amd64.deb",
+      "sha256": "83a2a924c11759a2ed6e6f98f456d28e1b026974ce9e6e7ef12c9ac43b2d543e",
+      "bytes": 185378
+    },
+    {
+      "name": "libnghttp2-14",
+      "version": "1.68.0-2ubuntu0.2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/n/nghttp2/libnghttp2-14_1.68.0-2ubuntu0.2_amd64.deb",
+      "sha256": "9c92ca4435998b7981cf81f957177b71079563b022c282a4b8b7829113a5d08e",
+      "bytes": 71038
+    },
+    {
+      "name": "libp11-kit0",
+      "version": "0.26.2-2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/p/p11-kit/libp11-kit0_0.26.2-2_amd64.deb",
+      "sha256": "e70d3422e24b267293215134458f340944bf10e92b27147594c69a7dd2823089",
+      "bytes": 312508
+    },
+    {
+      "name": "libperl5.40",
+      "version": "5.40.1-7ubuntu0.3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/p/perl/libperl5.40_5.40.1-7ubuntu0.3_amd64.deb",
+      "sha256": "cf480ce25c4dc859e48619df013f820f7259f02f93397cf9975de548fd356bce",
+      "bytes": 4888904
+    },
+    {
+      "name": "libpsl5t64",
+      "version": "0.21.2-1.1build2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1build2_amd64.deb",
+      "sha256": "1ae62705714f660ecdfd70273fce5b226b6cb7b9fe53776531799093edc99774",
+      "bytes": 59510
+    },
+    {
+      "name": "libquadmath0",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libquadmath0_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "420e777fef436f397a85ddedde53fbb44f92c7ca8e87d581f9d86573859e1aa4",
+      "bytes": 155450
+    },
+    {
+      "name": "librtmp1",
+      "version": "2.4+20151223.gitfa8646d.1-3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/r/rtmpdump/librtmp1_2.4%2b20151223.gitfa8646d.1-3_amd64.deb",
+      "sha256": "77cbd0ddf7e7487079ec300ff7751322de5e7d67f0f46749591b78ff1442cbe8",
+      "bytes": 58970
+    },
+    {
+      "name": "libsasl2-2",
+      "version": "2.1.28+dfsg1-9ubuntu3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28%2bdfsg1-9ubuntu3_amd64.deb",
+      "sha256": "11b9b2ce6702d86dd3dea60e08bd15255d7fd9545431a9e555eec47770404de0",
+      "bytes": 53984
+    },
+    {
+      "name": "libsasl2-modules-db",
+      "version": "2.1.28+dfsg1-9ubuntu3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28%2bdfsg1-9ubuntu3_amd64.deb",
+      "sha256": "1de7b83844537091315210afb466ff2cd022874db5a6a785ce06b41bd3507eb3",
+      "bytes": 21098
+    },
+    {
+      "name": "libsframe3",
+      "version": "2.46-3ubuntu2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/b/binutils/libsframe3_2.46-3ubuntu2_amd64.deb",
+      "sha256": "05541ea1edb19e54bea297a21a9c33d0b99ca2cfe2e86d4a67335e6640667cfc",
+      "bytes": 20576
+    },
+    {
+      "name": "libssh2-1t64",
+      "version": "1.11.1-1ubuntu0.26.04.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libs/libssh2/libssh2-1t64_1.11.1-1ubuntu0.26.04.4_amd64.deb",
+      "sha256": "bb3e334dc885d124d38cd4350f1cb4606c03ce58e9f53dc51a84c2c8d11c84e1",
+      "bytes": 138284
+    },
+    {
+      "name": "libtasn1-6",
+      "version": "4.21.0-2",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libt/libtasn1-6/libtasn1-6_4.21.0-2_amd64.deb",
+      "sha256": "59c74951324ead0ff77ab945d561feb1b21bc189b793600b8e2b7cf4d39b1ee5",
+      "bytes": 45272
+    },
+    {
+      "name": "libtsan2",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libtsan2_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "95b7a9b63096840cb960562d190a802a541055366eb4bc756c763d7de6e174d8",
+      "bytes": 2848714
+    },
+    {
+      "name": "libubsan1",
+      "version": "16-20260322-1ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/g/gcc-16/libubsan1_16-20260322-1ubuntu1_amd64.deb",
+      "sha256": "cde09806b1b60d0ab8ab96033177cb21a0290333a946f25572de8f72b4403695",
+      "bytes": 1239750
+    },
+    {
+      "name": "libunistring5",
+      "version": "1.3-2build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libu/libunistring/libunistring5_1.3-2build1_amd64.deb",
+      "sha256": "88c0163f1acb384abde07641b7e13fcaea36e0a3b88fc57a653779fc429fc46a",
+      "bytes": 610496
+    },
+    {
+      "name": "libunwind8",
+      "version": "1.8.3-0ubuntu1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/libu/libunwind/libunwind8_1.8.3-0ubuntu1_amd64.deb",
+      "sha256": "7a9978fadf0940f45500ced0fba219cb5954f322a31068b7b32ad04f3ddc5c3f",
+      "bytes": 59630
+    },
+    {
+      "name": "linux-libc-dev",
+      "version": "7.0.0-42.42",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/l/linux/linux-libc-dev_7.0.0-42.42_amd64.deb",
+      "sha256": "f775d4438862c9eba5453eacf5134baeceee26b2a94827082758052a649ae968",
+      "bytes": 1866834
+    },
+    {
+      "name": "perl",
+      "version": "5.40.1-7ubuntu0.3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/p/perl/perl_5.40.1-7ubuntu0.3_amd64.deb",
+      "sha256": "e06e80879beca89fc363a5ecbc0e15ceae68aed20bc8e4ea952a10d45f69a47d",
+      "bytes": 262084
+    },
+    {
+      "name": "perl-base",
+      "version": "5.40.1-7ubuntu0.3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/p/perl/perl-base_5.40.1-7ubuntu0.3_amd64.deb",
+      "sha256": "eae28e944eccca8ab1a5387dfec710ed32f66531880a6c2a3285ffd95d3b59f2",
+      "bytes": 1850424
+    },
+    {
+      "name": "perl-modules-5.40",
+      "version": "5.40.1-7ubuntu0.3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/p/perl/perl-modules-5.40_5.40.1-7ubuntu0.3_all.deb",
+      "sha256": "19c81efa2c37662080df7d44289b9b5c516205ee8cf9c54410b0031ff2208e41",
+      "bytes": 3212300
+    },
+    {
+      "name": "rpcsvc-proto",
+      "version": "1.4.3-1build1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/r/rpcsvc-proto/rpcsvc-proto_1.4.3-1build1_amd64.deb",
+      "sha256": "d7102b9d3fd35fd7a66d94ba0765a9c8e87b2b80e3633ef4af401dd0c952bafd",
+      "bytes": 68294
+    },
+    {
+      "name": "rust-coreutils",
+      "version": "0.10.0-1ubuntu2~26.04.1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/r/rust-coreutils/rust-coreutils_0.10.0-1ubuntu2%7e26.04.1_amd64.deb",
+      "sha256": "963dbc5efa92141e7056a9e9f3431ec7f352f2a7c762f2b3242443df39be9115",
+      "bytes": 4515460
+    },
+    {
+      "name": "strace",
+      "version": "6.19+ds-0ubuntu5",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/s/strace/strace_6.19%2bds-0ubuntu5_amd64.deb",
+      "sha256": "aa530bb652e46beaf92d5c916403182a5ac6b2ba79a94f18e5b9da45d1799ee5",
+      "bytes": 677520
+    },
+    {
+      "name": "time",
+      "version": "1.9-0.4",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/main/t/time/time_1.9-0.4_amd64.deb",
+      "sha256": "8470b20d9f8392969fd653f8bf6a514db3fd6af744a2066c08285615d01497fb",
+      "bytes": 45302
+    },
+    {
+      "name": "tini",
+      "version": "0.19.0-6",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261102T000000Z/pool/universe/t/tini/tini_0.19.0-6_amd64.deb",
+      "sha256": "8689ea145ec7a5ca56bd8af79b69827d71d724df6f436bb104ddd07d373f8e36",
+      "bytes": 10842
+    }
+  ],
+  "archive_sha256": "b8021e0932f6510cbfecea770321c66e9cb6a0cbad4587203e4f943c783422d2",
+  "archive_bytes": 142750176,
+  "tree_sha256": "eebabb447ed0628866baeb448efbe4ca336183976ff273b24dbfa63b6617ba58"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 2,
+  "name": "proofs-sys",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.Fsync",
+    "+FvapiProof.Fsync"
+  ],
+  "roots": [
+    "FvapiSelf.Fsync",
+    "FvapiProof.Fsync"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 72,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "sys"
+  ]
+}

@@ -14,7 +14,10 @@ set -uo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root" || exit 1
 mode="${1:---all}"
-case "$mode" in --all | --base | --audit) ;; *) printf 'usage: gate-probe.sh [--base|--audit]\n' >&2; exit 2 ;; esac
+case "$mode" in
+--all | --base | --audit | --mutation) ;;
+*) printf 'usage: gate-probe.sh [--base|--audit|--mutation]\n' >&2; exit 2 ;;
+esac
 
 # A git-tracked scratch copy of the worktree (the checks read `git ls-files`); pinned tools come
 # along so tool stages run offline, and the Lake build cache so Lean plants rebuild incrementally.
@@ -25,16 +28,22 @@ copy() {
     git -C "$dir" init -q && git -C "$dir" add -A &&
         git -C "$dir" -c user.name=probe -c user.email=probe@invalid commit -q -m probe
     # CI keeps the multi-GB capsule here; probes share its revalidated external path instead.
-    [[ -d "$root/.tools" ]] && rsync -a --exclude=/capsules/ "$root/.tools/" "$dir/.tools/"
+    [[ -d "$root/.tools" ]] && rsync -a --exclude=/capsules/ --exclude=/mutation/ "$root/.tools/" "$dir/.tools/"
     # Lake rebuilds what a plant changes (content-keyed traces); the rest stays cached.
-    [[ -d "$root/.lake" ]] && cp -a "$root/.lake" "$dir/"
+    [[ -d "$root/.lake" ]] && rsync -a --exclude=/mutation/ --exclude=/mutation.lock \
+        --exclude='/mutation-q*/' --exclude='/systemd-prototype/' \
+        --exclude='/campaign*/' --exclude='/snapshots/' "$root/.lake/" "$dir/.lake/"
     printf '%s' "$dir"
 }
 
 # probe NAME PLANT EXPECT CHECK… — CHECK passes on a fresh copy, fails after PLANT with EXPECT in
 # its output, passes again after the copy is restored. Probes run in the background, at most
 # $jobs at a time (each owns its copy); results print in declaration order once all finish.
-jobs=4
+jobs="${FVAPI_PROBE_JOBS:-4}"
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'gate-probe: FVAPI_PROBE_JOBS must be a positive integer\n' >&2
+    exit 2
+}
 results="$(mktemp -d)"
 trap 'rm -rf "$results"' EXIT
 n=0
@@ -83,7 +92,7 @@ shift 2
 main "$@"' _ "$stages" "$fns" "$@" 2>&1
 }
 
-if [[ "$mode" != --audit ]]; then
+if [[ "$mode" == --all || "$mode" == --base ]]; then
 # G1: a failing stage among passing ones → every stage runs, rc 1, the failure named.
 aggregate() {
     local out rc
@@ -487,7 +496,8 @@ probe lean-style plant_tab ": tab" bash tools/lean-style.sh
 
 # fanout: a missing shard; a disabled gate step; a masked one; SHARD unbound; fail-fast on.
 fanout_stage() { bash -c 'source tools/gate.sh; fanout'; }
-plant_matrix() { sed -i 's/^\( *shard: \)\[lean, checks, audit\]$/\1[lean, checks]/' .github/workflows/gate.yml; }
+# Drops the matrix's last shard, whatever the list holds.
+plant_matrix() { sed -i 's/^\( *shard: \[.*\), [a-z]*\]$/\1]/' .github/workflows/gate.yml; }
 probe fanout-shards plant_matrix "matrix shards" fanout_stage
 plant_disabled() {
     sed -i 's/^\(      - name: Run the gate shard\)$/\1\n        if: false/' .github/workflows/gate.yml
@@ -771,7 +781,35 @@ plant_fast() { sed -i '1i import Lean' Fvapi/Cli.lean; }
 probe fast-gate plant_fast "FAILED: imports" bash tools/fast-gate.sh
 fi
 
-if [[ "$mode" != --base ]]; then
+if [[ "$mode" == --all || "$mode" == --mutation ]]; then
+    # Isolated fixtures own these plants: one process runs them all.
+    mutation_names="$(python3 -I -B tools/mutation-probe.py list)" || mutation_names=""
+    if [[ -z "$mutation_names" ]]; then
+        printf 'gate-probe: mutation probes unavailable\n' >&2
+        exit 2
+    fi
+    first=$((n + 1))
+    n=$((n + $(wc -l <<<"$mutation_names")))
+    python3 -I -B tools/mutation-probe.py all >"$results/$(printf '%03d' "$first")" 2>&1 &
+
+    plant_mutation_adapter() {
+        sed -i 's/^        verdict = 3 if /        verdict = 1 if /' tools/mutation-test.py
+    }
+    probe mutation-adapter plant_mutation_adapter "classification script/signal" \
+        python3 -I tools/mutation-adapter-probe.py
+    probe mutation-harness-oserror plant_marker "fixture setup failure" \
+        python3 -I tools/mutation-harness-probe.py oserror
+    probe mutation-subject-empty plant_marker "subject assertion retained" \
+        python3 -I tools/mutation-harness-probe.py empty
+    probe mutation-subject-malformed plant_marker "subject assertion retained" \
+        python3 -I tools/mutation-harness-probe.py malformed
+    probe mutation-corpus-poison plant_marker "corpus output hash mismatch" \
+        python3 -I tools/mutation-corpus-probe.py poison
+    probe mutation-corpus-stale plant_marker "corpus input key changed" \
+        python3 -I tools/mutation-corpus-probe.py stale
+fi
+
+if [[ "$mode" == --all || "$mode" == --audit ]]; then
     # The capsule is shared + locked; each plant gets private hardlinks and replaces whole files.
     FVAPI_TEST_CAPSULE="$(bash tools/build-capsule.sh)" || exit 1
     export FVAPI_TEST_CAPSULE

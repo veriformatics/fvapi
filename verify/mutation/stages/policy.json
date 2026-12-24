@@ -1,0 +1,33 @@
+{
+  "schema": 2,
+  "name": "policy",
+  "kind": "test",
+  "order": 200,
+  "build": "build-policy",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "fail-line",
+    ".lake/build/bin/fvapi-tests-u2",
+    "all"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "policy"
+  ],
+  "late": []
+}

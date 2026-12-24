@@ -27,6 +27,9 @@ def invoke(arguments: list[str], body: bytes = b"", rc: int = 0) -> dict[str, An
 
 def invoke(arguments: list[str], body: bytes = b"", rc: int = 0) -> dict[str, Any] | None:
     proc = subprocess.run([str(BINARY), "dev", "wire", *arguments], input=body, capture_output=True)
+    if proc.returncode < 0:
+        print(f"wire: {arguments}: died of signal {-proc.returncode}", file=sys.stderr)
+        sys.exit(3)
     if proc.returncode != rc:
         raise AssertionError(f"{arguments}: rc {proc.returncode} != {rc}: {proc.stderr!r}")
     return json.loads(proc.stdout) if rc == 0 else None

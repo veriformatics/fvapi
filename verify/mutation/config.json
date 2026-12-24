@@ -1,0 +1,84 @@
+{
+  "schema": 3,
+  "exe_roots": [
+    "Main",
+    "FvapiLean.DigestMain"
+  ],
+  "groups": {
+    "cli": [
+      "Fvapi/Cli.lean",
+      "Fvapi/Version.lean"
+    ],
+    "cli-main": [
+      "Main.lean"
+    ],
+    "dev": [
+      "Fvapi/Dev.lean"
+    ],
+    "dev-profile": [
+      "Fvapi/Dev/Profile.lean"
+    ],
+    "dev-replay": [
+      "Fvapi/Dev/Replay.lean"
+    ],
+    "policy": [
+      "Fvapi/Verify/Policy.lean"
+    ],
+    "regex": [
+      "Fvapi/Verify/Regex.lean"
+    ],
+    "profile": [
+      "Fvapi/Verify/Profile.lean"
+    ],
+    "host": [
+      "Fvapi/Verify/Host.lean"
+    ],
+    "recheck": [
+      "Fvapi/Verify/Recheck.lean"
+    ],
+    "decision": [
+      "Fvapi/Verify/Replay/Decision.lean"
+    ],
+    "replay": [
+      "Fvapi/Verify/Replay.lean",
+      "Fvapi/Verify/Replay/Input.lean",
+      "Fvapi/Verify/Replay/Process.lean"
+    ],
+    "json": [
+      "Fvapi/Json"
+    ],
+    "hash": [
+      "Fvapi/Hash"
+    ],
+    "wire": [
+      "Fvapi/Wire"
+    ],
+    "sys": [
+      "Fvapi/Sys"
+    ],
+    "digest-answer": [
+      "Fvapi/DigestAnswer.lean"
+    ],
+    "digest": [
+      "FvapiLean"
+    ]
+  },
+  "results": "verify/mutation/table.json",
+  "rulings": "verify/mutation/rulings.json",
+  "qualification": "verify/mutation/qualification.json",
+  "cache": ".lake/mutation/p7b",
+  "ungraded": {
+    "lakefile.lean": "build configuration: every cell key holds its projection",
+    "FvapiProof": "proofs: the kernel checks them",
+    "FvapiProofs.lean": "proofs: umbrella",
+    "FvapiSelf": "claims: reviewed statements the kernel checks",
+    "FvapiSpec": "specifications the claims are stated in",
+    "FvapiFuzz": "fuzz harnesses, never shipped",
+    "tests": "suites + narrow test executables",
+    "TestsU2": "suite",
+    "TestsU3": "suite",
+    "TestsU3B": "suite",
+    "tools": "gate + harness programs",
+    "vendor": "other projects' releases, held to their locks"
+  }
+}

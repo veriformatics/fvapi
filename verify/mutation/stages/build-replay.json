@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "name": "build-replay",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-dev-replay",
+    "fvapi-tests-replay"
+  ],
+  "roots": [
+    "tests.dev.Replay",
+    "tests.replay.Io"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 104,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

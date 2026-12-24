@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "name": "build-dev-fsync",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-dev-fsync",
+    "fvapi-tests-u3b"
+  ],
+  "roots": [
+    "tests.dev.Fsync",
+    "TestsU3B.Main"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

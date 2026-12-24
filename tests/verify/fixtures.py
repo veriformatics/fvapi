@@ -9,7 +9,7 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / ".lake/build/bin/fvapi"
+BINARY = Path(os.environ.get("FVAPI_BIN", str(ROOT / ".lake/build/bin/fvapi")))
 NAMES = ["leanchecker", "leanchecker-paranoid", "lean4lean", "nanoda", "con-leche", "con-ron"]
 TARGET_SOURCE = """def primitiveTargets : M (Array Lean.Name) := pure #[
   ``Nat.add,

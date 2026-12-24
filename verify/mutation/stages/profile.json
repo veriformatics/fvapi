@@ -1,0 +1,40 @@
+{
+  "schema": 2,
+  "name": "profile",
+  "kind": "test",
+  "order": 420,
+  "build": "build-dev-profile",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-suites.py",
+    "profile"
+  ],
+  "helpers": [
+    "tools/mutation-test.py",
+    "tools/mutation-suites.py"
+  ],
+  "inputs": [
+    "TestsU2",
+    "verify/profile.json"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 141,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "policy",
+    "regex",
+    "profile",
+    "host",
+    "dev-profile",
+    "dev"
+  ],
+  "late": []
+}

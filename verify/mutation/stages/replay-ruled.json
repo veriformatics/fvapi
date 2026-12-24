@@ -1,0 +1,43 @@
+{
+  "schema": 2,
+  "name": "replay-ruled",
+  "kind": "test",
+  "order": 540,
+  "build": "build-replay",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-suites.py",
+    "replay-ruled"
+  ],
+  "helpers": [
+    "tools/mutation-test.py",
+    "tools/mutation-suites.py",
+    "tests/replay/prefix.py"
+  ],
+  "inputs": [
+    "TestsU2",
+    "tests/replay",
+    "verify/profile.json",
+    "tests/verify/fixtures.py"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 2030,
+    "memory_mib": 4653
+  },
+  "groups": [
+    "policy",
+    "regex",
+    "decision",
+    "recheck",
+    "dev-replay",
+    "replay"
+  ],
+  "late": []
+}

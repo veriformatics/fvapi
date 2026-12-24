@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "name": "proofs-json",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.Json",
+    "+FvapiProof.Json.Decode",
+    "+FvapiProof.Json.Print",
+    "+FvapiProof.Json.Access",
+    "+FvapiProof.Json.Corollaries"
+  ],
+  "roots": [
+    "FvapiSelf.Json",
+    "FvapiProof.Json.Decode",
+    "FvapiProof.Json.Print",
+    "FvapiProof.Json.Access",
+    "FvapiProof.Json.Corollaries"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 152,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "json"
+  ]
+}

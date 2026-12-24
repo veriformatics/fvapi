@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "name": "unit-policy",
+  "kind": "test",
+  "order": 100,
+  "build": "build-unit-policy",
+  "argv": [
+    ".lake/build/bin/fvapi-unit-policy"
+  ],
+  "helpers": [],
+  "inputs": [],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "policy"
+  ],
+  "late": [
+    "cli",
+    "dev",
+    "dev-profile",
+    "dev-replay",
+    "regex",
+    "profile",
+    "host",
+    "recheck",
+    "decision",
+    "replay",
+    "json",
+    "hash",
+    "wire",
+    "sys"
+  ]
+}

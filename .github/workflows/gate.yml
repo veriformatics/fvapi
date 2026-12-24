@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, checks, audit]
+        shard: [lean, checks, audit, mutation]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -50,10 +50,10 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck jq
+          sudo apt-get install -y --no-install-recommends shellcheck jq bubblewrap
 
       - name: Restore the public verifier capsule
-        if: matrix.shard == 'audit'
+        if: matrix.shard == 'audit' || matrix.shard == 'mutation'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/capsules

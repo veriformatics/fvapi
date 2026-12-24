@@ -532,6 +532,7 @@ def main():
     parser.add_argument("--preload", default=".lake/tests-u3b/interpose.so")
     parser.add_argument("--tasks", default=".lake/build/bin/fvapi-tests-u3b")
     parser.add_argument("--tasks-build-log", default=".lake/tests-u3b/tasks-build.log")
+    parser.add_argument("--prebuilt", action="store_true", help="the caller built the Tasks target")
     args = parser.parse_args()
     if args.selftest:
         selftest(args.preload, ".lake/tests-u3b/probe")
@@ -591,7 +592,8 @@ def main():
                 "wall_ms": round((time.monotonic() - before) * 1000, 2)}, separators=(",", ":")) + "\n")
         if task_names:
             before = time.monotonic()
-            build = subprocess.run(["lake", "build", "fvapi-tests-u3b"], capture_output=True)
+            build = subprocess.run(["test", "-x", args.tasks] if args.prebuilt else
+                                   ["lake", "build", "fvapi-tests-u3b"], capture_output=True)
             Path(args.tasks_build_log).write_bytes(build.stdout + build.stderr)
             for name in task_names:
                 if build.returncode:

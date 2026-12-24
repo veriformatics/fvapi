@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "name": "build-digest",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-cli",
+    "fvapi-digest",
+    "fvapi-tests-digest"
+  ],
+  "roots": [
+    "tests.dev.Cli",
+    "FvapiLean.DigestMain",
+    "tests.digest.Vectors"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 194,
+    "memory_mib": 2066
+  },
+  "groups": []
+}

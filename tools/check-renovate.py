@@ -14,8 +14,49 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
+SOURCE_HOSTS = {"github.com", "cdimage.ubuntu.com", "snapshot.ubuntu.com"}
+
+
+def source_url(url):
+    parts = urlparse(url)
+    if parts.scheme != "https" or parts.hostname not in SOURCE_HOSTS:
+        raise ValueError(f"unsupported source host: {parts.hostname}")
+    if parts.netloc != parts.hostname or parts.query or parts.fragment:
+        raise ValueError("source URL must have a canonical host and no query/fragment")
+    return parts
+
+
+def tool_source(name, version, url):
+    parts = source_url(url)
+    if parts.hostname == "github.com":
+        match = re.fullmatch(r"/([^/]+)/([^/]+)/releases/download/[^/]+/[^/]+", parts.path)
+        if match is None:
+            raise ValueError("GitHub source must be a release asset (pin-tool.sh update rule)")
+        return {"packageName": "/".join(match.groups()), "_datasource": "github-releases"}
+    series = ".".join(version.split(".")[:2])
+    image = f"ubuntu-base-{version}-base-amd64.tar.gz"
+    if name == "mutation-rootfs" and parts.hostname == "cdimage.ubuntu.com" and (
+            parts.path == f"/ubuntu-base/releases/{series}/release/{image}"):
+        return {"packageName": "ubuntu-base", "_datasource": "custom.ubuntu-base"}
+    raise ValueError(f"unsupported source update rule for {name} on {parts.hostname}")
+
+
+def package_source(package, snapshot):
+    parts = source_url(package["url"])
+    prefix = f"/ubuntu/{snapshot}/pool/"
+    if parts.hostname != "snapshot.ubuntu.com" or not parts.path.startswith(prefix):
+        raise ValueError("Ubuntu package source must use the declared dated snapshot")
+    name, version, arch = unquote(Path(parts.path).name).removesuffix(".deb").split("_")
+    if name != package["name"] or version != package["version"].split(":")[-1] or arch not in ("amd64", "all"):
+        raise ValueError("Ubuntu package source/name/version differ; re-pin the snapshot")
+    return {"depName": name, "currentValue": package["version"], "_datasource": "deb"}
+
+
+def canonical_deps(values):
+    return sorted(json.dumps(value, sort_keys=True) for value in values)
 
 
 def py_pattern(js: str) -> str:
@@ -31,7 +72,7 @@ def managers():
         yield m, files, strings
 
 
-def extract(path: Path, as_name: str):
+def extract(path: Path, as_name: str, with_source: bool = False):
     """Deps the managers whose file patterns match `as_name` extract from `path`."""
     text = path.read_text(encoding="utf-8")
     found = []
@@ -43,6 +84,8 @@ def extract(path: Path, as_name: str):
                 dep = {k: v for k, v in hit.groupdict().items() if v is not None}
                 if "depName" not in dep and "depNameTemplate" in m:
                     dep["depName"] = m["depNameTemplate"]
+                if with_source:
+                    dep["_datasource"] = m.get("datasourceTemplate", "")
                 found.append(dep)
     return found
 
@@ -68,10 +111,13 @@ def main() -> int:
         if versions.setdefault(name, version) != version:
             errors.append(f"tools.lock: {name} lines name {versions[name]} and {version}")
         if platform == "linux-x86_64":
-            repo = "/".join(url.removeprefix("https://github.com/").split("/")[:2])
-            want.append({"depName": name, "currentValue": version, "packageName": repo})
-    got = extract(ROOT / "tools/tools.lock", "tools/tools.lock")
-    if got != want:
+            try:
+                source = tool_source(name, version, url)
+                want.append({"depName": name, "currentValue": version, **source})
+            except ValueError as exc:
+                errors.append(f"tools.lock: {name}: {exc}")
+    got = extract(ROOT / "tools/tools.lock", "tools/tools.lock", with_source=True)
+    if canonical_deps(got) != canonical_deps(want):
         errors.append(f"tools/tools.lock: extracted {got}, want {want}")
 
     want = []
@@ -91,6 +137,22 @@ def main() -> int:
     got = extract(ROOT / "tools/afl.lock", "tools/afl.lock")
     if not want or got != want:
         errors.append(f"tools/afl.lock: extracted {got}, want {want}")
+
+    recipe_path = ROOT / "tools/mutation-rootfs.lock"
+    if recipe_path.exists():
+        try:
+            recipe = json.loads(recipe_path.read_text())
+            snapshot = recipe["snapshot"]
+            if recipe.get("schema") != 1 or not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", snapshot):
+                raise ValueError("rootfs schema/snapshot")
+            want = [package_source(package, snapshot) for package in recipe["packages"]]
+            if not want:
+                raise ValueError("rootfs package inventory empty")
+            got = extract(recipe_path, "tools/mutation-rootfs.lock", with_source=True)
+            if canonical_deps(got) != canonical_deps(want):
+                errors.append(f"tools/mutation-rootfs.lock: extracted {got}, want {want}")
+        except (ValueError, KeyError) as exc:
+            errors.append(f"tools/mutation-rootfs.lock: {exc}")
 
     for path in (ROOT / "lake-manifest.json", ROOT / "tests/renovate/lake-manifest.json"):
         packages = json.loads(path.read_text(encoding="utf-8")).get("packages", [])

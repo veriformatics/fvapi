@@ -1,0 +1,22 @@
+{
+  "schema": 2,
+  "name": "proofs-hash",
+  "kind": "build",
+  "order": 350,
+  "targets": [
+    "+FvapiSelf.Hash",
+    "+FvapiProof.Hash"
+  ],
+  "roots": [
+    "FvapiSelf.Hash",
+    "FvapiProof.Hash"
+  ],
+  "inputs": [],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "hash"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 2,
+  "name": "u3b-fsync",
+  "kind": "test",
+  "order": 320,
+  "build": "build-dev-fsync",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-suites.py",
+    "u3b-fsync"
+  ],
+  "helpers": [
+    "tools/mutation-test.py",
+    "tools/mutation-suites.py"
+  ],
+  "inputs": [
+    "TestsU3B"
+  ],
+  "env": {},
+  "tools": [
+    "python"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 4016
+  },
+  "groups": [
+    "sys"
+  ],
+  "late": []
+}

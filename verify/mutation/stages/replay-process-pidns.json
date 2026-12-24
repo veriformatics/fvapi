@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "name": "replay-process-pidns",
+  "kind": "test",
+  "order": 310,
+  "build": "build-replay",
+  "argv": [
+    ".lake/build/bin/fvapi-tests-replay",
+    "pid2-check",
+    "/scratch",
+    "1000",
+    "/usr/bin/true"
+  ],
+  "helpers": [],
+  "inputs": [],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-pidns",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "replay"
+  ],
+  "late": []
+}

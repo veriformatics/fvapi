@@ -1,5 +1,4 @@
 import Fvapi.Version
-import Fvapi.Dev
 import Fvapi.DigestAnswer
 
 namespace Fvapi.Cli
@@ -94,9 +93,10 @@ def orInternal (act : IO UInt32) : IO UInt32 := do
     discard (IO.eprintln s!"fvapi: internal: {detail (toString e)}").toBaseIO
     return 5
 
-def run (args : List String) : IO UInt32 :=
+/-- `dev` runs the developer commands the executable registers (`Main.lean`). -/
+def run (dev : List String → IO UInt32) (args : List String) : IO UInt32 :=
   match args with
-  | "dev" :: rest => Fvapi.Dev.run rest
+  | "dev" :: rest => dev rest
   | "digest" :: rest => orInternal (digest false rest)
   | "--json" :: "digest" :: rest => orInternal (digest true rest)
   | "--json" :: rest => orInternal do

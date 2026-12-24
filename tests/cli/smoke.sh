@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The built binary end to end: output streams + exit codes (docs/api.md; contract U1 K2).
-# Usage: tests/cli/smoke.sh <fvapi binary>. Prints PASS|FAIL per case; rc = failures.
+# Usage: tests/cli/smoke.sh <fvapi binary>. Prints PASS|FAIL per case; rc 0 = all pass, 1 = a case
+# failed, 3 = the binary died (a signal).
 set -uo pipefail
 
 bin="${1:?usage: tests/cli/smoke.sh <fvapi binary>}"
@@ -8,7 +9,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' "$root/Fvapi/Version.lean")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-fails=0
+fails=0 died=0
 
 # case NAME WANT_RC WANT_STREAM(stdout|stderr) WANT_FIRST_LINE ARGS…
 case_() {
@@ -16,6 +17,7 @@ case_() {
     shift 4
     "$bin" "$@" >"$tmp/out" 2>"$tmp/err"
     rc=$?
+    ((rc < 128)) || died=1
     out="$tmp/out" err="$tmp/err"
     [[ "$stream" == stderr ]] && { out="$tmp/err" err="$tmp/out"; }
     if [[ $rc -eq $want_rc && "$(head -n 1 "$out")" == "$first" && ! -s "$err" ]]; then
@@ -56,6 +58,7 @@ json() {
     shift 3
     "$bin" --json "$@" >"$tmp/out" 2>"$tmp/err"
     rc=$?
+    ((rc < 128)) || died=1
     if [[ $rc -eq $want_rc && ! -s "$tmp/err" && "$(wc -l <"$tmp/out")" -eq 1 ]] &&
         jq -es "length == 1 and (.[0] | type == \"object\" and ($filter))" "$tmp/out" >/dev/null; then
         printf 'PASS --json %s\n' "$name"
@@ -80,4 +83,5 @@ else
     printf 'FAIL a full stdout (rc %d, want 5)\n' "$rc"
     fails=$((fails + 1))
 fi
-exit "$fails"
+((died == 0)) || exit 3
+exit $((fails > 0))

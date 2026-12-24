@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "name": "unit-regex",
+  "kind": "test",
+  "order": 100,
+  "build": "build-unit-regex",
+  "argv": [
+    ".lake/build/bin/fvapi-unit-regex"
+  ],
+  "helpers": [],
+  "inputs": [],
+  "env": {},
+  "tools": [],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "regex"
+  ],
+  "late": [
+    "cli",
+    "dev",
+    "dev-profile",
+    "dev-replay",
+    "policy",
+    "profile",
+    "host",
+    "recheck",
+    "decision",
+    "replay",
+    "json",
+    "hash",
+    "wire",
+    "sys"
+  ]
+}

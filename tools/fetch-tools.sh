@@ -49,6 +49,13 @@ while read -r name version plat digest url; do
         continue
     fi
     found=$((found + 1))
+    case "$name" in
+        mutation-rootfs | mutation-python | mutation-jq)
+            # Bootstrap from the host interpreter, not the runtime tree being revalidated.
+            /usr/bin/python3 -I -B "$root/tools/mutation-runtime.py" install "$name" "$version" "$digest" "$url" >&2
+            continue
+            ;;
+    esac
     stamp="$bin/.$name.stamp"
     exe="$name"
     [[ "$platform" == windows-* ]] && exe="$name.exe"

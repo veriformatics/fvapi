@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-unit-cli",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-unit-cli"
+  ],
+  "roots": [
+    "tests.unit.Cli"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

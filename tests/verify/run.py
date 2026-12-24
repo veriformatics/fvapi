@@ -127,6 +127,22 @@ def profile_cases(fixture, directory):
     return count
 
 
+def registered_cases(binary):
+    """The shipped binary's root registers every command (contract P7b F6): each answers itself."""
+    cases = {"profile": ["--profile", "/nonexistent", "--scope", "caller", "--json"], "fsync": [], "wire": []}
+    for name, args in cases.items():
+        result = subject([str(binary), "dev", name, *args])
+        text = result.stdout + result.stderr
+        own = '"valid"' if name == "profile" else f"usage: fvapi dev {name}"
+        require(own in text, f"registered {name}: own answer, got rc {result.returncode}: {text[:200]!r}")
+        print(f"PASS dev-registered: {name}")
+    result = subject([str(binary), "dev", "replay", "--package", "/nonexistent", "--inventory", "/nonexistent",
+                      "--profile", "/nonexistent", "--expected-source", "/nonexistent", "--axioms", ""])
+    require(result.returncode == 1, f"registered replay: rc {result.returncode}, want its own failure 1")
+    print("PASS dev-registered: replay")
+    return len(cases) + 1
+
+
 def usage_cases(binary):
     cases = [["replay"], ["profile", "--profile", "/unused/profile"], ["not-a-command"], [],
              ["replay", "--package", "/unused/package", "--inventory", "/unused/inventory",
@@ -142,7 +158,7 @@ def usage_cases(binary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=("host", "profile", "usage", "all"))
+    parser.add_argument("group", choices=("host", "profile", "usage", "registered", "all"))
     parser.add_argument("--prebuilt", action="store_true")
     args = parser.parse_args()
     fixture = fixtures()
@@ -168,6 +184,8 @@ def main():
             count += profile_cases(fixture, directory / "profile")
         if args.group in {"usage", "all"}:
             count += usage_cases(fixture.BINARY)
+        if args.group in {"registered", "all"}:
+            count += registered_cases(fixture.BINARY)
     print(f"verify-{args.group}: {count} cases, 0 failed")
     return 0
 

@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-unit-json",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-unit-json"
+  ],
+  "roots": [
+    "tests.unit.Json"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}

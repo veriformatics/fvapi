@@ -2,7 +2,6 @@
 paths:
   - "tests/**"
   - "Tests*/**"
-  - "Tests.lean"
   - "FvapiProof/**"
   - "FvapiProofs.lean"
   - "FvapiSpec/**"

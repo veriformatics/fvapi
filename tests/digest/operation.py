@@ -1,7 +1,8 @@
 """`fvapi digest FILE [THEOREM]` end to end (docs/contracts/U5-lookup.md D1-D8, D10): every cause and
 their order, selection, output purity, LEAN_PATH, each digest against this file's own computation of
 sd1 from a hand-written term, and the CLI against a stand-in helper that answers wrongly.
-Usage: operation.py BIN_DIR (the built executables)."""
+Usage: operation.py BIN_DIR [CLI] (the built executables; CLI = the one with `digest`, fvapi).
+Exit 0 pass, 1 a case failed, 3 the CLI died."""
 
 import concurrent.futures
 import hashlib
@@ -15,6 +16,7 @@ import tempfile
 from collections.abc import Callable
 
 BIN = pathlib.Path(sys.argv[1]).resolve()
+CLI = sys.argv[2] if len(sys.argv) > 2 else "fvapi"
 # The repository's toolchain by its path: elan picks one from the working directory, and the cases
 # below compile outside the repository.
 LEAN = pathlib.Path(
@@ -23,6 +25,7 @@ LEAN = pathlib.Path(
     ).stdout.strip()
 ) / "bin" / "lean"
 failed: list[str] = []
+died: list[int] = []
 later: list[Callable[[], None]] = []  # the independent cases, run together at the end
 
 
@@ -128,15 +131,29 @@ def run(
     bindir: pathlib.Path = BIN,
     json_mode: bool = False,
 ) -> tuple[int, str, str]:
-    done = subprocess.run(
-        [str(bindir / "fvapi"), *(["--json"] if json_mode else []), "digest", *args],
-        input="not for the helper\n",
-        capture_output=True,
-        text=True,
-        timeout=300,
-        env={**os.environ, **(env or {})},
-    )
+    """A hang or bytes outside UTF-8 fail the case that meets them, never this suite."""
+    try:
+        done = subprocess.run(
+            [str(bindir / CLI), *(["--json"] if json_mode else []), "digest", *args],
+            input="not for the helper\n",
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=300,
+            env={**os.environ, **(env or {})},
+        )
+    except subprocess.TimeoutExpired:
+        return -1, "", "no answer within 300 s"
+    if done.returncode < 0 or done.returncode >= 128:
+        died.append(done.returncode)
     return done.returncode, done.stdout, done.stderr
+
+
+def parsed(text: str) -> object:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def gives(label: str, want: str, *args: str, env: dict[str, str] | None = None) -> None:
@@ -164,10 +181,7 @@ def refuses(
         ok = rc == code and out == "" and last.startswith(f"fvapi: digest: {cause}: ")
         check(label, ok and says in last, f"rc {rc}, stdout {out!r}, last line {last!r}")
         rc, out, _ = run(*args, env=env, json_mode=True)
-        try:
-            answer = json.loads(out)
-        except ValueError:
-            answer = None
+        answer = parsed(out)
         want = {"cause": cause, "detail": last.removeprefix(f"fvapi: digest: {cause}: ")}
         want["error"] = CODES.get(cause, "malformed")
         check(f"{label} (--json)", rc == code and answer == want, f"rc {rc}, stdout {out!r}")
@@ -371,7 +385,7 @@ with tempfile.TemporaryDirectory(prefix="fvapi-digest-") as tmp:
     # The CLI's side of the pipe: a stand-in helper prints given bytes and ends as told.
     alone = root / "alone"
     alone.mkdir()
-    shutil.copy(BIN / "fvapi", alone)
+    shutil.copy(BIN / CLI, alone)
     stand_in = alone / "fvapi-digest"
     good = f'{{"statement_digest":"{SELF_IMPLIES}"}}\n'.encode()
     refusal = b'{"cause":"too_large","detail":"d","error":"too_large"}\n'
@@ -384,7 +398,9 @@ with tempfile.TemporaryDirectory(prefix="fvapi-digest-") as tmp:
         got, text, err = run(one, bindir=alone, json_mode=True)
         ok = got == rc and (rc == 5 or text.encode() == out)
         if rc == 5:
-            ok = ok and json.loads(text)["cause"] == "internal" and text.count("\n") == 1
+            answer = parsed(text)
+            named = isinstance(answer, dict) and answer.get("cause") == "internal"
+            ok = ok and named and text.count("\n") == 1
         check(f"stand-in: {label} (--json)", ok, f"rc {got}, stdout {text!r}")
         got, text, err = run(one, bindir=alone)
         want = SELF_IMPLIES + "\n" if rc == 0 else ""
@@ -437,9 +453,9 @@ with tempfile.TemporaryDirectory(prefix="fvapi-digest-") as tmp:
     for mode in ([], ["--json"]):
         with open("/dev/full", "wb") as full:
             done = subprocess.run(
-                [str(BIN / "fvapi"), *mode, "digest", one], stdout=full, stderr=subprocess.PIPE
+                [str(BIN / CLI), *mode, "digest", one], stdout=full, stderr=subprocess.PIPE
             )
         check(f"a full standard output {mode}", done.returncode == 5, f"rc {done.returncode}, {done.stderr!r}")
 
 print(f"digest operation: {len(failed)} failed")
-sys.exit(min(len(failed), 1))
+sys.exit(3 if died else min(len(failed), 1))

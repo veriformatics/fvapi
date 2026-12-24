@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Package-boundary control on the gate workspace's actual filesystem.
+# Package-boundary control on the gate workspace's actual filesystem; FVAPI_BIN = another binary that
+# takes the same arguments.
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd -- "$root"
-bin="$root/.lake/build/bin/fvapi"
+bin="${FVAPI_BIN:-$root/.lake/build/bin/fvapi}"
 [[ -x "$bin" ]] || { printf 'fsync driver: binary missing\n' >&2; exit 1; }
 out="$(mktemp -d "$root/.lake/fsync-driver.XXXXXX")"
 trap 'rm -rf -- "$out"' EXIT

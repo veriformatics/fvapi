@@ -1,0 +1,57 @@
+{
+  "schema": 2,
+  "name": "main",
+  "kind": "test",
+  "order": 150,
+  "build": "build-main",
+  "argv": [
+    "python3",
+    "-I",
+    "tools/mutation-test.py",
+    "script",
+    "bash",
+    "tests/cli/smoke.sh",
+    ".lake/build/bin/fvapi",
+    "--",
+    "python3",
+    "-I",
+    "tests/verify/run.py",
+    "usage",
+    "--prebuilt",
+    "--",
+    "python3",
+    "-I",
+    "tests/verify/run.py",
+    "registered",
+    "--prebuilt"
+  ],
+  "helpers": [
+    "tools/mutation-test.py"
+  ],
+  "inputs": [
+    "tests/cli",
+    "tests/verify",
+    "Fvapi/Version.lean",
+    "verify/profile.json"
+  ],
+  "env": {},
+  "tools": [
+    "python",
+    "jq"
+  ],
+  "profile": "p7b-systemd-v1",
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": [
+    "cli-main"
+  ],
+  "late": [
+    "cli",
+    "dev",
+    "dev-profile",
+    "dev-replay",
+    "replay"
+  ]
+}

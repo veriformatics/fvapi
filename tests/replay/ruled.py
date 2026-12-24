@@ -81,9 +81,7 @@ GROUPS = {
 def private_runtime(h, case):
     source = case["prefix"]
     target = case["root"] / "toolchain"
-    if source.stat().st_dev != case["root"].stat().st_dev:
-        raise h.SetupError("runtime fixture needs same-filesystem immutable hardlinks")
-    shutil.copytree(source, target, copy_function=os.link, symlinks=True)
+    shutil.copytree(source, target, copy_function=shutil.copy2, symlinks=True)
     for directory, _, _ in os.walk(target):
         Path(directory).chmod(0o755)
     sentinel = target / "fvapi-runtime-sentinel"

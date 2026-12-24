@@ -15,6 +15,27 @@
       "groupName": "Lean toolchain"
     },
     {
+      "description": "jq release tags use jq-VERSION",
+      "matchPackageNames": ["jqlang/jq"],
+      "extractVersion": "^jq-(?<version>.*)$"
+    },
+    {
+      "description": "Standalone Python build dates; pin-tool preserves the CPython 3.13 GNU tree",
+      "matchPackageNames": ["astral-sh/python-build-standalone"],
+      "versioning": "loose",
+      "extractVersion": "^(?<version>[0-9]{8})$"
+    },
+    {
+      "description": "Ubuntu package bumps require a complete rootfs relock + qualification",
+      "matchDatasources": ["deb"],
+      "matchFileNames": ["tools/mutation-rootfs.lock"],
+      "registryUrls": [
+        "https://archive.ubuntu.com/ubuntu?suite=resolute-updates&components=main,universe&binaryArch=amd64",
+        "https://security.ubuntu.com/ubuntu?suite=resolute-security&components=main,universe&binaryArch=amd64",
+        "https://archive.ubuntu.com/ubuntu?suite=resolute&components=main,universe&binaryArch=amd64"
+      ]
+    },
+    {
       "description": "Source pins track commits without release timestamps; tools/vendor-hacl.sh or tools/pin-capsule.sh relocks dependent identities in the same PR",
       "matchDatasources": [
         "git-refs"
@@ -22,6 +43,12 @@
       "minimumReleaseAge": "0 days"
     }
   ],
+  "customDatasources": {
+    "ubuntu-base": {
+      "defaultRegistryUrlTemplate": "https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/",
+      "format": "html"
+    }
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -60,6 +87,27 @@
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)c$"
+    },
+    {
+      "customType": "regex",
+      "description": "Ubuntu base tarball; pin-tool relocks the composed rootfs tarball + package closure",
+      "managerFilePatterns": ["/^tools/tools\\.lock$/"],
+      "matchStrings": [
+        "(?:^|\\n)(?<depName>mutation-rootfs) (?<currentValue>\\S+) linux-x86_64 \\S+ https://cdimage\\.ubuntu\\.com/(?<packageName>ubuntu-base)/releases/"
+      ],
+      "datasourceTemplate": "custom.ubuntu-base",
+      "extractVersionTemplate": "^ubuntu-base-(?<version>[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)-base-amd64\\.tar\\.gz$",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "description": "Pinned Ubuntu rootfs package overlay; version bumps stay red until the whole rootfs is relocked",
+      "managerFilePatterns": ["/^tools/mutation-rootfs\\.lock$/"],
+      "matchStrings": [
+        "\"name\":\\s*\"(?<depName>[^\"]+)\",\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "deb",
+      "versioningTemplate": "deb"
     },
     {
       "customType": "regex",

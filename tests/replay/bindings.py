@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARY = ROOT / ".lake/build/bin/fvapi"
+BINARY = Path(os.environ.get("FVAPI_BIN", str(ROOT / ".lake/build/bin/fvapi")))
 
 
 class SetupError(Exception):

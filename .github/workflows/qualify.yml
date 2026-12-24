@@ -1,0 +1,52 @@
+# Qualifies the mutation harness on a GitHub-hosted runner (docs/contracts/U2-P7b-mutation.md F14):
+# every stage's unmutated cell + the four boundary checks. A unit that moves a stage definition, an
+# environment or the harness pushes its commit to ci/qualify-<unit> + merges the printed record into
+# verify/mutation/qualification.json (.claude/rules/mutation.md); the gate only holds it current.
+name: qualify
+
+on:
+  push:
+    branches: ["ci/qualify-**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      FVAPI_CAPSULE_ROOT: ${{ github.workspace }}/.tools/capsules
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned elan, every download bounded + retried (tools/install-lean.sh).
+      - name: Install the Lean toolchain named in lean-toolchain
+        timeout-minutes: 10
+        run: bash tools/install-lean.sh
+
+      # bubblewrap: its AppArmor profile lets a cell's inner kernel sandboxes create their namespace.
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends jq bubblewrap
+
+      - name: Restore the public verifier capsule
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/capsules
+          # The lock pins the runtime + dependency manifest. The builder revalidates every hit.
+          key: capsule-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('verify/capsule.lock', 'lean-toolchain', 'tools/capsule.py') }}
+
+      - name: Qualify every stage + the boundary checks
+        run: python3 -I -B tools/mutation.py qualify --platform ci --output .lake/qualification.json
+
+      - name: Print the record
+        run: jq . .lake/qualification.json | sed 's/^/QUALIFICATION| /'

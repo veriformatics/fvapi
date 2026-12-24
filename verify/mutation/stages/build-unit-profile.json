@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "name": "build-unit-profile",
+  "kind": "build",
+  "order": 0,
+  "targets": [
+    "fvapi-unit-profile"
+  ],
+  "roots": [
+    "tests.unit.Profile"
+  ],
+  "inputs": [
+    "c",
+    "vendor/hacl-star"
+  ],
+  "caps": {
+    "deadline_s": 60,
+    "memory_mib": 1024
+  },
+  "groups": []
+}
