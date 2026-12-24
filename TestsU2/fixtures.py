@@ -133,7 +133,9 @@ def prepare(args):
                 "name": name, "executable": str(executable), "sha256": sha(executable),
                 "args": [mode, name, "{export}"],
                 "env": {"U2_TEST_TRACE": str(case_root / "trace.jsonl"), "PATH": os.environ.get("PATH", "")},
-                "timeout_ms": 400 if mode == "timeout" else 2000,
+                # Far above a loaded host's start-up of the fake (0.35-0.6 s seen): only the mode
+                # that never ends may reach its deadline, after its trace row + child exist.
+                "timeout_ms": 10000 if mode == "timeout" else 60000,
                 "status_map": {"0": "accept", "3": "reject", "4": "decline"},
                 "decline_pattern": "^UNSUPPORTED:(.*)$",
             })

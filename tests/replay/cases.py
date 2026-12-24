@@ -76,7 +76,7 @@ def fixture(directory, **settings) -> dict[str, Any]:
         (bin_dir / name).chmod(0o755)
     profile = copy.deepcopy(base)
     profile["canaries"]["files"] = {}
-    profile["caps"].update(export_ms=300000, comparator_ms=10000, memory_bytes=8589934592)
+    profile["caps"].update(export_ms=300000, comparator_ms=60000, memory_bytes=8589934592)
     # D131: the fakes write host files + read the case from their environment, which the package
     # clears (env -i + the profile's env) ⇒ mode off, the case + PATH named per kernel.
     profile["recheck"]["mode"] = "off"
@@ -86,7 +86,7 @@ def fixture(directory, **settings) -> dict[str, Any]:
         kernel = {"name": name, "executable": str(bin_dir / name), "sha256": digest(bin_dir / name),
                   "args": ["{config}" if configured else "{export}"],
                   "env": {"FVAPI_REPLAY_CASE": str(directory), "PATH": os.environ["PATH"]},
-                  "timeout_ms": 3000,
+                  "timeout_ms": 60000,
                   "status_map": {"0": "accept", "4": "decline"},
                   "decline_pattern": "^UNSUPPORTED:(.*)$"}
         if configured:
