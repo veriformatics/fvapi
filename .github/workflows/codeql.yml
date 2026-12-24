@@ -1,10 +1,12 @@
-# Code scanning: CodeQL `security-extended` over these workflows. Lean has no CodeQL extractor (the
-# gate's proofs + tests cover it); C (U3 shims) and JavaScript (U17 console) join when they land.
+# Code scanning: CodeQL `security-extended` over the workflows, fvapi's own C (c/; the vendored HACL*
+# is its upstream's) + the Python gate tools. Lean has no CodeQL extractor (the gate's proofs + tests
+# cover it); JavaScript (U17 console) joins when it lands. tools/ci-gate.sh holds a unit red while
+# this run failed or an alert is open on its branch.
 name: codeql
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
   pull_request:
   # Query packs change without commits; a weekly run applies new queries to unchanged code.
   schedule:
@@ -31,6 +33,13 @@ jobs:
         include:
           - language: actions
             build-mode: none
+            paths: .github
+          - language: c-cpp
+            build-mode: none
+            paths: c
+          - language: python
+            build-mode: none
+            paths: tools
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +52,9 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          config: |
+            paths:
+              - ${{ matrix.paths }}
 
       - name: Analyze
         uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1

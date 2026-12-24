@@ -689,6 +689,20 @@ ci_verdict() {
 }
 probe ci-verdict plant_marker "not green: checks" ci_verdict
 
+# ci-gate: an open code-scanning alert, or a codeql run that did not succeed, is not green.
+ci_codeql() { # CONCLUSION ALERTS when planted
+    local problem
+    problem="$(bash -c 'source tools/ci-gate.sh; codeql_problem "$@"' _ \
+        "$([[ -e .planted ]] && printf '%s' "$1" || printf success)" \
+        "$([[ -e .planted ]] && printf '%s' "$2" || printf 0)")"
+    [[ -z "$problem" ]] && return 0
+    printf '%s\n' "$problem"
+    return 1
+}
+probe ci-codeql-alert plant_marker "open code-scanning alerts: 1" ci_codeql success 1
+probe ci-codeql-run plant_marker "codeql run failure" ci_codeql failure 0
+probe ci-codeql-unread plant_marker "open code-scanning alerts: unreadable" ci_codeql success ""
+
 # ci-gate: a red weekly fuzz campaign on main without a ruling row in tests/fuzz/RUNS.tsv refuses the
 # CI gate, named — `fuzz_watch` over a stub `gh` serving DIR/doc for the run list's exact call alone
 # (control: a green run, a ruled red one, a red run on another branch, one in progress; plants: one
