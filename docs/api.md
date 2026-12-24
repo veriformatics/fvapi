@@ -20,6 +20,7 @@ Scope this phase: library lookups, bundles, existing checkers, new-proof request
 | caller-side verify | `verdict` + `causes[]` | `pass` · `fail` |
 | check | `verdict` · `verification.status` · `coverage` | `accept` \| `reject` · `kernel_certificate` \| `compiled_evaluation` \| `failed` · `full` \| `partial` |
 | request | `row.state` | `queued` (a repeated `idempotency_key`: its row's current state) |
+| digest (caller-side) | `statement_digest` | the key; a failure = `error` + `cause` + `detail` |
 | any | `error` | `unauthorized` `malformed` `duplicate_key` `unknown_key` `empty_query` `unknown_entry` `unknown_bundle` `unknown_row` `miss` `no_checker` `bad_transition` `not_admitted` `too_large` `busy` `unsupported` `internal` |
 
 Client outcomes `bad_response` + `unsupported`: § Decision order.
@@ -108,10 +109,12 @@ Candidates = entries whose proven targets satisfy every supplied key. Coverage f
 
 ## CLI (`fvapi`)
 
-`catalog` · `show ID` · `lookup [--spec ID] [--sha256 H] [--digest D]` · `fetch ID|SHA -o DIR` · `verify DIR --challenge FILE [--axioms a,b,c]` · `check ID INPUT --spec S --revision R [--verify] [--require-certificate]` · `request FILE [--sha256 H] [--note T]` · `digest FILE [THEOREM]` · `rows [sync|claim ID|release ID|decline ID REASON|resolve ID FILE]` · `me` · `mcp` · `serve` · `admin admit …`.
+`catalog` · `show ID` · `lookup [--spec ID] [--sha256 H] [--digest D]` · `fetch ID|SHA -o DIR` · `verify DIR --challenge FILE [--theorem NAME] [--axioms a,b,c]` · `check ID INPUT --spec S --revision R [--verify] [--require-certificate]` · `request FILE [--sha256 H] [--note T]` · `digest FILE [THEOREM]` · `rows [sync|claim ID|release ID|decline ID REASON|resolve ID FILE]` · `me` · `mcp` · `serve` · `admin admit …`.
 
-Exit codes: 0 success (hit, PASS, accept with `coverage: full`) · 1 verification FAIL (caller-side `fail`, `verification.status: failed`, or `--require-certificate` with a `compiled_evaluation` answer) · 2 usage · 3 miss · 4 checker reject with `coverage: full` · 5 transport or server error · 6 unsupported (an unknown required feature, or the server's 400 `unsupported`) · 7 partial (`coverage: partial`, any verdict) — a partial answer never maps to a success code. Precedence when several apply to one check answer: 1 (verification failed, or `--require-certificate` unmet) > 7 (partial) > the verdict (0 accept, 4 reject); 5 + 6 arise before any answer exists.
+`fvapi --json COMMAND …` (`--json` once, first) = the machine form of every command that gives one response. On normal completion stdout holds exactly one JSON object + LF: the command's result fields, named as in the API where the API has them (a failed verdict, a partial answer + a miss included), or `{"error": code, "detail": text, …}` with the operation's own fields; the exit code is the plain form's. A command line that names no such operation (none, an unknown one, `mcp`, `serve`, `dev`, a second `--json`) → `error: "usage"`, exit 2; that code is the CLI's alone. A forced end promises no result. `--version` → `{"version": label}` · `help` → `{"usage": text}` · `digest` → `{"statement_digest": digest}`, its failures with `cause` (`docs/contracts/U5-lookup.md` D7).
+
+Exit codes: 0 success (hit, PASS, accept with `coverage: full`, a digest) · 1 verification FAIL (caller-side `fail`, `verification.status: failed`, or `--require-certificate` with a `compiled_evaluation` answer) · 2 usage, or a local input the operation cannot use before any verification (`digest`: `docs/contracts/U5-lookup.md` D7) · 3 miss · 4 checker reject with `coverage: full` · 5 transport, server or local internal error (a result that cannot be written included) · 6 unsupported (an unknown required feature, the server's 400 `unsupported`, a declaration kind without a statement digest, another Lean release on `digest`'s search path) · 7 partial (`coverage: partial`, any verdict) — a partial answer never maps to a success code. Precedence when several apply to one check answer: 1 (verification failed, or `--require-certificate` unmet) > 7 (partial) > the verdict (0 accept, 4 reject); 5 + 6 are no verdicts: where the output fails, the exit code is 5 and what stdout holds is no result.
 
 ## MCP (`fvapi mcp`, stdio JSON-RPC)
 
-Tools: `lookup`, `fetch_and_verify`, `check`, `request`, `digest` — same semantics and outcome fields as the CLI; verification runs on the caller's machine.
+Tools: `lookup`, `fetch_and_verify`, `check`, `request`, `digest` — same semantics and outcome fields as the CLI; verification runs on the caller's machine; `fetch_and_verify` + `digest` take an optional `theorem` = the declaration's full name, selected as in `docs/contracts/U5-lookup.md` D3.

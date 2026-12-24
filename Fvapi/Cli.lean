@@ -1,7 +1,10 @@
 import Fvapi.Version
 import Fvapi.Dev
+import Fvapi.DigestAnswer
 
 namespace Fvapi.Cli
+
+open Fvapi.DigestAnswer (Answer Cause detail)
 
 inductive Stream where
   | stdout
@@ -18,8 +21,10 @@ structure Reply where
 def usage : String :=
   "usage: fvapi <command>\n\n" ++
   "commands:\n" ++
-  "  --version   Print the version.\n" ++
-  "  help        Print this help.\n"
+  "  --version                Print the version.\n" ++
+  "  help                     Print this help.\n" ++
+  "  digest FILE [THEOREM]    Print the lookup key of a statement in a Lean file.\n\n" ++
+  "fvapi --json <command>: standard output holds exactly one JSON object, failures included.\n"
 
 /-- Exit codes follow `docs/api.md`: 0 success, 2 usage. -/
 def dispatch : List String → Reply
@@ -27,12 +32,82 @@ def dispatch : List String → Reply
   | ["help"] | ["--help"] => ⟨.stdout, usage, 0⟩
   | _ => ⟨.stderr, usage, 2⟩
 
-def run (args : List String) : IO UInt32 := do
-  if let "dev" :: rest := args then return ← Fvapi.Dev.run rest
-  let r := dispatch args
-  match r.stream with
-  | .stdout => IO.print r.text
-  | .stderr => IO.eprint r.text
-  return r.code
+/-- `dispatch` for `--json`: the object + the same exit code. -/
+def dispatchJson : List String → Json.Value × UInt32
+  | ["--version"] => (.object [("version", .str version)], 0)
+  | ["help"] | ["--help"] => (.object [("usage", .str usage)], 0)
+  | args =>
+    let why := if args.isEmpty then "no command" else s!"no such command: {" ".intercalate args}"
+    (.object [("detail", .str (detail why)), ("error", .str "usage")], 2)
+
+/-- Bytes on standard output, delivered or an error: an unflushed buffer would be lost silently. -/
+def put (bytes : ByteArray) : IO Unit := do
+  let out ← IO.getStdout
+  out.write bytes
+  out.flush
+
+/-- All of `source` where it has at most `cap` bytes. The rest of a longer one is read and
+dropped, so its writer never blocks. -/
+def readAtMost (cap : Nat) (source : IO.FS.Handle) : IO (Option ByteArray) := do
+  let mut kept : Option ByteArray := some .empty
+  repeat
+    let chunk ← source.read 65536
+    if chunk.isEmpty then break
+    kept := kept.bind fun k => if k.size + chunk.size ≤ cap then some (k ++ chunk) else none
+  return kept
+
+/-- The answer of the helper beside this executable, the one shipped program that links Lean's
+elaborator (`docs/contracts/U5-lookup.md` D8). It runs the caller's file: it gets no standard
+input, and its standard output counts only as one whole record (a detail of 4,096 bytes takes at
+most twice as many in JSON). -/
+def askHelper (args : List String) : IO Answer := do
+  let helper := ((← IO.appPath).parent.getD ".") / "fvapi-digest"
+  unless ← helper.pathExists do
+    return .failure .internal (detail s!"{helper} is missing")
+  let child ← IO.Process.spawn
+    { cmd := helper.toString, args := args.toArray, stdin := .null, stdout := .piped }
+  let bytes ← readAtMost 16384 child.stdout
+  let exit ← child.wait
+  match bytes.bind (DigestAnswer.read · exit) with
+  | some answer => return answer
+  | none => return .failure .internal (detail (s!"the helper ended with status {exit} and no " ++
+      "valid answer: code in the file may have written to standard output"))
+
+/-- `fvapi digest`. A failure starts on a line of its own: code in the file may have left one
+unfinished on standard error. -/
+def digest (json : Bool) (args : List String) : IO UInt32 := do
+  let answer ← try askHelper args catch e => pure (.failure .internal (detail (toString e)))
+  match json, answer with
+  | true, _ => put answer.print
+  | false, .digest text => put (text ++ "\n").toUTF8
+  | false, .failure cause why =>
+    let start := if cause = .usage then "" else "\n"
+    IO.eprintln s!"{start}fvapi: digest: {cause.text}: {why}"
+  return answer.exit
+
+/-- An IO error of the CLI itself ends with 5: an uncaught one would end with 1, which means a
+failed verification (`docs/api.md` § CLI). -/
+def orInternal (act : IO UInt32) : IO UInt32 := do
+  match ← act.toBaseIO with
+  | .ok code => return code
+  | .error e =>
+    discard (IO.eprintln s!"fvapi: internal: {detail (toString e)}").toBaseIO
+    return 5
+
+def run (args : List String) : IO UInt32 :=
+  match args with
+  | "dev" :: rest => Fvapi.Dev.run rest
+  | "digest" :: rest => orInternal (digest false rest)
+  | "--json" :: "digest" :: rest => orInternal (digest true rest)
+  | "--json" :: rest => orInternal do
+    let (answer, code) := dispatchJson rest
+    put ((Json.print answer).push 10)
+    return code
+  | _ => orInternal do
+    let r := dispatch args
+    match r.stream with
+    | .stdout => put r.text.toUTF8
+    | .stderr => IO.eprint r.text
+    return r.code
 
 end Fvapi.Cli

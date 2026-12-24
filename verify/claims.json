@@ -2,6 +2,7 @@
   "version": 1,
   "production_roots": [
     "Fvapi",
+    "FvapiLean",
     "Main"
   ],
   "audit_roots": [
@@ -268,6 +269,138 @@
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Hash.hex"
+      ]
+    },
+    {
+      "id": "digest-exact",
+      "domain": "Digest",
+      "spec_module": "FvapiSpec.Digest",
+      "claim_module": "FvapiSelf.Digest",
+      "claim": "FvapiSelf.Digest.DigestExact",
+      "proof": "FvapiProof.Digest.digest_exact",
+      "proof_module": "FvapiProof.Digest",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "FvapiLean.Digest.Direct",
+        "FvapiLean.Digest.Encode"
+      ],
+      "reviewed_surface_budget": 198,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "FvapiLean.Digest.statement"
+      ]
+    },
+    {
+      "id": "digest-answered",
+      "domain": "Digest",
+      "spec_module": "FvapiSpec.Digest",
+      "claim_module": "FvapiSelf.Digest",
+      "claim": "FvapiSelf.Digest.DigestAnswered",
+      "proof": "FvapiProof.Digest.digest_answered",
+      "proof_module": "FvapiProof.Digest",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "FvapiLean.Digest.Direct",
+        "FvapiLean.Digest.Encode"
+      ],
+      "reviewed_surface_budget": 198,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "FvapiLean.Digest.statement"
+      ]
+    },
+    {
+      "id": "digest-erasure",
+      "domain": "Digest",
+      "spec_module": "FvapiSpec.Digest",
+      "claim_module": "FvapiSelf.Digest",
+      "claim": "FvapiSelf.Digest.DigestErasure",
+      "proof": "FvapiProof.Digest.digest_erasure",
+      "proof_module": "FvapiProof.Digest",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "FvapiLean.Digest.Direct",
+        "FvapiLean.Digest.Encode"
+      ],
+      "reviewed_surface_budget": 198,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "FvapiLean.Digest.statement"
+      ]
+    },
+    {
+      "id": "digest-text",
+      "domain": "Digest",
+      "spec_module": "FvapiSpec.Digest",
+      "claim_module": "FvapiSelf.Digest",
+      "claim": "FvapiSelf.Digest.DigestText",
+      "proof": "FvapiProof.Digest.digest_text",
+      "proof_module": "FvapiProof.Digest",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "FvapiLean.Digest.Direct"
+      ],
+      "reviewed_surface_budget": 198,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "FvapiLean.Digest.text"
+      ]
+    },
+    {
+      "id": "digest-answer-read",
+      "domain": "DigestAnswer",
+      "spec_module": "FvapiSpec.DigestAnswer",
+      "claim_module": "FvapiSelf.DigestAnswer",
+      "claim": "FvapiSelf.DigestAnswer.ReadExact",
+      "proof": "FvapiProof.DigestAnswer.read_exact",
+      "proof_module": "FvapiProof.DigestAnswer",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.DigestAnswer",
+        "Fvapi.Json.Print"
+      ],
+      "reviewed_surface_budget": 307,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.DigestAnswer.read"
+      ]
+    },
+    {
+      "id": "digest-answer-print",
+      "domain": "DigestAnswer",
+      "spec_module": "FvapiSpec.DigestAnswer",
+      "claim_module": "FvapiSelf.DigestAnswer",
+      "claim": "FvapiSelf.DigestAnswer.PrintExact",
+      "proof": "FvapiProof.DigestAnswer.print_exact",
+      "proof_module": "FvapiProof.DigestAnswer",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.DigestAnswer",
+        "Fvapi.Json.Print"
+      ],
+      "reviewed_surface_budget": 307,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.DigestAnswer.Answer.print",
+        "Fvapi.DigestAnswer.Answer.exit"
+      ]
+    },
+    {
+      "id": "digest-answer-detail",
+      "domain": "DigestAnswer",
+      "spec_module": "FvapiSpec.DigestAnswer",
+      "claim_module": "FvapiSelf.DigestAnswer",
+      "claim": "FvapiSelf.DigestAnswer.DetailExact",
+      "proof": "FvapiProof.DigestAnswer.detail_exact",
+      "proof_module": "FvapiProof.DigestAnswer",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.DigestAnswer"
+      ],
+      "reviewed_surface_budget": 307,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.DigestAnswer.detail"
       ]
     },
     {

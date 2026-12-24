@@ -112,8 +112,11 @@ def main (args : List String) : IO UInt32 := do
   if inv.rows.isEmpty then errors := errors.push "inventory is empty"
   if inv.production.isEmpty || inv.audit.isEmpty then
     errors := errors.push "production and audit roots must be nonempty"
-  unless inv.production == #[`Fvapi, `Main] do
-    errors := errors.push "production_roots must be exactly [Fvapi, Main]"
+  -- The shipped roots = the three below that exist in the tree (U5 D8 added FvapiLean).
+  let shipped ← #[`Fvapi, `FvapiLean, `Main].filterM fun root =>
+    System.FilePath.pathExists s!"{root}.lean"
+  unless inv.production == shipped do
+    errors := errors.push s!"production_roots must be exactly {shipped}"
   unless inv.audit == #[`FvapiProofs] do
     errors := errors.push "audit_roots must be exactly [FvapiProofs]"
   for m in self do

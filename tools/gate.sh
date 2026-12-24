@@ -99,6 +99,7 @@ tests-u3b   lean
 fsync       lean
 wire        lean
 fuzz-replay lean
+digest      lean
 imports     checks
 spec        checks
 python      checks
@@ -158,8 +159,8 @@ lean_style() { bash tools/lean-style.sh; }
 # Every target; `warningAsError` turns lints into failures, `autoImplicit` off rejects implicit
 # variables (probes plant both).
 lean_build() {
-    lake build Fvapi FvapiProofs FvapiFuzz FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi \
-        «fvapi-tests» «fvapi-tests-u2» \
+    lake build Fvapi FvapiLean FvapiProofs FvapiFuzz FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi \
+        «fvapi-digest» «fvapi-tests-digest» «fvapi-tests» «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
         «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
 }
@@ -213,7 +214,7 @@ profile() {
 
 # verify/claims.json ↔ the elaborated closed claims, proof types, call paths, matrix rows (U2 P4).
 inventory() {
-    lake build FvapiProofs Fvapi Main >/dev/null 2>&1 || {
+    lake build FvapiProofs Fvapi FvapiLean Main >/dev/null 2>&1 || {
         printf 'inventory: audit + production roots do not build\n' >&2
         return 1
     }
@@ -262,6 +263,19 @@ wire() {
 # Fuzz corpora (U3 contract "Fuzz"; tools/fuzz.sh): every seed + pinned finding through each target's
 # engine-free build; FVAPI_FUZZ_TARGET narrows a probe's run to one target.
 fuzz_replay() { bash tools/fuzz.sh replay ${FVAPI_FUZZ_TARGET:+"$FVAPI_FUZZ_TARGET"}; }
+
+# The statement digest (docs/contracts/U5-lookup.md D10): the recorded vectors, shared terms + limits
+# through the shipped encoder, then `fvapi digest` end to end against an independent computation.
+digest() {
+    local rc=0
+    lake build fvapi «fvapi-digest» «fvapi-tests-digest» >/dev/null 2>&1 || {
+        printf 'digest: the executables do not build\n' >&2
+        return 1
+    }
+    lake exe «fvapi-tests-digest» || rc=1
+    python3 -I tests/digest/operation.py .lake/build/bin || rc=1
+    return $rc
+}
 
 # Shipped modules import Init, Std, Fvapi + the vendored FvaRecheck library alone (`Decisions` →
 # `Stack`: a Std-only server binary); the self-audit surface reaches no FvaRecheck module.

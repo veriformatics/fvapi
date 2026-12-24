@@ -113,6 +113,21 @@ lean_lib FvapiFuzz where
 lean_exe fvapi where
   root := `Main
 
+/-- The caller-side component that links the Lean elaborator (`docs/contracts/U5-lookup.md` D8):
+nothing under `Fvapi/` or `Main.lean` imports it (gate stage `imports`). -/
+lean_lib FvapiLean where
+  globs := #[.one `FvapiLean, .submodules `FvapiLean.Digest]
+
+/-- `fvapi digest`'s helper, needed beside `fvapi`: elaborates the caller's file, so it interprets +
+exports symbols. -/
+@[default_target]
+lean_exe «fvapi-digest» where
+  root := `FvapiLean.DigestMain
+  supportInterpreter := true
+
+lean_exe «fvapi-tests-digest» where
+  root := `tests.digest.Vectors
+
 lean_exe «fvapi-tests» where
   root := `Tests
 

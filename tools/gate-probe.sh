@@ -279,6 +279,18 @@ wire_stage() {
 }
 probe wire-body-cap plant_wire_cap "wire: check_over_cap" wire_stage
 
+# digest: a changed encoding fails its recorded vectors; a record that is not compared byte for byte
+# lets the caller's file add to standard output.
+plant_digest_encoding() {
+    sed -i 's/out.push (UInt8.ofNat (n % 128 + 128))/out.push (UInt8.ofNat (n % 128))/' FvapiLean/Digest/Direct.lean
+}
+plant_digest_stdout() {
+    sed -i 's/ ∧ answer.print = bytes then some answer/ then some answer/' Fvapi/DigestAnswer.lean
+}
+digest_stage() { bash -c 'source tools/gate.sh; digest'; }
+probe digest-encoding plant_digest_encoding "digest vectors: uleb-128" digest_stage
+probe digest-stdout plant_digest_stdout "a file whose child writes an empty line" digest_stage
+
 # imports: a shipped module importing `Lean`.
 plant_import() { sed -i '1i import Lean' Fvapi/Cli.lean; }
 probe imports plant_import "import Lean" bash tools/check-imports.sh
@@ -293,6 +305,8 @@ plant_recheck_proof() { sed -i '1i import FvaRecheck.Proof' Fvapi/Cli.lean; }
 probe imports-recheck-proof plant_recheck_proof "import FvaRecheck.Proof" bash tools/check-imports.sh
 plant_recheck_upward() { sed -i '1i import Fvapi.Json' vendor/fvaRecheck/FvaRecheck/Json.lean; }
 probe imports-recheck-library plant_recheck_upward "import Fvapi.Json" bash tools/check-imports.sh
+plant_helper_import() { sed -i '1i import FvapiSpec.Hash' FvapiLean/Digest/Direct.lean; }
+probe imports-helper plant_helper_import "import FvapiSpec.Hash" bash tools/check-imports.sh
 plant_self_audit_import() { sed -i '1i import Fvapi.Verify.Recheck' Fvapi/Verify/Profile.lean; }
 probe imports-self-audit plant_self_audit_import "self-audit surface" bash tools/check-imports.sh
 
@@ -647,9 +661,16 @@ fake_binary() {
     cat >fake-fvapi <<SH
 #!/bin/sh
 usage='usage: fvapi <command>'
+rest="\$*"
+rest="\${rest#--json }"
+object() { printf '%s\n' "\$1"; exit "\$2"; }
 case "\$*" in
-    --version) echo "fvapi $version" ;;
+    --version) echo "fvapi $version" 2>/dev/null || { echo 'fvapi: internal: full' >&2; exit 5; } ;;
     help|--help) printf '%s\n\ncommands:\n  --version   Print the version.\n  help        Print this help.\n' "\$usage" ;;
+    '--json --version') object '{"version":"$version"}' 0 ;;
+    '--json help'|'--json --help') object "{\"usage\":\"\$usage\"}" 0 ;;
+    --json) object '{"detail":"no command","error":"usage"}' 2 ;;
+    '--json '*) object "{\"detail\":\"no such command: \$(printf '%s' "\$rest" | tr '\n' ' ')\",\"error\":\"usage\"}" 2 ;;
     *) echo "\$usage" >&2; exit 2 ;;
 esac
 SH

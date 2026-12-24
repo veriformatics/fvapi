@@ -3,8 +3,9 @@
 # library FvaRecheck (never its proofs) alone, and that library imports Init, Std + itself alone, so
 # the server binary stays Std-only (`Decisions` → `Stack`); the self-audit surface
 # (Fvapi.Verify.Profile + every Fvapi module it imports, transitively) reaches no FvaRecheck module,
-# so fva trust's Profile domain never audits the package (D131 R1). Prints `file:line: import X`
-# per violation.
+# so fva trust's Profile domain never audits the package (D131 R1). FvapiLean/** (`fvapi digest`'s
+# helper, docs/contracts/U5-lookup.md D8) alone may import Lean, beside Init, Std, itself, fvapi's
+# hash module + the answer it shares with the CLI. Prints `file:line: import X` per violation.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,6 +40,13 @@ scan() {
 rc=0
 scan 'Init|Std|Fvapi|FvaRecheck' "${files[@]}" || rc=1
 scan 'Init|Std|FvaRecheck' "${vendored[@]}" || rc=1
+mapfile -t helper < <(git ls-files -co --exclude-standard -- FvapiLean.lean 'FvapiLean/*.lean')
+if [[ ${#helper[@]} -eq 0 ]]; then
+    printf 'imports: no FvapiLean module found\n' >&2
+    rc=1
+elif ! scan 'Lean|Init|Std|FvapiLean|Fvapi\\.(Hash|DigestAnswer)' "${helper[@]}"; then
+    rc=1
+fi
 surface=()
 queue=(Fvapi.Verify.Profile)
 declare -A seen=()

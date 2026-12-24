@@ -47,6 +47,6 @@ Reading notes (bind with the encoding): the universe context = `ConstantInfo.lev
 
 `docs/digest-sd1/vectors.json` (sha256 `021c2f1f80ba0fc718c0771ed1ece2eb0ae213110c2b058f3765f92b5198ac23`) + `docs/digest-sd1/vectors.expected.json` (sha256 `f7f74dc589542252498b33eca91cbd475ed1a93199e5fa8bfd5798d3c6be6b6f`) = byte copies of `spike-sd1:spike/sd1/`. 77 cases: 18 raw-byte encodings (10 `U`, 8 `B`) + 34 node hashes (10 Name, 8 Level, 16 Expr) + 19 statement digests + 6 typed failures (`expr_fvar`, `expr_mvar`, `loose_bvar`, `level_mvar`, `unbound_universe_parameter`, `duplicate_universe_parameter`). `A2_deltas` = spike-only A2 normalization examples, outside `sd1`. The vectors are finite conformance examples; the encoding above is the authority; production correctness = U5's encoder refinement proofs (erasure, memoization, root) + property tests; the spike encoder = a differential aid.
 
-## Open (U5 operation contract, before code)
+## Operation
 
-`fvapi digest FILE [THEOREM]`: declaration selection when THEOREM is omitted, accepted declaration kinds, import/module/options boundary, success output, failure mapping onto the outcome taxonomy (`docs/api.md`).
+`fvapi digest FILE [THEOREM]` (selection, kinds, elaboration boundary, limits, output, failures) = `docs/contracts/U5-lookup.md` part D. Shipped encoder `FvapiLean/Digest/Encode.lean`, reviewed definition `FvapiSpec/Digest.lean`, claims `FvapiSelf/Digest.lean`.

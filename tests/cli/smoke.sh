@@ -48,4 +48,36 @@ case_ "--help" 0 stdout "usage: fvapi <command>" --help
 case_ "no argument" 2 stderr "usage: fvapi <command>"
 case_ "unknown command" 2 stderr "usage: fvapi <command>" frobnicate
 case_ "extra argument" 2 stderr "usage: fvapi <command>" --version extra
+
+# --json: one object + LF on stdout, nothing on stderr, the exit code of the plain form.
+# json NAME WANT_RC JQ_FILTER ARGS…
+json() {
+    local name="$1" want_rc="$2" filter="$3" rc
+    shift 3
+    "$bin" --json "$@" >"$tmp/out" 2>"$tmp/err"
+    rc=$?
+    if [[ $rc -eq $want_rc && ! -s "$tmp/err" && "$(wc -l <"$tmp/out")" -eq 1 ]] &&
+        jq -es "length == 1 and (.[0] | type == \"object\" and ($filter))" "$tmp/out" >/dev/null; then
+        printf 'PASS --json %s\n' "$name"
+    else
+        printf 'FAIL --json %s (rc %d, want %d; stdout "%s")\n' "$name" "$rc" "$want_rc" "$(cat "$tmp/out")"
+        fails=$((fails + 1))
+    fi
+}
+json "--version" 0 ".version == \"$version\"" --version
+json "help" 0 '.usage | startswith("usage: fvapi <command>")' help
+json "--help" 0 '.usage | startswith("usage: fvapi <command>")' --help
+json "alone" 2 '.error == "usage" and .detail == "no command"'
+json "unknown command" 2 '.error == "usage" and .detail == "no such command: frobnicate x"' frobnicate x
+json "twice" 2 '.error == "usage"' --json --version
+json "a development command" 2 '.error == "usage"' dev
+json "control characters" 2 '.detail == "no such command: a b"' "$(printf 'a\nb')"
+"$bin" --version >/dev/full 2>"$tmp/err"
+rc=$?
+if [[ $rc -eq 5 ]] && grep -q '^fvapi: internal: ' "$tmp/err"; then
+    printf 'PASS a full stdout is an error, rc 5\n'
+else
+    printf 'FAIL a full stdout (rc %d, want 5)\n' "$rc"
+    fails=$((fails + 1))
+fi
 exit "$fails"

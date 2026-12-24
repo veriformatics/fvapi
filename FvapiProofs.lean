@@ -5,6 +5,8 @@ import FvapiProof.Json.Print
 import FvapiProof.Json.Access
 import FvapiProof.Json.Corollaries
 import FvapiProof.Hash
+import FvapiProof.Digest
+import FvapiProof.DigestAnswer
 import FvapiProof.Fsync
 import FvapiProof.Wire.Model
 import FvapiProof.Wire.Request
