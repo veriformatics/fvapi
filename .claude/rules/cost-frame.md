@@ -13,6 +13,7 @@ paths:
 
 # Command frames (E-A40 C8a-1)
 
+- Parked until U19P (`docs/contracts/U4A-ea40.md` § 8): the records below describe the driver before Tier B (192774d9 + its successors to 5bbfd37); U19P keeps, rebinds or replaces each obligation on the final storage. Until then an edit to the listed files runs `.claude/rules/active-work.md`'s checks, not these.
 - `Fvapi/Store/CostFrame.lean` (ns `Fvapi.Store.Cost`; sole importer `FvapiProof/Store/CostFrame.lean`, no driver
   module) = each command-admission frame as its carry + C4 phase lists, one per full path. A phase = a C4 child
   (c, r, p): r = C1's `rootRetained` at its exact cut (`Phase.schema` S 16 B; `released` M-A, M-F, E-P when the

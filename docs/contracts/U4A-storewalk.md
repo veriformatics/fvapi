@@ -64,12 +64,12 @@ axioms with a firing plant; C2 of record (lane b6b9009) stays graded against its
 tree gets an independent statement-faithfulness review + the permitted-axiom closure; SW-K2's spec + production
 red-first pair stays distinct from the steward-led blind correction. Closing evidence = the full existing Tier B C8
 acceptance (frozen G2/M4 reach/count/bytes + plants, G3, C2/all roots + audit, §6 differential, blind suite + model1025,
-every invalidated native/frame record), not a replacement; C8b regenerated on the combined frozen driver's actual
-identities under `.claude/rules/c8b.md` once E-A40's composition targets are fixed, rebound on any later driver change.
+every invalidated native record), not a replacement. The E-A40 records of the driver before Tier B (C1 roots, C8a frames,
+C8b windows) requalify at U19P, on the final storage (`docs/contracts/U4A-ea40.md` § 8).
 
 
 SW-V (+ the `csimp` gate stage) → SW-K8 → SW-K1 + SW-K5 (+ pins, both startup routes) → SW-N6a → SW-K4a → SW-N4 → SW-K2 → SW-K7,
 SW-N25/N26, SW-N22–N24, SW-N8, SW-A1–A8 (section A live-path history scans; order + grade boundary: §Section A)
-→ one combined implementation + evidence checkpoint on a new frozen driver → C8b
-regeneration on that driver → the E-A40 memory proofs, once. C2's S2 checkpoint (lane b6b9009) stays identifiable:
+→ one combined implementation + evidence checkpoint on a new frozen driver, the full E-A40 rule in it
+(`docs/contracts/U4A-ea40.md`); its memory proofs once, at U19P. C2's S2 checkpoint (lane b6b9009) stays identifiable:
 each row lands as its own lane commit with its refinement theorem.
