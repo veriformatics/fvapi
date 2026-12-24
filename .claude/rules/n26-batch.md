@@ -20,8 +20,8 @@ paths:
   `writeFrame` of the wide reply, every block ≤ `blockBytes`; the batched plan's denoted reply, written by `writeFrame`,
   = the same bytes. Coverage counts printed: cells without the cache (b < w) + those with attachments.
 - Why: `N26Batch` + `N26Dispatch` prove batched = wide at the model level (S + E-A28 + the held invariant); the session
-  loop runs b = pageItems (the cache case) until w2, so the uncached arms (`countRest`, `itemsSrc`, `metasSrc`,
-  `attsSrc`, the denotation's re-read) run only under a forced b: this probe + the seam arms carry their IO + their
+  loop runs b = pageItems (the cache case), so the uncached arms (`countRest`, `itemsSrc`, `metasSrc`,
+  `attsSrc`, the denotation's re-read) run only under a forced b: this probe carries their IO + their
   transcription.
 - Firing record (n = 1,100): clean = 2,324 cases, 114 both absent, 955 uncached, 84 uncached with parts, 0 failed
   (≈ 139 s); plants (`n26-batch-plants.sh`, sha256 19d1215d…): failed cases BP1 460, BP2 737, BP3 84, BP4 955, BP5 604,

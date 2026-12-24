@@ -29,8 +29,8 @@ paths:
   not 4). Red recipe on a later tree = delete the preflush in both writers:
   `sed -i '/if 0 < block.size ∧ .*blockBytes < block.size + bytes.size then/,+2d' Fvapi/Store/ObserveEmit.lean Fvapi/Store/DevProtocol.lean`
   (= d831d6a0's writer code; the recipe itself not yet run).
-- Coverage limit: the bound is conditional on every step ≤ `blockBytes` (integer steps ≤ 20 B = an N26c
-  reached-source premise, not checked here); the value writer's header lines + whole attachment writes stay outside it;
+- Coverage limit: the bound is conditional on every step ≤ `blockBytes` (integer steps ≤ 20 B: assumed, not proved;
+  a larger numeral would only widen one block); the value writer's header lines + whole attachment writes stay outside it;
   OS delivery is not observed.
 - Change law: an edit to `drainTo`, `ObserveEmit.step`, `writeFrameStreamed` or `Json.Stream.step` reruns this probe +
   n26-pages P1–P4 + the blind suite; an edit to the probe's cases or checks reruns it red first (the recipe). The probe

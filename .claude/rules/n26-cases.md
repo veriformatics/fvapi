@@ -22,4 +22,4 @@ paths:
 - Change law: an edit to n26-cases.py, or to the held check it covers (`heldFits` / `heldRefuses` in DevCapture.lean,
   their call sites in `DevRuntime.observe` + `ModelOps.pausedFrame`), reruns it on 714bf6de (T1 T2 T4 T5 still FAIL)
   and on the new driver (T1–T6 PASS). An edit that leaves the driver's sha256 unchanged reruns nothing: the cases
-  grade compiled behavior alone. Later N26 pairs (R1–R3, close-drain) join this file with their own firing rows.
+  grade compiled behavior alone. The other pairs = `n26-start.py` (`.claude/rules/n26-start.md`).
