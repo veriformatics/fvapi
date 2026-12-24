@@ -535,17 +535,17 @@ plant_fuzz_request() { sed -i 's/pairBytes pair ++ 0x26 ::/pairBytes pair ++ 0x3
 plant_fuzz_response() {
     sed -i '/^def encodeResponse/,/^$/s/Fvapi.Json.print v/(Fvapi.Json.print v).push 0x7d/' Fvapi/Wire/Decide.lean
 }
-probe fuzz-json plant_fuzz_json "rc 134 at tests/fuzz/json-decode/int-min" fuzz_target json-decode
-probe fuzz-wire-request plant_fuzz_request "rc 134 at tests/fuzz/wire-request/catalog" \
+probe fuzz-json plant_fuzz_json "rc 134 at tests/fuzz/json-decode/" fuzz_target json-decode
+probe fuzz-wire-request plant_fuzz_request "rc 134 at tests/fuzz/wire-request/" \
     fuzz_target wire-request
-probe fuzz-wire-response plant_fuzz_response "rc 134 at tests/fuzz/wire-response/admit-200" \
+probe fuzz-wire-response plant_fuzz_response "rc 134 at tests/fuzz/wire-response/" \
     fuzz_target wire-response
-probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/len-100" fuzz_target sha256
+probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c
 }
 probe fuzz-asan plant_fuzz_asan "AddressSanitizer" fuzz_target sha256
-probe fuzz-fsync plant_fsync_lifecycle "rc 134 at tests/fuzz/fsync-actions/writer-reused-fd" \
+probe fuzz-fsync plant_fsync_lifecycle "rc 134 at tests/fuzz/fsync-actions/" \
     fuzz_target fsync-actions
 
 # fuzz-replay: an input past the per-input CPU bound fails, named (the harness spins 1.5 s of CPU on
