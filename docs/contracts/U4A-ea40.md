@@ -1,4 +1,4 @@
-# U4A E-A40: the active-work rule in full (contract v2; consultant-84 r1 applied)
+# U4A E-A40: the active-work rule in full (contract v3; consultant-84 r1 applied, formula calibrated)
 
 Tier: kernel. Governs: tables E-A40 (+ E-A19, E-A20, E-A21, E-A34, E-A41/41b, E-A48, E-A50, E-A54, E-A55; lane `docs/contracts/U4-tables.md`). User rulings: "Keep the rule, prove last" (the full rule is built + tested in U4A, its proof = `Tasks` U19P, on the final storage), Row history, Admission walk (`Decisions` → Store). No wire, limit or blind-suite change; table clarification E-A60 (§ 10). Facts = lane 575bebf5, driver binary 99ba4fc1.
 
@@ -25,7 +25,7 @@ Unit = requested native bytes, 64-bit Lean 4.35.0 layout: cons 24, pair 24, tree
 
 | Family | Live range | Pool |
 | --- | --- | --- |
-| frame header + command values, attachments, staged sources the command owns, references | whole frame; queued: enqueue → settlement | carry μ (active) while it runs; queue (`retained`) while it waits |
+| frame header + command values, attachments, staged sources the command owns, references | whole frame; queued: enqueue → settlement | carry μ (active, in `held`) while it runs; queue (`retained`) while it waits |
 | validation scratch (string scans) | before admission, ∝ the parsed frame | transport residual (§ 9) |
 | reach walk, guard walk F \| A, record views, own audits | admission only | active: arena |
 | parsed command, proposal state suffixes, new records' byte lists, map path copies (objects, logical, overlay), reads, outcomes | to the frame's end or installation | active: held(c) |
@@ -42,38 +42,50 @@ Unit = requested native bytes, 64-bit Lean 4.35.0 layout: cons 24, pair 24, tree
 
 ## 4. The envelope
 
-E(P, K) = max(A(P), μ(P)) + W(P, K);  W(P, K) = base(K) + crossing(K, P) + Σ_{c ∈ P} held(c) + max_{c ∈ P} peak(c).
+Executable = `Fvapi/Store/ActiveWork.lean` (every name below); unit = § 3's; `Nat`, no limit read by a coefficient. The admission test = the frozen charge (A of an enqueue, F of an explicit command) ≤ limit, unchanged, and E ≤ limit, one more test in front of it. E(P, K) = `envelope basis (sum of the commands' loads)` = μ + W: a sum of per-command `held`, the largest per-command `peak`, and terms of the frame's state K.
 
-- A(P) = the frozen charges, unchanged: F (`chargedBytes`) for explicit commands, Σ ticket A for a prefix. μ = the same inputs in native units (an owned source byte = 24 B + its map entry).
-- Reach (new walk, for W alone; A | F keep their own walks): from every reference of the command, every present object along every edge, each key once, going on with the siblings past an absent, mismatched or malformed object ⇒ a superset of what any later run of the command can read among present objects, whatever a guard walk stops at. It gives U = distinct keys, R = Σ record bytes, ρ = longest record, β = longest blob a reference can qualify (stored length = asserted length; absent: the asserted length; a length mismatch = a scan, no copy), d = Σ asserted bytes of the direct record references. A ticket that reaches an absent record is refused (E-A54, unchanged). An explicit command that reaches an absent record may meet it created by an earlier command of its batch ⇒ it takes the joined reach of the commands before it.
-- Command facts: p = printed bytes (counted, not printed), a = printed bytes of its actor, type.
-- Row facts, for the commands that read or extend a row (lookup-miss, row-update, admit with a row): k̂ ≥ attempt events, r̂ ≥ stored revision bytes, and the row's material (origin → audit → content → blobs, the resolved audit likewise) joined into U, R, ρ, β. Sources: the row it names (current open row of the keys for a miss) as it stands now; plus what the commands AHEAD of it (earlier in the batch, or waiting) can do: for each command ahead that touches a row or can create one, its own k̂ + 1, r̂ + p + fixed, material (an update may reopen a closed row, E-A18; a miss may create the row; a resolution stays, E-A33). A named row absent now + no creator ahead = 0. k̂, r̂ stay the current row's values when the expected revision is already passed (the guards still read it).
-- `request`: the returned snapshot = the static ceiling of a row revision without a resolution.
-- held(c) = printed new-record bytes N(c) · (one cons + live-edge share) + reply share + fixed state + map insertions · 64 levels · node (domain: < 2^26 objects) + index edits · two part spines + reads · U + decoded payloads · d + the attempt directory (k̂ + 1 children per level bound).
-- N(c) = fixed bytes of the type's records, event + stream items + the command's text (p, a) + r̂ where a revision is rewritten.
-- peak(c) = walk state · U + task + decoded references · R + decode · max(ρ, N(c)) + hash input · β + attempt re-read · k̂ + fixed.
-- base(K): 4 streams × Σ over levels min(1,024, children) · (24 · edge width + live-edge share); segments; generation record; the largest node's decode (also for every node a cold `prepareDirectory` re-encodes after a reopen); live-set copies ≤ min(live objects, touched keys · height) nodes; program; fixed.
-- crossing(K, P) = 0 while no kind can cross (tail count + |P| ≤ `tail_operations`, tail bytes + |P| · 1,404 ≤ `tail_bytes`); else Σ over kinds: dirty items · item cost (encode, chunk bytes, decoded edges, live-set copies in + out) + every part's descriptor + directory + checkpoint record; dirty items ≤ min(1,024 · parts after the edits, 1,024 · (parts without a stored chunk now + 2 · new edits), the kind's total from the O(1) history counters).
-- K = 4 heads (count, blocks), per kind (tail count, tail bytes, parts, parts without a stored chunk), history lengths, live-object count, queue length.
+**Reach** (`walk`, `reachOf`): from every reference of the command, every present object along every edge, each key once; on with the siblings past an absent object (a later stage or an earlier command can supply it); a mismatched or malformed object ends its root: stored bytes never change, so every later run ends there too. It counts keys U, edge occurrences T, the longest record ρ, the longest blob β a reference qualifies (stored = asserted length; absent: the asserted one; a mismatch = a scan), the largest sum δ of the three blobs one profile check decodes, the bytes no installed object backs (E-A55's rule behind a waiting ticket), `absent`. `Reach.cost` = 512 U + 256 T + 48 (ρ + δ) + 4 β.
+
+**Load** of a command (`loadOf`; text p = its printed bytes, actor a = its actor's; S = 640 = a record's printed bytes besides its caller's text, at full number widths):
+
+| Field | Bound |
+| --- | --- |
+| `held` | 2 × the decoded command + 24 × owned source bytes (= μ) + 24 × new record bytes (4 S + 3 a + p, a miss + S + p, a revised row + r̂) + the attempt directory's rewritten nodes + 512 × keys read + 16 × outcome bytes + 8,192 |
+| `peak` | `Reach.cost` + 16 × (p + revised row + attempt node) |
+| `inserts`, `rebuilds` | 64 map insertions; index edits, those of open misses, idempotency keys + entry heads three times (two overlays, the seal) |
+| `events` … `changes`; `open_` … `postings`; `itemBytes` | ≤ 1 new item per layout stream; edits per index kind, targets ≤ entry bytes / 128 + 1; the edited items' printed bytes |
+| `reach`, `row` | what the commands behind can find: its created records + closure (an explicit command with an absent record adds the reach of all before it); the row it leaves: k̂ attempts, r̂ bytes, closure |
+
+Row facts (`rowRead`, `RowFacts`): the row the command names or coalesces into as it stands now, joined (max) with every row a command ahead leaves; an update adds its own attempt, text and closure; a miss adds nothing; a creating command leaves a fresh row. A keyed request whose origin exists = a replay for good (it writes no row).
+
+**Frame terms** (`envelope`):
+- per touched stream (`streamCost`): the spine's nodes, children · (24 · (168 + 4 · digits) + 384) + a segment's skeleton;
+- the generation record (4,608 bytes, 16 references);
+- 16 × the largest node or chunk built, printed + decoded at once (a cold `prepareDirectory` re-encodes full nodes);
+- map paths, 48 per node: ≤ height + 1 nodes per insertion (`Cost.heightBound`, proved: `FvapiProof.Store.TreeHeight`), ≤ every node of 12 maps once; the live set's recounted references alike over its 2 maps;
+- rebuilt index parts: ≤ 2 × 1,025 cells per application, ≤ every item of 6 versions;
+- checkpoints that become due (`crossing`; a kind is due when its tail + the new events can pass `tail_operations` or `tail_bytes`): 28 per printed byte of the changed parts (those changed now, summed exactly; + ≤ 2 of the widest per new edit), the chunk directory, the record. The sum stops once 24 × its bytes exceed the limit.
 
 ## 5. Certificate + selection
 
-- Enqueue: K̂ = K after everything ahead: per waiting command + its own ≤ 1 item + 1 block per stream, 1 tail operation, 1,404 tail bytes, its edits; then rounded UP: a stream's last leaf full (1,024 children), number widths ≥ 8 digits, live objects ≥ 16,384 (then doubling), queue length in steps of 1,024. The certificate = the command's load (held, peak, facts for the commands behind it). Accept iff max(A, μ) + W([c], K̂) + ticket bytes ≤ limit.
-- The certificate bounds the ticket ALONE at the head of the queue: every quantity in W is monotone in its majorant; a drain's K ≤ K̂ (settled predecessors ≤ all predecessors; a crossing resets a tail, never raises it; an old full leaf leaves the spine). No claim about a longer prefix.
-- `drainPrefix` = the longest prefix P with |P| ≤ min(`batch_commands`, 1,024), ΣA(P) ≤ limit (today's selection) and, beyond its first ticket, max(ΣA, Σμ) + W(P, K) ≤ limit with the exact K. The first ticket always runs (progress); that it fits = the property tested by T3, proved in U19P.
-- Later staging, suffix + completions cannot raise the drain's work: map heights use the fixed domain bound, a drain reads the waiting list up to its prefix, `completed` is prepended (no copy), sums are folds; a ticket's accepted-id cell is part of its own queue charge.
-- Pure drains gain the model backend's retry: a prefix whose reply exceeds the reply arena or a 16 MiB frame gives up its last ticket until it fits (one ticket always fits its own ceiling, E-A20).
+- `certify`: E of the ticket alone at a K̂ that bounds every state its predecessors, later stage operations + a longer suffix can leave (E-A34, E-A40): blocks, counts, tails, edits, item bytes, fresh keys + the waiting commands' sums; the last leaf full (1,024 children), upper nodes ≤ every node below, digits ≥ 8 + 1, live objects rounded up to a power of two ≥ 16,384, map height for 2^32 keys (later staging can add any number of objects), the waiting list's copied cells in steps of 1,024. Rounding = equal tickets get equal certificates.
+- Term by term E(ticket, K at its drain) ≤ its certificate: each term is monotone in its majorant; a crossing in between resets a tail + turns changed parts into unchanged ones no wider than (widest part + new item bytes); an old full leaf leaves the spine.
+- The ticket keeps its load; `retained` = A + 512 bytes for ticket, load + cells (R3).
+- Selection (`select`): today's `drainPrefix` result (count, ΣA), cut to the longest prefix with E(prefix, exact K) ≤ limit and ≤ 1,024 tickets (V11), never below one ticket: an accepted ticket runs (R5). That its E fits = the property T3 tests, U19P proves.
+- `completed` is prepended (ids unique), sums are folds, a drain never copies the waiting list.
+- Pure drains gain the model backend's retry: a prefix whose reply exceeds the reply arena or a 16 MiB frame gives up its last ticket until it fits (one ticket fits its own ceiling, E-A20).
 
 ## 6. Admission order
 
-- enqueue: transport + schema → duplicate id (usage) → cancelled → active-work analysis (reach, load, μ, A) → 16 MiB reply ceiling → `enqueueTicket` as today (batch_retained_bytes, then the queue capacities, then driver_reply) with `retained` = A + ticket bytes; E over the limit = the same `busy(batch_retained_bytes)` at the same place. The command decode of today leaves (theorem: after `validateTransport`, `DevCommand.decode` never answers `usage`; every other failure is discarded there today).
-- Own audits: looked up on demand when a key is absent from the staged data (`= viewOver staged (audits)`), never encoded ahead for the whole queue.
-- apply / batch / modelBatch: count limit → active-work test → F test as today → writer.
-- Arena: the reach walk stops before a step whose cost exceeds what is left: per new key, per edge occurrence, per decode (∝ stored length). Its coefficients are the ones in W + μ ⇒ a stop is a lower-bound witness of E > limit. It runs first ⇒ the guard walk that follows holds only keys the arena has paid for.
+- enqueue: transport + schema → duplicate id (usage) → cancelled → `certify` → A → 16 MiB reply ceiling → `enqueueTicket` as today; no certificate = the same `busy(batch_retained_bytes)` at the same place. The command decode of today leaves (theorem: after `validateTransport`, `DevCommand.decode` never answers `usage`; every other failure is discarded there today).
+- Own audits: looked up on demand when a key is absent from the staged data (`= viewOver staged (audits)`, theorem), never encoded ahead for the whole queue.
+- apply / batch / modelBatch: count limit → E → F as today → writer. A drain's inner batch runs no E test.
+- Arena: `walk` stops before the step (a key, a decode, its edges) whose `Reach.cost` exceeds the limit: a lower-bound witness of E > limit. It runs first ⇒ the guard walks that follow hold only keys the arena has paid for.
 
 ## 7. Evidence in U4A (each check red before the code or fired by a plant)
 
 - T1 `tests/store/model/active-work.py` + an executable that runs the shipped `serve` loop and prints A, μ, W, E per writer frame before it runs (values only, nothing kept): the exact native observer (`fresh-observe.py`) measures the frame's fresh peak in the same process. Pass: peak ≤ W on the pure backend for every apply, batch, enqueue, drain, close pass of the registered cells; held input measured apart ≤ μ. Cells: every M4 shape × sizes; every command type, accepted + refused; batches 1–1,024; text 1 B–64 KiB, escape-heavy; leaves at 1, 512, 1,023–1,025 blocks; first + later crossings, a crossing by a command without edits, dirty split / merge / borrow; attempts 0–512; closures to 10⁴ keys, wide + aliased; a pin on the old root; the consultant's sequences (a receipt that names the batch's coming answer + a large offered blob; a reopened declined row then a miss; a mismatched blob; 1,025 noops; 257 resolved updates; many retained completions; a long suffix).
+- Calibration (spike, pure backend, probe builds v1–v5 of the unwired module; logs `.scratch/u4/ea40/aw-*.log`): every one of ≈ 190 measured writer frames ≤ E. Peak → E: one small request 0.16 → 0.47 MB, 16 of them 1.10 → 2.9, 256 15.9 → 42.6; one replay at 1,023 blocks 9.8 → 14.2; a 64 KiB statement 3.75 → 5.2, one of control characters 25.2 → 54.2; a claim on a row with 512 attempts 9.2 → 20.3; an entry with 256 targets 1.8 → 18.5; the first crossing over 100 keyed rows 1.40 → 2.65. Certificate of a 32 KiB request at genesis 24.1 MB (blind C20 needs < 34.9), equal for every later equal ticket.
 - T1m model backend, reported apart: peak ≤ W + the measured device term; cold open, cut + continue, failure + cleanup, noNormalHeader.
 - T1r refused frames at 1 B, the exact cut ± 1, 64 KiB–16 MiB: peak ≤ limit + the parsed frame's validation scratch.
 - T2 usefulness, fixed now: blind suite 5,220/5,220; under the default profile (64 MiB) at a full leaf one drain admits ≥ 32 small requests, one maximal request (64 KiB statement + note), one admit with 8 targets; at a small store W ≤ 12 · peak per single command.
