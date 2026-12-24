@@ -1,0 +1,4 @@
+# The weekly fuzz campaign's runs on main that did not succeed (.github/workflows/fuzz.yml), each with
+# its ruling: tools/ci-gate.sh refuses every unit's CI gate while a completed run on main that did not
+# succeed has no row here. Columns (tab-separated): run id, conclusion, ruling (finding | gate | flake
+# | cancelled: the class + the Tasks row or commit that settles it).

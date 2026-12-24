@@ -5,7 +5,8 @@
 # A check that cannot fail and a clean tree print the same green. Run on vflab:
 # tools/vflab-run bash tools/gate-probe.sh. (tools/vflab-run's own behaviour is qualified on the
 # real host from the desktop: tools/vflab-run-probe.sh.) Prints one PROBE line each; exit status
-# = probes that failed.
+# = probes that failed. FVAPI_PROBE_FILTER=REGEX runs the probes whose name matches (iteration
+# alone; the count of the last line names them).
 # Check + plant functions run indirectly, through probe().
 # shellcheck disable=SC2329
 set -uo pipefail
@@ -63,6 +64,7 @@ run_probe() {
     rm -rf -- "$dir" "$pristine" "$pristine".{control,planted,restored}
 }
 probe() {
+    [[ "$1" =~ ${FVAPI_PROBE_FILTER:-} ]] || return 0
     while [[ "$(jobs -rp | wc -l)" -ge $jobs ]]; do wait -n; done
     n=$((n + 1))
     run_probe "$@" >"$results/$(printf '%03d' "$n")" 2>&1 &
@@ -485,6 +487,9 @@ plant_unbound() { sed -i '/^      SHARD: \${{ matrix.shard }}$/d' .github/workfl
 probe fanout-unbound plant_unbound "SHARD bound" fanout_stage
 plant_failfast() { sed -i 's/^      fail-fast: false$/      fail-fast: true/' .github/workflows/gate.yml; }
 probe fanout-failfast plant_failfast "fail-fast false" fanout_stage
+# fanout: a fuzz target without its weekly campaign.
+plant_fuzz_matrix() { sed -i 's/, fsync-actions\]$/]/' .github/workflows/fuzz.yml; }
+probe fanout-fuzz plant_fuzz_matrix "fuzz.yml matrix targets" fanout_stage
 
 # deps: a pinned tool without a dependency-table row.
 plant_tool() {
@@ -492,6 +497,11 @@ plant_tool() {
         >>tools/tools.lock
 }
 probe deps plant_tool "planted has no row" bash tools/check-deps.sh
+
+plant_afl_upstream() { sed -i 's#github.com/AFLplusplus/AFLplusplus/#github.com/planted/fuzzer/#' tools/afl.lock; }
+probe deps-afl plant_afl_upstream "planted/fuzzer has no row" bash tools/check-deps.sh
+plant_afl_pin() { sed -i '/^afl++ /d' tools/afl.lock; }
+probe deps-afl-pin plant_afl_pin "tools/afl.lock:pin-line has no row" bash tools/check-deps.sh
 
 # native: a wrong total length in the SHA-256 core (digest mismatch); one block read past each chunk
 # (only a live AddressSanitizer catches it).
@@ -514,6 +524,48 @@ plant_fsync_asan() {
 probe fsync-lifecycle plant_fsync_lifecycle "explicit close did not persist closed flag" \
     bash tests/fsync/native.sh
 probe fsync-asan plant_fsync_asan "AddressSanitizer" bash tests/fsync/native.sh
+
+# fuzz-replay: each target's property holds its committed corpus — the JSON printer loses a minus
+# sign, the wire query joins items with `;`, an encoded response gains a byte, the SHA-256 core hashes
+# a block too many, the writer guard loses its closed flag: each failure names its input. A read one
+# byte past the input that leaves the digest right = AddressSanitizer's alone.
+fuzz_target() { FVAPI_FUZZ_TARGET="$1" bash -c 'source tools/gate.sh; fuzz_replay'; }
+plant_fuzz_json() { sed -i 's/let out := if n < 0 then out.push 0x2D else out$/let out := out/' Fvapi/Json/Print.lean; }
+plant_fuzz_request() { sed -i 's/pairBytes pair ++ 0x26 ::/pairBytes pair ++ 0x3b ::/' Fvapi/Wire/Query.lean; }
+plant_fuzz_response() {
+    sed -i '/^def encodeResponse/,/^$/s/Fvapi.Json.print v/(Fvapi.Json.print v).push 0x7d/' Fvapi/Wire/Decide.lean
+}
+probe fuzz-json plant_fuzz_json "rc 134 at tests/fuzz/json-decode/int-min" fuzz_target json-decode
+probe fuzz-wire-request plant_fuzz_request "rc 134 at tests/fuzz/wire-request/catalog" \
+    fuzz_target wire-request
+probe fuzz-wire-response plant_fuzz_response "rc 134 at tests/fuzz/wire-response/admit-200" \
+    fuzz_target wire-response
+probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/len-100" fuzz_target sha256
+plant_fuzz_asan() {
+    sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c
+}
+probe fuzz-asan plant_fuzz_asan "AddressSanitizer" fuzz_target sha256
+probe fuzz-fsync plant_fsync_lifecycle "rc 134 at tests/fuzz/fsync-actions/writer-reused-fd" \
+    fuzz_target fsync-actions
+
+# fuzz-replay: an input past the per-input CPU bound fails, named (the harness spins 1.5 s of CPU on
+# it); so does one that blocks without spending CPU, past the wall bound (lowered to 2 s; it sleeps
+# 5 s).
+plant_fuzz_slow() {
+    sed -i 's|^#include <string.h>$|#include <string.h>\n#include <time.h>|' tests/fuzz/lean.c
+    sed -i 's|^    input = data;$|    if (size == 10 \&\& memcmp(data, "probe-slow", 10) == 0) {\n        struct timespec a, b;\n        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, \&a);\n        do clock_gettime(CLOCK_PROCESS_CPUTIME_ID, \&b);\n        while ((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000 < 1500);\n    }\n    input = data;|' tests/fuzz/lean.c
+    printf 'probe-slow' >tests/fuzz/json-decode/probe-slow
+}
+probe fuzz-replay-bound plant_fuzz_slow \
+    "tests/fuzz/json-decode/probe-slow: past the replay bound of 1000 ms of CPU" fuzz_target json-decode
+plant_fuzz_block() {
+    sed -i 's|^    double wall = bound \* 10 < 60000 ? 60000 : bound \* 10;$|    double wall = 2000;|' tests/fuzz/replay.c
+    sed -i 's|^#include <string.h>$|#include <string.h>\n#include <unistd.h>|' tests/fuzz/lean.c
+    sed -i 's|^    input = data;$|    if (size == 11 \&\& memcmp(data, "probe-block", 11) == 0) sleep(5);\n    input = data;|' tests/fuzz/lean.c
+    printf 'probe-block' >tests/fuzz/json-decode/probe-block
+}
+probe fuzz-replay-wall plant_fuzz_block \
+    "tests/fuzz/json-decode/probe-block: past the replay's wall bound of 2000 ms" fuzz_target json-decode
 
 # renovate: the vendored-C manager stops matching its lock.
 plant_vendor_manager() { sed -i 's/\\"commit\\":/\\"revision\\":/' renovate.json; }
@@ -564,6 +616,11 @@ plant_manager() { sed -i 's/leanprover\/lean4:v(?<currentValue>/leanprover\/lean
 probe renovate-extract plant_manager "lean-toolchain: extracted" python3 -I tools/check-renovate.py
 plant_halfbump() { sed -i 's/^\(zizmor\) \([0-9.]*\) /\1 99.0.0 /' tools/tools.lock; }
 probe renovate-repin plant_halfbump "re-pin with tools/pin-tool.sh zizmor 99.0.0" \
+    python3 -I tools/check-renovate.py
+plant_afl_manager() { sed -i 's/) source /) sauce /' renovate.json; }
+probe renovate-afl plant_afl_manager "tools/afl.lock: extracted" python3 -I tools/check-renovate.py
+plant_afl_halfbump() { sed -i -E 's/^(\S+) \S+ source /\1 9.99c source /' tools/afl.lock; }
+probe renovate-afl-repin plant_afl_halfbump "re-pin with tools/fuzz.sh pin 9.99c" \
     python3 -I tools/check-renovate.py
 
 # meta: version disagreement; an unquoted rule `paths:` entry.
@@ -632,6 +689,48 @@ ci_verdict() {
 }
 probe ci-verdict plant_marker "not green: checks" ci_verdict
 
+# ci-gate: a red weekly fuzz campaign on main without a ruling row in tests/fuzz/RUNS.tsv refuses the
+# CI gate, named — `fuzz_watch` over a stub `gh` serving DIR/doc for the run list's exact call alone
+# (control: a green run, a ruled red one, a red run on another branch, one in progress; plants: one
+# more red run on main | an empty reply | a page lost | a ledger row without its ruling | a ruling for
+# another conclusion).
+ci_fuzz() { # SCENARIO
+    local bin rc extra="" count=length ruled=$'4\tfailure\tfinding: probe'
+    bin="$(mktemp -d)"
+    if [[ -e .planted ]]; then
+        case "$1" in
+        unruled) extra='{"id":999,"head_branch":"main","status":"completed","conclusion":"failure"}' ;;
+        page) count='(length + 1)' ;;
+        ledger) ruled=$'4\tfailure\t' ;;
+        conclusion) ruled=$'4\tcancelled\tcancelled: probe' ;;
+        esac
+    fi
+    printf '%s\n' "$ruled" >>tests/fuzz/RUNS.tsv
+    printf '%s\n' '{"id":1,"head_branch":"main","status":"completed","conclusion":"success"}' \
+        '{"id":2,"head_branch":"ci/fuzz-x","status":"completed","conclusion":"failure"}' \
+        '{"id":3,"head_branch":"main","status":"in_progress","conclusion":null}' \
+        '{"id":4,"head_branch":"main","status":"completed","conclusion":"failure"}' "$extra" |
+        jq -s "{total_count: $count, workflow_runs: map(. + {event: \"schedule\", created_at: \"2026-12-24T04:17:00Z\", head_sha: \"0123456789abcdef\"})}" >"$bin/doc"
+    [[ -e .planted && "$1" == empty ]] && : >"$bin/doc"
+    cat >"$bin/gh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == "api --paginate repos/{owner}/{repo}/actions/workflows/fuzz.yml/runs?branch=main&per_page=100" ]] || exit 1
+cat "$GH_STUB/doc"
+STUB
+    chmod +x "$bin/gh"
+    GH_STUB="$bin" PATH="$bin:$PATH" CI_GATE_RETRY_SLEEP=0 \
+        bash -c 'source tools/ci-gate.sh; fuzz_watch'
+    rc=$?
+    rm -rf "$bin"
+    git checkout -q -- tests/fuzz/RUNS.tsv
+    return "$rc"
+}
+probe ci-fuzz-watch plant_marker "999 failure schedule" ci_fuzz unruled
+probe ci-fuzz-empty plant_marker "no fuzz.yml run list" ci_fuzz empty
+probe ci-fuzz-page plant_marker "the run list holds 4 of 5 runs" ci_fuzz page
+probe ci-fuzz-ledger plant_marker "a row outside its format: 4" ci_fuzz ledger
+probe ci-fuzz-conclusion plant_marker "4 failure schedule" ci_fuzz conclusion
+
 # fast gate: a failing background stage fails the fast gate, named.
 plant_fast() { sed -i '1i import Lean' Fvapi/Cli.lean; }
 probe fast-gate plant_fast "FAILED: imports" bash tools/fast-gate.sh
@@ -667,5 +766,6 @@ if [[ $reported -ne $n ]]; then
     printf 'gate-probe: %d of %d probes printed no result\n' $((n - reported)) "$n"
     missed=$((missed + n - reported))
 fi
-printf 'gate-probe: %d probe(s) failed\n' "$missed"
+printf 'gate-probe: %d probe(s) failed of %d%s\n' "$missed" "$n" \
+    "${FVAPI_PROBE_FILTER:+ (filter $FVAPI_PROBE_FILTER)}"
 exit "$missed"

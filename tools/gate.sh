@@ -98,6 +98,7 @@ tests-u3    lean
 tests-u3b   lean
 fsync       lean
 wire        lean
+fuzz-replay lean
 imports     checks
 spec        checks
 python      checks
@@ -157,8 +158,8 @@ lean_style() { bash tools/lean-style.sh; }
 # Every target; `warningAsError` turns lints into failures, `autoImplicit` off rejects implicit
 # variables (probes plant both).
 lean_build() {
-    lake build Fvapi FvapiProofs FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi «fvapi-tests» \
-        «fvapi-tests-u2» \
+    lake build Fvapi FvapiProofs FvapiFuzz FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi \
+        «fvapi-tests» «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
         «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
 }
@@ -258,6 +259,10 @@ wire() {
     return $rc
 }
 
+# Fuzz corpora (U3 contract "Fuzz"; tools/fuzz.sh): every seed + pinned finding through each target's
+# engine-free build; FVAPI_FUZZ_TARGET narrows a probe's run to one target.
+fuzz_replay() { bash tools/fuzz.sh replay ${FVAPI_FUZZ_TARGET:+"$FVAPI_FUZZ_TARGET"}; }
+
 # Shipped modules import Init, Std, Fvapi + the vendored FvaRecheck library alone (`Decisions` →
 # `Stack`: a Std-only server binary); the self-audit surface reaches no FvaRecheck module.
 imports() { bash tools/check-imports.sh; }
@@ -320,9 +325,10 @@ workflows() {
 # stage has a shard, and job `gate` runs exactly one unconditional, unmasked
 # `bash tools/gate.sh --shard "$SHARD"` step with SHARD bound to the matrix value and fail-fast
 # off. Matched by YAML position (job keys at 2 spaces, job properties at 4, steps at 6, step keys
-# at 8): the same text in a comment or a block scalar runs no gate and does not count.
+# at 8): the same text in a comment or a block scalar runs no gate and does not count. The weekly
+# campaign's matrix (fuzz.yml) = every fuzz target.
 fanout() {
-    local rc=0 wf=.github/workflows/gate.yml matrix shards facts
+    local rc=0 wf=.github/workflows/gate.yml matrix shards facts campaigns targets
     awk 'NF == 1 { print "fanout: stage " $1 " has no CI shard"; bad = 1 } END { exit bad }' \
         <<<"$STAGES" >&2 || rc=1
     matrix="$(sed -n 's/^ *shard: \[\(.*\)\]$/\1/p' "$wf" | tr -d ' ' | tr ',' '\n' | sort)"
@@ -349,6 +355,14 @@ fanout() {
     if [[ "$facts" != "1 0 0 1 1" ]]; then
         printf 'fanout: %s job gate needs one unconditional, unmasked gate step, SHARD bound to the matrix + fail-fast false (runs masked job-mask fail-fast bound = %s)\n' \
             "$wf" "$facts" >&2
+        rc=1
+    fi
+    campaigns="$(sed -n 's/^ *target: \[\(.*\)\]$/\1/p' .github/workflows/fuzz.yml | tr -d ' ' |
+        tr ',' '\n' | sort)"
+    targets="$(bash tools/fuzz.sh targets | sort)"
+    if [[ -z "$targets" || "$campaigns" != "$targets" ]]; then
+        printf 'fanout: fuzz.yml matrix targets [%s] != tools/fuzz.sh targets [%s]\n' \
+            "$(paste -sd, - <<<"$campaigns")" "$(paste -sd, - <<<"$targets")" >&2
         rc=1
     fi
     return $rc

@@ -103,6 +103,12 @@ lean_lib FvapiProofs where
   globs := #[.one `FvapiProofs, .submodules `FvapiSpec, .submodules `FvapiSelf,
     .submodules `FvapiProof]
 
+/-- Coverage-guided fuzz targets (`docs/contracts/U3-codecs.md` "Fuzz", `tools/fuzz.sh`): one
+`@[export]` entry each, its IR C + import closure compiled into the engine + replay builds; never
+shipped (gate stage `imports`). -/
+lean_lib FvapiFuzz where
+  globs := #[.submodules `FvapiFuzz]
+
 @[default_target]
 lean_exe fvapi where
   root := `Main

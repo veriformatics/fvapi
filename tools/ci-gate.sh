@@ -4,8 +4,10 @@
 # tools/gate.sh completed with conclusion success (a missing, skipped, cancelled or timed-out job
 # is red). Prints the commit, its tree, each job's conclusion + wall-clock and the fan-out time;
 # deletes the branch when green, and only while it still names the tested commit. Never pushes
-# main. Usage: tools/ci-gate.sh <unit>. rc 0 = green, 1 = red (branch kept), 2 = no run to judge
-# or an invalid call.
+# main. Before the push: every completed run of the weekly fuzz campaign on main that did not succeed
+# holds a ruling row in tests/fuzz/RUNS.tsv (`fuzz_watch`), else nothing is pushed.
+# Usage: tools/ci-gate.sh <unit>. rc 0 = green, 1 = red (branch kept) or an unruled red campaign, 2 =
+# no run to judge, an unreadable campaign list or ledger, or an invalid call.
 set -uo pipefail
 
 # Shards (arguments) without exactly one job `gate (<shard>)` of conclusion success in a
@@ -37,6 +39,49 @@ watch_run() {
     printf '1\n'
 }
 
+# The runs of the weekly campaign (.github/workflows/fuzz.yml: schedule + dispatch, from main alone)
+# that need a ruling: $1 = the run list as `gh api --paginate` prints it (its pages' JSON objects in a
+# row; stdin-free: probed with fixtures), $2 = the ledger (run id, conclusion, ruling). Prints one line
+# per completed run on main that did not succeed and has no row of the same conclusion. No complete
+# run list (no page, a page without its runs or count, fewer runs than the count) or a ledger row
+# outside its format = jq's error (exit ≠ 0: no verdict).
+fuzz_unrecorded() {
+    jq -r -s --rawfile ledger "$2" '
+        if length == 0 or any(.[]; (.workflow_runs | type) != "array" or (.total_count | type) != "number")
+        then error("no fuzz.yml run list") else . end
+        | [.[].workflow_runs[]] as $runs
+        | if ($runs | length) < .[0].total_count
+          then error("the run list holds \($runs | length) of \(.[0].total_count) runs") else . end
+        | ($ledger | split("\n") | map(select(test("^(#|$)") | not))
+            | map(if test("^[0-9]+\t[a-z_]+\t[^\t]+$") then split("\t") | {key: .[0], value: .[1]}
+                  else error("tests/fuzz/RUNS.tsv: a row outside its format: \(.)") end)
+            | from_entries) as $known
+        | $runs[]
+        | select(.head_branch == "main" and .status == "completed" and .conclusion != "success")
+        | select($known[.id | tostring] != .conclusion)
+        | "\(.id) \(.conclusion) \(.event) \(.created_at) \(.head_sha[0:7])"' <<<"$1"
+}
+
+# fuzz_unrecorded over GitHub's list (5 tries over transient errors): rc 0 = every red campaign
+# ruled, 1 = one without a row (named), 2 = the list or the ledger unreadable (no verdict: never
+# clean).
+fuzz_watch() {
+    local doc="" missing _
+    for _ in 1 2 3 4 5; do
+        doc="$(gh api --paginate "repos/{owner}/{repo}/actions/workflows/fuzz.yml/runs?branch=main&per_page=100")" && break
+        doc=""
+        sleep "${CI_GATE_RETRY_SLEEP:-10}"
+    done
+    if ! missing="$(fuzz_unrecorded "$doc" tests/fuzz/RUNS.tsv)"; then
+        printf 'ci-gate: the fuzz.yml run list or tests/fuzz/RUNS.tsv is unreadable; no verdict on the weekly campaigns\n' >&2
+        return 2
+    fi
+    [[ -z $missing ]] && return 0
+    printf 'ci-gate: red fuzz.yml campaigns on main without a ruling in tests/fuzz/RUNS.tsv (their inputs: gh run download <id> -n fuzz-<target>; pin + fix them: .claude/rules/fuzz.md):\n%s\n' \
+        "$missing" >&2
+    return 1
+}
+
 main() {
     root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
     cd -- "$root" || exit 2
@@ -57,6 +102,8 @@ main() {
         printf 'ci-gate: tools/gate.sh names no shard\n' >&2
         exit 2
     }
+    # A red weekly campaign on main without a ruling stops every unit here (nothing pushed).
+    fuzz_watch || exit $?
     git push -f -q origin "HEAD:refs/heads/$branch" || exit 2
 
     # GitHub's filtered run list can lag behind the run (listed unfiltered for minutes before a
@@ -100,7 +147,7 @@ main() {
     fi
 }
 
-# Sourcing exposes ci_missing + watch_run without pushing (tools/gate-probe.sh).
+# Sourcing exposes ci_missing, watch_run + fuzz_watch without pushing (tools/gate-probe.sh).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     main "$@"
 fi

@@ -3,10 +3,10 @@
 
 Each customManager's regex is applied to its files the way Renovate's regex manager does (every
 matchString over the whole file); the result must equal an independent parse of the same file:
-lean-toolchain, tools/tools.lock, lake-manifest.json and each vendor/*/lock.json, plus a synthetic
-two-package Lake manifest (tests/renovate/lake-manifest.json), since the real manifest lists no package. Each
-tools.lock line's URL must name its own version (a half-applied Renovate bump = re-pin with
-tools/pin-tool.sh). Renovate compiles with RE2; the patterns here use no RE2-incompatible syntax
+lean-toolchain, tools/tools.lock, tools/afl.lock (the fuzz engine), lake-manifest.json and each
+vendor/*/lock.json, plus a synthetic two-package Lake manifest (tests/renovate/lake-manifest.json),
+since the real manifest lists no package. Each tools.lock + afl.lock line's URL must name its own
+version (a half-applied Renovate bump = re-pin with tools/pin-tool.sh | tools/fuzz.sh pin). Renovate compiles with RE2; the patterns here use no RE2-incompatible syntax
 (the config validator in .claude/rules/gate.md checks that). Usage: python3 -I tools/check-renovate.py
 """
 
@@ -73,6 +73,24 @@ def main() -> int:
     got = extract(ROOT / "tools/tools.lock", "tools/tools.lock")
     if got != want:
         errors.append(f"tools/tools.lock: extracted {got}, want {want}")
+
+    want = []
+    for line in (ROOT / "tools/afl.lock").read_text(encoding="utf-8").splitlines():
+        cols = line.split()
+        if not cols or line.startswith("#"):
+            continue
+        if len(cols) != 5 or cols[2] != "source":
+            errors.append(f"tools/afl.lock: not `name version source sha256 url`: {line}")
+            continue
+        _name, version, _kind, _digest, url = cols
+        if not url.endswith(f"/v{version}.tar.gz"):
+            errors.append(f"tools/afl.lock: URL does not name version {version}; "
+                          f"re-pin with tools/fuzz.sh pin {version}")
+        repo = "/".join(url.removeprefix("https://github.com/").split("/")[:2])
+        want.append({"currentValue": version, "depName": repo})
+    got = extract(ROOT / "tools/afl.lock", "tools/afl.lock")
+    if not want or got != want:
+        errors.append(f"tools/afl.lock: extracted {got}, want {want}")
 
     for path in (ROOT / "lake-manifest.json", ROOT / "tests/renovate/lake-manifest.json"):
         packages = json.loads(path.read_text(encoding="utf-8")).get("packages", [])
