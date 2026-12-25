@@ -70,14 +70,20 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
    `productionSurfaceConforms` (the reference functions = the reviewed relations), `dispatch_pure` + `dispatch_model`,
    `publication_points`. The 20 coherence statements name no shipped function = `FvapiSpec/StoreCoherence.lean`, proofs required by
    name in the axiom audit. Claims about the running decision, opening, reads, checkpoints + directories → § 5.
-5. M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
+5. (red-first + first full run done, `wt/u4a-land`; closing run = § 6) M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
    the 100 valid images from the same seeded sequences, corruption applied to both; replies equal, stored records equal
    except the mapped index objects + the generation fields that name them, identical errors; floor 100 accepted, cap 4 h a
-   driver, planted driver fires.
-6. Gate: store stages (blind suite sharded, seams, cases, C2 + package-wide axiom audit, reduced E + N runs), their CI cost,
-   mutation scope of the store files, `native-records.sh` children; each new check fires on its planted input.
+   driver, planted driver fires. E-A61 (raw profile version 2 alone) leaves no profile both drivers accept ⇒ the closing
+   candidate = the closing tree with that one constant set back to 1 (`Fvapi/Store/GraphChecks.lean`, one line), both sides on
+   version-1 profiles; what this leaves out = the constant itself, held by the blind suite.
+6. (built, `wt/u4a-land`) Gate: stages `axioms` (package-wide audit), `tests-store` (seams, cases, reduced E + N runs), `tests-u4`
+   (blind suite whole, one CI shard `blind`), call paths in `inventory`, proofs built on the `audit` shard alone,
+   `native-records.sh` children; each new check fires on its planted input. Left: the CI times in `.claude/rules/gate.md`.
+   Mutation of the store's files (`U2-P7b-mutation.md` N4 set it at this close) runs after U4B: packing the bytes stales
+   nearly every one of its cells, a run now would be taken twice. Moved by name, not waived: the harness lists the files as
+   pending (path prefix, owner unit, reason; `check` prints them) + the list is empty at IMPLEMENT's close.
 7. N's registered runs (memory six kinds + repeat + plants, starts, cases, pages, writer, readers) + `model1025`, once, on the
-   landing binary.
+   landing binary. `model1025` (≈ 9.6 h) stays outside the gate: row in `.agent/deferred.md`.
 8. E § 7 (T1–T4, threshold scripts) on the closing driver.
 
 ## 4 Cost close (the moved cells, by name)
@@ -107,5 +113,6 @@ statement that reaches foreign code (tag `override`: `Fvapi.Hash.sha256` is exte
 
 ## 6 Order
 
-§ 3.8 on driver 90697e0b → § 3.4's sizing → § 3.1 → § 3.2 + § 3.3 → § 3.4 → § 3.5 → § 3.6 → landing (`.claude/rules/lanes.md`) → § 3.7
-+ blind suite on the landing binary (its sha256 heads every record) → full gate + CI.
+§ 3.8 on driver 90697e0b → § 3.4's sizing → § 3.1 → § 3.2 + § 3.3 → § 3.4 → § 3.5 → § 3.6 (each done) → closing driver 07753c62
+(E-A61, rounding floor 32,768): § 3.8, § 3.5 + the final blind suite → landing (`.claude/rules/lanes.md`) → § 3.7 on the landing
+binary (its sha256 heads every record) → full gate + CI. A record on a byte-identical driver stands.
