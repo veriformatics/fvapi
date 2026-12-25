@@ -56,14 +56,20 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
    closure is broken → an object error; A7 a tentative append refused after its construction leaves no overlay for the next
    command of the batch, pause + continue included (reviewer-42 N2). Runner, record, change law:
    `.claude/rules/section-a.md`.
-2. (proved, lane d1d2084a; statement review open) Configured-driver theorem (T C3): for both values of `config.allow`, every declared entry (apply, batch, enqueue, drain,
+2. (done, lane d1d2084a + reviewer-64) Configured-driver theorem (T C3): for both values of `config.allow`, every declared entry (apply, batch, enqueue, drain,
    close, model batch, forecast, pause, continue) → the frozen prepared operations' result, effects, state, refusal + error
    paths, rendered reply. No lawful-policy premise (`¬ structuralPolicy.Laws`). Independent statement review.
-3. (proved, lane d1d2084a; statement review open) `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
+3. (done, lane d1d2084a + reviewer-64) `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
    `selected` over a whole run. Same review.
-4. Claims: the 34 definitions of `FvapiSelf/{Store,StoreFormats,StoreModel}.lean`, each with one closed proof of exactly that
-   statement about production functions, domains, call paths, obligations; the heaviest one's export + replay timed on every
-   kernel BEFORE the rest is written.
+4. (done, `wt/u4a-land`) Claims, re-ruled after a reach check: `tools/lean/CallPaths.lean` (stage `inventory`) follows what each shipped
+   program's `main` runs; of the functions the 34 definitions of `FvapiSelf/{Store,StoreFormats,StoreModel}.lean` speak about, `decide`,
+   `decideBatch`, `constructionValid`, `startupObserved`, the checkpoint, seek + snapshot facades have no caller left (the driver runs
+   their twins). A registered claim about them would present reference code as shipped code. ⇒ Registered: the ten statements about
+   functions that run (domain Store: record + CURRENT codecs, reference traversal, index queries, counter, identifier, reservation,
+   page, cursor, cursor table; six kernels accept, 107 s for the domain on vflab). Audited, not registered:
+   `productionSurfaceConforms` (the reference functions = the reviewed relations), `dispatch_pure` + `dispatch_model`,
+   `publication_points`. The 20 coherence statements name no shipped function = `FvapiSpec/StoreCoherence.lean`, proofs required by
+   name in the axiom audit. Claims about the running decision, opening, reads, checkpoints + directories → § 5.
 5. M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
    the 100 valid images from the same seeded sequences, corruption applied to both; replies equal, stored records equal
    except the mapped index objects + the generation fields that name them, identical errors; floor 100 accepted, cap 4 h a
@@ -93,7 +99,11 @@ X5 X6 X8 owner grades, A1–A8 regrade of the 56 earlier cells, N8.
 
 The demand trace (T C4: command tags, acquisition outcomes + counts, error-path entropy; `consumed` ruled apart; root in M1,
 statement review); startup accepts every sealed root (W K2; `RecoverySound` needs it); the ordered publication program (W K1;
-its crash proof needs it); E's coefficients on packed bytes, T1–T4 rerun; native export + import (W X3–X6).
+its crash proof needs it); E's coefficients on packed bytes, T1–T4 rerun; native export + import (W X3–X6); the registered claims about
+the writer's decision, a store's opening, page reads, checkpoints + directories, on the engine that ships. For these: no theorem ties the
+driver's page reads (`Fvapi/Store/Read.lean`) to the reviewed reads today, the blind suite alone covers them; the domain's reviewed surface (12,138 lines, half of it production modules that no registered claim
+names) shrinks once these claims name them; `fva trust` refuses a
+statement that reaches foreign code (tag `override`: `Fvapi.Hash.sha256` is extern) ⇒ every claimed function takes the hash as a parameter.
 
 ## 6 Order
 
