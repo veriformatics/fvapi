@@ -1,0 +1,352 @@
+{
+ "roles": {
+  "f1r": {
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_allocatedHas",
+    "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+   ]
+  },
+  "f1r-pure": {
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_allocatedHas",
+    "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+   ]
+  },
+  "W3": {
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_allocatedHas",
+    "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+   ]
+  },
+  "f3c": {
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_allocatedHas",
+    "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+   ]
+  },
+  "f3c-pure": {
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_allocatedHas",
+    "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+   ]
+  },
+  "f4w": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable",
+    "lp_fvapi_Fvapi_Store_attemptCount",
+    "lp_fvapi_Fvapi_Store_rowShapeDecidable",
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable"
+   ]
+  },
+  "f4w-pure": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable",
+    "lp_fvapi_Fvapi_Store_attemptCount",
+    "lp_fvapi_Fvapi_Store_rowShapeDecidable",
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable"
+   ]
+  },
+  "f4o": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable",
+    "lp_fvapi_Fvapi_Store_attemptCount",
+    "lp_fvapi_Fvapi_Store_rowShapeDecidable",
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable"
+   ]
+  },
+  "f4r": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable",
+    "lp_fvapi_Fvapi_Store_attemptCount",
+    "lp_fvapi_Fvapi_Store_rowShapeDecidable",
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable"
+   ]
+  },
+  "f4r-pure": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable",
+    "lp_fvapi_Fvapi_Store_attemptCount",
+    "lp_fvapi_Fvapi_Store_rowShapeDecidable",
+    "lp_fvapi_Fvapi_Store_attemptEvolutionDecidable"
+   ]
+  },
+  "T2": {
+   "writer": "lp_fvapi___private_Fvapi_Store_Apply_0__Fvapi_Store_overflowingFast"
+  },
+  "f3a": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_committedChallengeFast",
+    "lp_fvapi_Fvapi_Store_callerBindingsDecidable"
+   ],
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_deliveryEventsExactFast",
+    "lp_fvapi___private_Fvapi_Store_Apply_0__Fvapi_Store_conflicts"
+   ]
+  },
+  "f3a-pure": {
+   "reader": [
+    "lp_fvapi_Fvapi_Store_committedChallengeFast",
+    "lp_fvapi_Fvapi_Store_callerBindingsDecidable"
+   ],
+   "alloc": [
+    "lp_fvapi_Fvapi_Store_deliveryEventsExactFast",
+    "lp_fvapi___private_Fvapi_Store_Apply_0__Fvapi_Store_conflicts"
+   ]
+  },
+  "T3": {
+   "writer": "lp_fvapi_Fvapi_Store_deliveryEventsExactFast"
+  }
+ },
+ "trace": {
+  "f1r": {
+   "A": [
+    6,
+    9,
+    13
+   ],
+   "B": [
+    10
+   ],
+   "C": [
+    14
+   ]
+  },
+  "f1r-pure": {
+   "P": [
+    10
+   ]
+  },
+  "f3a": {
+   "A": [
+    4,
+    8
+   ],
+   "B": [
+    9
+   ],
+   "C": [
+    9
+   ]
+  },
+  "f3a-pure": {
+   "P": [
+    9
+   ]
+  },
+  "f3b": {
+   "A": [
+    2
+   ],
+   "B": [
+    3
+   ],
+   "C": [
+    3
+   ]
+  },
+  "f3b-pure": {
+   "P": [
+    3
+   ]
+  },
+  "f3c": {
+   "A": [
+    5,
+    11,
+    15,
+    21
+   ],
+   "B": [
+    13
+   ],
+   "C": [
+    23
+   ]
+  },
+  "f3c-pure": {
+   "P": [
+    13
+   ]
+  },
+  "f4o": {
+   "A": [
+    4,
+    6,
+    535,
+    537
+   ],
+   "B": [
+    1063
+   ],
+   "C": [
+    1063
+   ]
+  },
+  "f4r": {
+   "A": [
+    7,
+    9
+   ],
+   "B": [
+    534
+   ],
+   "C": [
+    534
+   ]
+  },
+  "f4r-pure": {
+   "P": [
+    534
+   ]
+  },
+  "f4w": {
+   "A": [
+    4,
+    6,
+    535,
+    537
+   ],
+   "B": [
+    1063
+   ],
+   "C": [
+    1063
+   ]
+  },
+  "f4w-pure": {
+   "P": [
+    1063
+   ]
+  },
+  "N6-A": {
+   "A": [
+    1,
+    2,
+    7,
+    8
+   ],
+   "B": [
+    12
+   ],
+   "C": [
+    12
+   ]
+  },
+  "N6-A-pure": {
+   "P": [
+    12
+   ]
+  },
+  "T1": {
+   "A": [
+    1,
+    2
+   ],
+   "B": [
+    1
+   ],
+   "C": [
+    2
+   ]
+  },
+  "T1-by": {
+   "RV": [
+    2
+   ],
+   "BC": [
+    16
+   ],
+   "C": [
+    18
+   ]
+  },
+  "T1-op": {
+   "@1": {
+    "RV": [
+     2
+    ],
+    "BC": [
+     0
+    ],
+    "C": [
+     2
+    ]
+   },
+   "@2": {
+    "RV": [
+     2
+    ],
+    "BC": [
+     16
+    ],
+    "C": [
+     18
+    ]
+   }
+  },
+  "T1-opC": {
+   "RV": [
+    2
+   ],
+   "BC": [
+    16
+   ],
+   "C": [
+    18
+   ]
+  },
+  "T1-opN": {
+   "RV": [
+    2
+   ],
+   "BC": [
+    0
+   ],
+   "C": [
+    2
+   ]
+  },
+  "T2": {
+   "A": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "B": [
+    2
+   ],
+   "C": [
+    4
+   ]
+  },
+  "T3": {
+   "A": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "B": [
+    2
+   ],
+   "C": [
+    4
+   ]
+  },
+  "W3": {
+   "A": [
+    5,
+    11,
+    14,
+    20
+   ],
+   "B": [
+    11
+   ],
+   "C": [
+    20
+   ]
+  }
+ }
+}

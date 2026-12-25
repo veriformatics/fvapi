@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Probes every purpose-built check of the gate (gate stage `probes`; contract U1 P1): in a scratch
-# copy of the worktree the check passes (control), fails once its bad input is planted — for the
-# named cause, matched in its output — and passes again once the copy is restored byte for byte.
-# A check that cannot fail and a clean tree print the same green. Run on vflab:
-# tools/vflab-run bash tools/gate-probe.sh. (tools/vflab-run's own behaviour is qualified on the
-# real host from the desktop: tools/vflab-run-probe.sh.) Prints one PROBE line each; exit status
-# = probes that failed. FVAPI_PROBE_FILTER=REGEX runs the probes whose name matches (iteration
-# alone; the count of the last line names them).
+# Probes every purpose-built check of the gate (gate stages `probes` + `audit-probes`; contract U1
+# P1): in a scratch copy of the worktree the check passes (control), fails once its bad input is
+# planted — for the named cause, matched in its output — and passes again once the copy is restored
+# byte for byte. A check that cannot fail and a clean tree print the same green. Run on vflab:
+# tools/vflab-run bash tools/gate-probe.sh [--base | --audit]: --audit = the probes that read the
+# built proofs or the capsule. (tools/vflab-run's own behaviour is qualified on the real host from
+# the desktop: tools/vflab-run-probe.sh.) Prints one PROBE line each; exit status = probes that
+# failed. FVAPI_PROBE_FILTER=REGEX runs the probes whose name matches (iteration alone; the count of
+# the last line names them).
 # Check + plant functions run indirectly, through probe().
 # shellcheck disable=SC2329
 set -uo pipefail
@@ -16,58 +17,77 @@ cd -- "$root" || exit 1
 mode="${1:---all}"
 case "$mode" in --all | --base | --audit) ;; *) printf 'usage: gate-probe.sh [--base|--audit]\n' >&2; exit 2 ;; esac
 
-# A git-tracked scratch copy of the worktree (the checks read `git ls-files`); pinned tools come
-# along so tool stages run offline, and the Lake build cache so Lean plants rebuild incrementally.
-copy() {
-    local dir
-    dir="$(mktemp -d)"
-    git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -C "$dir" -xf -
-    git -C "$dir" init -q && git -C "$dir" add -A &&
-        git -C "$dir" -c user.name=probe -c user.email=probe@invalid commit -q -m probe
+# Make DIR a git-tracked copy of the worktree (the checks read `git ls-files`), or put a used copy
+# back byte for byte. Pinned tools come along, so tool stages run offline, and the Lake build cache,
+# so a plant rebuilds only what it changes (content-keyed traces).
+restore() {
+    local dir="$1"
+    if [[ -d "$dir/.git" ]]; then
+        git -C "$dir" reset -q --hard && git -C "$dir" clean -ffdxq -e /.lake -e /.tools
+    else
+        mkdir -p -- "$dir"
+        git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -C "$dir" -xf -
+        git -C "$dir" init -q && git -C "$dir" add -A &&
+            git -C "$dir" -c user.name=probe -c user.email=probe@invalid commit -q -m probe
+    fi
     # CI keeps the multi-GB capsule here; probes share its revalidated external path instead.
-    [[ -d "$root/.tools" ]] && rsync -a --exclude=/capsules/ "$root/.tools/" "$dir/.tools/"
-    # Lake rebuilds what a plant changes (content-keyed traces); the rest stays cached.
-    [[ -d "$root/.lake" ]] && cp -a "$root/.lake" "$dir/"
-    printf '%s' "$dir"
+    [[ ! -d "$root/.tools" ]] || rsync -a --delete --exclude=/capsules/ "$root/.tools/" "$dir/.tools/"
+    [[ ! -d "$root/.lake" ]] || rsync -a --delete "$root/.lake/" "$dir/.lake/"
 }
 
-# probe NAME PLANT EXPECT CHECK… — CHECK passes on a fresh copy, fails after PLANT with EXPECT in
-# its output, passes again after the copy is restored. Probes run in the background, at most
-# $jobs at a time (each owns its copy); results print in declaration order once all finish.
+# probe NAME PLANT EXPECT CHECK… — CHECK passes on a clean copy, fails after PLANT with EXPECT in
+# its output, passes again after the copy is restored. Probes run in the background on $jobs
+# long-lived copies, one probe at a time each (one copy = the build cache, over 1 GB); the run after
+# a restore is the control of the copy's next probe with the same check. Results print in
+# declaration order once all finish.
 jobs=4
 results="$(mktemp -d)"
-trap 'rm -rf "$results"' EXIT
+copies="$(mktemp -d)"
+trap 'rm -rf "$results" "$copies"' EXIT
 n=0
 run_probe() {
-    local name="$1" plant="$2" expect="$3" dir pristine control planted restored
-    shift 3
-    dir="$(copy)"
-    pristine="$(mktemp -d)"
-    cp -a "$dir/." "$pristine/"
-    (cd -- "$dir" && "$@") >"$pristine.control" 2>&1
-    control=$?
+    local dir="$copies/$1" name="$2" plant="$3" expect="$4" control=0 planted restored
+    shift 4
+    restore "$dir"
+    if [[ "$(cat -- "$dir.passed" 2>/dev/null)" != "$*" ]]; then
+        (cd -- "$dir" && "$@") >"$dir.control" 2>&1
+        control=$?
+        restore "$dir"
+    fi
+    rm -f -- "$dir.passed"
     (cd -- "$dir" && "$plant") >/dev/null 2>&1
-    (cd -- "$dir" && "$@") >"$pristine.planted" 2>&1
+    (cd -- "$dir" && "$@") >"$dir.planted" 2>&1
     planted=$?
-    rsync -a --delete "$pristine/" "$dir/"
-    (cd -- "$dir" && "$@") >"$pristine.restored" 2>&1
+    restore "$dir"
+    (cd -- "$dir" && "$@") >"$dir.restored" 2>&1
     restored=$?
+    [[ $restored -ne 0 ]] || printf '%s\n' "$*" >"$dir.passed"
     if [[ $control -eq 0 && $planted -ne 0 && $restored -eq 0 ]] &&
-        grep -q -F -- "$expect" "$pristine.planted"; then
+        grep -q -F -- "$expect" "$dir.planted"; then
         printf 'PROBE %s: fired (control 0, planted %d naming "%s", restored 0)\n' \
             "$name" "$planted" "$expect"
     else
         printf 'PROBE %s: FAILED (control %d, planted %d, restored %d; want 0, ≠0 naming "%s", 0)\n' \
             "$name" "$control" "$planted" "$restored" "$expect"
-        sed 's/^/    planted: /' "$pristine.planted" | tail -n 20
+        sed 's/^/    planted: /' "$dir.planted" | tail -n 20
+        [[ $control -eq 0 ]] || sed 's/^/    control: /' "$dir.control" | tail -n 20
+        [[ $restored -eq 0 ]] || sed 's/^/    restored: /' "$dir.restored" | tail -n 20
     fi
-    rm -rf -- "$dir" "$pristine" "$pristine".{control,planted,restored}
 }
+owner=()
 probe() {
+    local slot busy
     [[ "$1" =~ ${FVAPI_PROBE_FILTER:-} ]] || return 0
-    while [[ "$(jobs -rp | wc -l)" -ge $jobs ]]; do wait -n; done
     n=$((n + 1))
-    run_probe "$@" >"$results/$(printf '%03d' "$n")" 2>&1 &
+    while :; do
+        busy=" $(jobs -rp | tr '\n' ' ')"
+        for ((slot = 0; slot < jobs; slot++)); do
+            [[ "$busy" == *" ${owner[slot]:-free} "* ]] || break 2
+        done
+        wait -n
+    done
+    run_probe "$slot" "$@" >"$results/$(printf '%03d' "$n")" 2>&1 &
+    owner[slot]=$!
 }
 
 plant_marker() { touch .planted; }
@@ -291,6 +311,29 @@ digest_stage() { bash -c 'source tools/gate.sh; digest'; }
 probe digest-encoding plant_digest_encoding "digest vectors: uleb-128" digest_stage
 probe digest-stdout plant_digest_stdout "a file whose child writes an empty line" digest_stage
 
+# tests-store: a test that fails, and a script that no row or rule places, are named.
+store_tests() { lake build fvapi >/dev/null 2>&1 && python3 -I tests/store/run.py pin-selected; }
+plant_store_red() { printf 'raise SystemExit("planted")\n' >tests/store/model/pin-selected.py; }
+probe tests-store-red plant_store_red "FAIL model/pin-selected.py" store_tests
+plant_store_loose() { printf 'print("nobody runs this")\n' >tests/store/model/loose.py; }
+probe tests-store-unplaced plant_store_loose "UNPLACED tests/store/model/loose.py" store_tests
+
+# tests-u4: a blind case that fails, one the suite's runner never reported, and one never seen red, are named.
+blind_cases() {
+    lake build fvapi >/dev/null 2>&1 &&
+        python3 -I tests/store/blind.py .lake/build/bin/fvapi --case '^(G|C00|C10)-'
+}
+plant_blind_red() { sed -i 's/^                case\.run(harness)$/                raise Failure("planted")/' TestsU4/suite.py; }
+probe tests-u4-red plant_blind_red "FAIL G-exact-genesis-current-binary planted" blind_cases
+plant_blind_dropped() {
+    sed -i 's/^            evidence = Evidence()$/            if case is cases[-1]:\n                break\n            evidence = Evidence()/' TestsU4/suite.py
+}
+probe tests-u4-dropped plant_blind_dropped "MISSING " blind_cases
+blind_records() { python3 -I -B TestsU4/check_evidence.py "$1" --baseline "$1"; }
+plant_blind_unproved() { sed -i 's/"G-exact-genesis-current-binary"/"G-exact-genesis-current-unproved"/' TestsU4/cases_codec.py; }
+probe tests-u4-evidence plant_blind_unproved "red evidence covers the exact current inventory" \
+    blind_records TestsU4/evidence/red-a8e16bd.jsonl.gz
+
 # imports: a shipped module importing `Lean`.
 plant_import() { sed -i '1i import Lean' Fvapi/Cli.lean; }
 probe imports plant_import "import Lean" bash tools/check-imports.sh
@@ -352,103 +395,6 @@ plant_canary_bytes() {
 }
 probe profile-canary-bytes plant_canary_bytes "canaries.files.prelude-15704/replaced-prelude" profile_stage
 
-# inventory: a dropped row; a wrong proof type; a non-production call path; a missing matrix row;
-# a closed-claim module importing another domain's claims.
-inventory_stage() { bash -c 'source tools/gate.sh; inventory'; }
-claims_edit() { jq "$1" verify/claims.json >verify/claims.tmp && mv verify/claims.tmp verify/claims.json; }
-plant_row() { claims_edit 'del(.claims[1])'; }
-probe inventory-row plant_row "with 0 inventory rows" inventory_stage
-plant_proof() { claims_edit '.claims[0].proof = "FvapiProof.Policy.accepting_exact"'; }
-probe inventory-proof plant_proof "does not have type exactly" inventory_stage
-plant_path() { claims_edit '.claims[0].shipped_call_paths = ["FvapiSpec.Policy.Pass"]'; }
-probe inventory-path plant_path "not a definition in a production module" inventory_stage
-# shellcheck disable=SC2016  # backticks are literal Markdown here
-plant_matrix_row() { sed -i 's/`policy-exact`/`policy-gone`/' docs/obligations.md; }
-probe inventory-matrix plant_matrix_row "no row in" inventory_stage
-plant_locality() {
-    printf 'import FvapiSelf.Policy\n\nnamespace FvapiSelf.Probe\n\ndef ProbeClaim : Prop := True\n\nend FvapiSelf.Probe\n' >FvapiSelf/Probe.lean
-    printf 'import FvapiSelf.Probe\n' >>FvapiProofs.lean
-}
-probe inventory-locality plant_locality "claims stay domain-local" inventory_stage
-
-# P4's elaboration-sensitive boundaries; diagnostics must identify the planted check itself.
-plant_inventory_empty() { claims_edit '.claims = []'; }
-probe inventory-empty plant_inventory_empty "inventory is empty" inventory_stage
-plant_inventory_duplicate() { claims_edit '.claims += [.claims[0]]'; }
-probe inventory-duplicate plant_inventory_duplicate "duplicate or empty id" inventory_stage
-plant_inventory_alias() {
-    printf '\nnamespace FvapiSelf.Policy\nabbrev PropAlias := Prop\ndef Aliased : PropAlias := True\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-aliased-prop plant_inventory_alias "FvapiSelf.Policy.Aliased is a closed claim with 0" inventory_stage
-plant_inventory_open() {
-    printf '\nnamespace FvapiSelf.Policy\ndef OpenClaim (n : Nat) : Prop := n = n\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-closed plant_inventory_open "claim is not closed" inventory_stage
-plant_inventory_universe() {
-    printf '\nnamespace FvapiSelf.Policy\nuniverse u\ndef UniverseClaim : Prop := ∀ (α : Type u) (x : α), x = x\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-universe plant_inventory_universe "claim is not universe-free" inventory_stage
-plant_inventory_subject() { claims_edit '.claims[0].audit_subjects = ["Fvapi.Missing"]'; }
-probe inventory-subject plant_inventory_subject "audit subject Fvapi.Missing is not a production module" inventory_stage
-plant_inventory_kind() { claims_edit '.claims[0].proof = "Fvapi.Verify.verdict"'; }
-probe inventory-theorem plant_inventory_kind "proof Fvapi.Verify.verdict is not a theorem" inventory_stage
-plant_inventory_aggregate() { sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean; }
-probe inventory-aggregate plant_inventory_aggregate "aggregate proof root omits FvapiProof.Profile" inventory_stage
-plant_inventory_production() { sed -i '1i import FvapiSpec.Policy' Fvapi/Cli.lean; }
-probe inventory-production plant_inventory_production "production import closure contains audit module" inventory_stage
-plant_inventory_transitive() {
-    printf 'import FvapiSelf.Policy\n' >FvapiSpec/ProbeBridge.lean
-    printf 'import FvapiSpec.ProbeBridge\nnamespace FvapiSelf.Probe\ndef ProbeClaim : Prop := True\nend FvapiSelf.Probe\n' >FvapiSelf/Probe.lean
-    printf 'import FvapiSelf.Probe\n' >>FvapiProofs.lean
-}
-probe inventory-transitive plant_inventory_transitive "claims stay domain-local" inventory_stage
-plant_inventory_domain() { claims_edit '.claims[0].spec_module = "FvapiSpec.Profile"'; }
-probe inventory-domain plant_inventory_domain "domain module identities disagree" inventory_stage
-plant_inventory_proof_module() { claims_edit '.claims[0].proof_module = "FvapiProof.Profile"'; }
-probe inventory-proof-module plant_inventory_proof_module "proof is not declared in FvapiProof.Profile" inventory_stage
-probe inventory-proof-domain plant_inventory_proof_module "domain module identities disagree" inventory_stage
-plant_inventory_helper() { claims_edit '.claims[0].spec_module = "FvapiSpec.Missing"'; }
-probe inventory-helper plant_inventory_helper "helper spec module FvapiSpec.Missing does not resolve" inventory_stage
-plant_inventory_roots() { claims_edit '.production_roots = []'; }
-probe inventory-roots plant_inventory_roots "production and audit roots must be nonempty" inventory_stage
-plant_inventory_helper_location() {
-    printf '\nnamespace FvapiSelf.Policy\ndef misplacedHelper : Nat := 1\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-helper-location plant_inventory_helper_location "helpers belong in FvapiSpec modules" inventory_stage
-plant_inventory_claim_kind() {
-    printf '\nnamespace FvapiSelf.Policy\ntheorem misplacedProof : True := by trivial\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-claim-kind plant_inventory_claim_kind "closed-claim modules contain claim definitions alone" inventory_stage
-plant_inventory_matrix_extra() {
-    printf '| Unlisted promise | unlisted-claim | | | | |\n' >>docs/obligations.md
-}
-probe inventory-matrix-extra plant_inventory_matrix_extra "matrix row names no inventoried claim" inventory_stage
-plant_inventory_matrix_header() {
-    claims_edit '.claims[0].id = "Claim id"'
-    # shellcheck disable=SC2016  # literal Markdown cells
-    sed -i 's/`policy-exact`/`accepting-exact`/g' docs/obligations.md
-}
-probe inventory-matrix-header plant_inventory_matrix_header "Claim id: no row in" inventory_stage
-plant_inventory_production_roots() { claims_edit '.production_roots = ["Fvapi"]'; }
-probe inventory-production-roots plant_inventory_production_roots "production_roots must be exactly" inventory_stage
-plant_inventory_audit_roots() { claims_edit '.audit_roots += ["FvapiProof.Policy"]'; }
-probe inventory-audit-roots plant_inventory_audit_roots "audit_roots must be exactly" inventory_stage
-plant_inventory_hidden_domain() {
-    claims_edit '.claims |= map(select(.domain != "Profile"))'
-    sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean
-}
-probe inventory-hidden-domain plant_inventory_hidden_domain "aggregate proof root does not reach closed-claim module FvapiSelf.Profile" inventory_stage
-plant_inventory_budget() { claims_edit '.claims[0].reviewed_surface_budget = 0'; }
-probe inventory-budget plant_inventory_budget "reviewed_surface_budget must be a positive integer" inventory_stage
-plant_inventory_budget_type() { claims_edit '.claims[0].reviewed_surface_budget = "40"'; }
-probe inventory-budget-type plant_inventory_budget_type "reviewed_surface_budget:" inventory_stage
-plant_inventory_snapshot() { claims_edit '.claims[0].expected_snapshot = "sha256:" + ("A" * 64)'; }
-probe inventory-snapshot plant_inventory_snapshot "expected_snapshot must be sha256: + 64 lowercase hex" inventory_stage
-plant_inventory_private() {
-    printf '\nnamespace FvapiSelf.Policy\nprivate def Hidden : Prop := True\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
-}
-probe inventory-private plant_inventory_private "FvapiSelf.Policy.Hidden is a closed claim with 0" inventory_stage
-
 # Lake must trace the file included in the shipped runner, not only its importing Lean source.
 plant_inventory_embed() { printf '\n-- FVAPI_EMBEDDED_PROBE\n' >>tools/lean/Inventory.lean; }
 inventory_embed_stage() {
@@ -487,7 +433,7 @@ probe lean-style plant_tab ": tab" bash tools/lean-style.sh
 
 # fanout: a missing shard; a disabled gate step; a masked one; SHARD unbound; fail-fast on.
 fanout_stage() { bash -c 'source tools/gate.sh; fanout'; }
-plant_matrix() { sed -i 's/^\( *shard: \)\[lean, checks, audit\]$/\1[lean, checks]/' .github/workflows/gate.yml; }
+plant_matrix() { sed -i 's/^\( *shard: \[.*\), audit\(.*\]\)$/\1\2/' .github/workflows/gate.yml; }
 probe fanout-shards plant_matrix "matrix shards" fanout_stage
 plant_disabled() {
     sed -i 's/^\(      - name: Run the gate shard\)$/\1\n        if: false/' .github/workflows/gate.yml
@@ -684,12 +630,12 @@ probe cli plant_marker "FAIL --version" fake_binary
 # something else, rejects it).
 owned() { # OPTION-PATTERN PLANT-LINE
     local option="$1" line="$2"
-    lake build Fvapi >/dev/null 2>&1 || return 0
+    lake build +Fvapi.Version >/dev/null 2>&1 || return 0
     [[ -e .planted ]] || return 0
     printf '\n%s\n' "$line" >>Fvapi/Version.lean
-    lake build Fvapi >build.log 2>&1 && return 0
+    lake build +Fvapi.Version >build.log 2>&1 && return 0
     sed -i "s/, ⟨\`$option, [a-z]*⟩//; s/⟨\`$option, [a-z]*⟩, //" lakefile.lean
-    lake build Fvapi >/dev/null 2>&1 || return 0
+    lake build +Fvapi.Version >/dev/null 2>&1 || return 0
     printf 'rejected only while %s is set\n' "$option"
     return 1
 }
@@ -765,13 +711,130 @@ probe ci-fuzz-empty plant_marker "no fuzz.yml run list" ci_fuzz empty
 probe ci-fuzz-page plant_marker "the run list holds 4 of 5 runs" ci_fuzz page
 probe ci-fuzz-ledger plant_marker "a row outside its format: 4" ci_fuzz ledger
 probe ci-fuzz-conclusion plant_marker "4 failure schedule" ci_fuzz conclusion
+fi
+
+if [[ "$mode" != --base ]]; then
+# inventory: a dropped row; a wrong proof type; a non-production call path; a missing matrix row;
+# a closed-claim module importing another domain's claims. call-paths: a claimed function that no
+# shipped program runs.
+inventory_stage() { bash -c 'source tools/gate.sh; inventory'; }
+call_paths_stage() { bash -c 'source tools/gate.sh; call_paths'; }
+claims_edit() { jq "$1" verify/claims.json >verify/claims.tmp && mv verify/claims.tmp verify/claims.json; }
+plant_row() { claims_edit 'del(.claims[1])'; }
+probe inventory-row plant_row "with 0 inventory rows" inventory_stage
+plant_proof() { claims_edit '.claims[0].proof = "FvapiProof.Policy.accepting_exact"'; }
+probe inventory-proof plant_proof "does not have type exactly" inventory_stage
+plant_path() { claims_edit '.claims[0].shipped_call_paths = ["FvapiSpec.Policy.Pass"]'; }
+probe inventory-path plant_path "not a definition in a production module" inventory_stage
+plant_unused_path() { claims_edit '(.claims[] | select(.id == "store-traversal") | .shipped_call_paths) = ["Fvapi.Store.visit"]'; }
+probe call-paths plant_unused_path "store-traversal: no shipped program runs Fvapi.Store.visit" call_paths_stage
+# shellcheck disable=SC2016  # backticks are literal Markdown here
+plant_matrix_row() { sed -i 's/`policy-exact`/`policy-gone`/' docs/obligations.md; }
+probe inventory-matrix plant_matrix_row "no row in" inventory_stage
+plant_locality() {
+    printf 'import FvapiSelf.Policy\n\nnamespace FvapiSelf.Probe\n\ndef ProbeClaim : Prop := True\n\nend FvapiSelf.Probe\n' >FvapiSelf/Probe.lean
+    printf 'import FvapiSelf.Probe\n' >>FvapiProofs.lean
+}
+probe inventory-locality plant_locality "claims stay domain-local" inventory_stage
+
+# axioms: a production @[csimp] theorem proved from a planted axiom (hit = the csimp enumeration found
+# it; the all-theorem audit alone would print outside too); a proof resting on one; a proof module the
+# aggregator does not import; a theorem the store's contracts name that is gone.
+axioms_stage() { bash -c 'source tools/gate.sh; axioms'; }
+plant_axiom_csimp() {
+    printf 'namespace Fvapi.ProbeCsimp\n\ndef slow : Nat := 0\ndef fast : Nat := 0\naxiom same : slow = fast\n@[csimp] theorem slow_eq : @slow = @fast := same\n\nend Fvapi.ProbeCsimp\n' >Fvapi/ProbeCsimp.lean
+    printf 'import Fvapi.ProbeCsimp\n' >>Fvapi.lean
+}
+probe axioms-csimp plant_axiom_csimp "hit Fvapi.ProbeCsimp.slow_eq axioms=[Fvapi.ProbeCsimp.same]" axioms_stage
+plant_axiom_proof() { printf '\naxiom planted : 1 = 2\ntheorem plantedUse : 1 = 2 := planted\n' >>FvapiProof/Policy.lean; }
+probe axioms-proof plant_axiom_proof "outside plantedUse: #[planted]" axioms_stage
+plant_axiom_unreached() { printf 'theorem FvapiProof.loose : True := trivial\n' >FvapiProof/ProbeLoose.lean; }
+probe axioms-unreached plant_axiom_unreached "unreached FvapiProof.ProbeLoose" axioms_stage
+plant_axiom_missing() { printf 'theorem FvapiProof.Store.gone\n' >>tests/store/tierb/m1.txt; }
+probe axioms-missing plant_axiom_missing "missing FvapiProof.Store.gone" axioms_stage
+
+# P4's elaboration-sensitive boundaries; diagnostics must identify the planted check itself.
+plant_inventory_empty() { claims_edit '.claims = []'; }
+probe inventory-empty plant_inventory_empty "inventory is empty" inventory_stage
+plant_inventory_duplicate() { claims_edit '.claims += [.claims[0]]'; }
+probe inventory-duplicate plant_inventory_duplicate "duplicate or empty id" inventory_stage
+plant_inventory_alias() {
+    printf '\nnamespace FvapiSelf.Policy\nabbrev PropAlias := Prop\ndef Aliased : PropAlias := True\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-aliased-prop plant_inventory_alias "FvapiSelf.Policy.Aliased is a closed claim with 0" inventory_stage
+plant_inventory_open() {
+    printf '\nnamespace FvapiSelf.Policy\ndef OpenClaim (n : Nat) : Prop := n = n\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-closed plant_inventory_open "claim is not closed" inventory_stage
+plant_inventory_universe() {
+    printf '\nnamespace FvapiSelf.Policy\nuniverse u\ndef UniverseClaim : Prop := ∀ (α : Type u) (x : α), x = x\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-universe plant_inventory_universe "claim is not universe-free" inventory_stage
+plant_inventory_subject() { claims_edit '.claims[0].audit_subjects = ["Fvapi.Missing"]'; }
+probe inventory-subject plant_inventory_subject "audit subject Fvapi.Missing is not a production module" inventory_stage
+plant_inventory_kind() { claims_edit '.claims[0].proof = "Fvapi.Verify.verdict"'; }
+probe inventory-theorem plant_inventory_kind "proof Fvapi.Verify.verdict is not a theorem" inventory_stage
+plant_inventory_aggregate() { sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean; }
+probe inventory-aggregate plant_inventory_aggregate "aggregate proof root omits FvapiProof.Profile" inventory_stage
+plant_inventory_production() { sed -i '1i import FvapiSpec.Policy' Fvapi/Cli.lean; }
+probe inventory-production plant_inventory_production "production import closure contains audit module" inventory_stage
+plant_inventory_transitive() {
+    printf 'import FvapiSelf.Policy\n' >FvapiSpec/ProbeBridge.lean
+    printf 'import FvapiSpec.ProbeBridge\nnamespace FvapiSelf.Probe\ndef ProbeClaim : Prop := True\nend FvapiSelf.Probe\n' >FvapiSelf/Probe.lean
+    printf 'import FvapiSelf.Probe\n' >>FvapiProofs.lean
+}
+probe inventory-transitive plant_inventory_transitive "claims stay domain-local" inventory_stage
+plant_inventory_domain() { claims_edit '.claims[0].spec_module = "FvapiSpec.Profile"'; }
+probe inventory-domain plant_inventory_domain "domain module identities disagree" inventory_stage
+plant_inventory_proof_module() { claims_edit '.claims[0].proof_module = "FvapiProof.Profile"'; }
+probe inventory-proof-module plant_inventory_proof_module "proof is not declared in FvapiProof.Profile" inventory_stage
+probe inventory-proof-domain plant_inventory_proof_module "domain module identities disagree" inventory_stage
+plant_inventory_helper() { claims_edit '.claims[0].spec_module = "FvapiSpec.Missing"'; }
+probe inventory-helper plant_inventory_helper "helper spec module FvapiSpec.Missing does not resolve" inventory_stage
+plant_inventory_roots() { claims_edit '.production_roots = []'; }
+probe inventory-roots plant_inventory_roots "production and audit roots must be nonempty" inventory_stage
+plant_inventory_helper_location() {
+    printf '\nnamespace FvapiSelf.Policy\ndef misplacedHelper : Nat := 1\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-helper-location plant_inventory_helper_location "helpers belong in FvapiSpec modules" inventory_stage
+plant_inventory_claim_kind() {
+    printf '\nnamespace FvapiSelf.Policy\ntheorem misplacedProof : True := by trivial\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-claim-kind plant_inventory_claim_kind "closed-claim modules contain claim definitions alone" inventory_stage
+plant_inventory_matrix_extra() {
+    printf '| Unlisted promise | unlisted-claim | | | | |\n' >>docs/obligations.md
+}
+probe inventory-matrix-extra plant_inventory_matrix_extra "matrix row names no inventoried claim" inventory_stage
+plant_inventory_matrix_header() {
+    claims_edit '.claims[0].id = "Claim id"'
+    # shellcheck disable=SC2016  # literal Markdown cells
+    sed -i 's/`policy-exact`/`accepting-exact`/g' docs/obligations.md
+}
+probe inventory-matrix-header plant_inventory_matrix_header "Claim id: no row in" inventory_stage
+plant_inventory_production_roots() { claims_edit '.production_roots = ["Fvapi"]'; }
+probe inventory-production-roots plant_inventory_production_roots "production_roots must be exactly" inventory_stage
+plant_inventory_audit_roots() { claims_edit '.audit_roots += ["FvapiProof.Policy"]'; }
+probe inventory-audit-roots plant_inventory_audit_roots "audit_roots must be exactly" inventory_stage
+plant_inventory_hidden_domain() {
+    claims_edit '.claims |= map(select(.domain != "Profile"))'
+    sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean
+}
+probe inventory-hidden-domain plant_inventory_hidden_domain "aggregate proof root does not reach closed-claim module FvapiSelf.Profile" inventory_stage
+plant_inventory_budget() { claims_edit '.claims[0].reviewed_surface_budget = 0'; }
+probe inventory-budget plant_inventory_budget "reviewed_surface_budget must be a positive integer" inventory_stage
+plant_inventory_budget_type() { claims_edit '.claims[0].reviewed_surface_budget = "40"'; }
+probe inventory-budget-type plant_inventory_budget_type "reviewed_surface_budget:" inventory_stage
+plant_inventory_snapshot() { claims_edit '.claims[0].expected_snapshot = "sha256:" + ("A" * 64)'; }
+probe inventory-snapshot plant_inventory_snapshot "expected_snapshot must be sha256: + 64 lowercase hex" inventory_stage
+plant_inventory_private() {
+    printf '\nnamespace FvapiSelf.Policy\nprivate def Hidden : Prop := True\nend FvapiSelf.Policy\n' >>FvapiSelf/Policy.lean
+}
+probe inventory-private plant_inventory_private "FvapiSelf.Policy.Hidden is a closed claim with 0" inventory_stage
 
 # fast gate: a failing background stage fails the fast gate, named.
 plant_fast() { sed -i '1i import Lean' Fvapi/Cli.lean; }
 probe fast-gate plant_fast "FAILED: imports" bash tools/fast-gate.sh
-fi
 
-if [[ "$mode" != --base ]]; then
     # The capsule is shared + locked; each plant gets private hardlinks and replaces whole files.
     FVAPI_TEST_CAPSULE="$(bash tools/build-capsule.sh)" || exit 1
     export FVAPI_TEST_CAPSULE

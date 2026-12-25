@@ -26,8 +26,8 @@ paths:
   counter check skips `catalog`) {catalog-past-max}; every other case passes on each mutant.
 - Real batches = the blind suite of record: its cases cover the clauses a driver reaches (researcher-31 map). A
   driver mutant `spurious` (the `attempt_version` check := `true`: every reached proposal refused) fails all 14 cited
-  cases, which pass on b9ebbd02 (`tests/store/tierb/blind-lane.sh`, BLIND_TREE 3511ab38…, EXPECT=14; case ids +
-  statuses = `.lake/blind/run.jsonl`): A47-serial-admit-issue, A47-serial-issue-admit,
+  cases, which pass on the clean driver (`tests/store/blind.py DRIVER --case`): A47-serial-admit-issue,
+  A47-serial-issue-admit,
   A48-C09-challenge-child-pure-owner-allow-founder, C03-same-batch-coalesce-serial-basis-allocations,
   C04-kernel_certificate-full-accept, C05-attempt-immutable-version-ordinal-history,
   C05-dev-owner-isolated-closed-miss-reopen-being_proved, C05-same-batch-CAS-race,

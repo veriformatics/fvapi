@@ -4,13 +4,15 @@ paths:
   - "tests/store/tierb/M4ReaderProbe.lean"
   - "tests/store/tierb/M4MeaningProbe.lean"
   - "tests/store/tierb/state-diff.py"
+  - "tests/store/tierb/pair-diff.py"
   - "tests/store/tierb/native-records.sh"
 ---
 
 # Tier B M4 runners (contract `docs/contracts/U4A-tierb-m4.md`: §0 harnesses, §7 qualification, §8 rulings)
 
-- Run on vflab from the repo root (`tools/vflab-run`): one observer job at a time, none beside a build
-  (`.claude/rules/observer.md`); driver-only jobs (`state-diff.py`) may overlap. Exit maps = each runner's header: 0
+- Run on vflab from the repo root (`tools/vflab-run`): one observer job per workspace, best without a build beside it
+  (counts are per process and do not depend on load; load can make an attach or the last row fail = no verdict, rerun);
+  driver-only jobs (`state-diff.py`, `pair-diff.py`) may overlap. Exit maps = each runner's header: 0
   pass, 1 finding / failed / incomplete cell, 2 usage; `m4-run.sh`, `native-records.sh` + `m4-qual.sh` never reset an
   earlier failure.
 - `m4-probe.py` = D + RP over `tests/store/model/hist-probe.py` (imported unchanged; f1/f2 + V5 keep its law). D =
@@ -50,6 +52,16 @@ paths:
   opened closure still opens ⇒ World seeding skips unparsable records. Corpus of record `~/gate/fvapi-sd-corpus-192774d9`
   (`build DIR STOCK BLIND 100 512`, MANIFEST 4c413a7b…); mini `~/gate/fvapi-sd-mini` (`build DIR STOCK BLIND 4 80`,
   MANIFEST b672655b…).
+- `pair-diff.py STOCK BLIND_STOCK CAND BLIND_CAND [--valid N] [--top N] [--workers N]` = the same corpus + cycles for
+  two drivers whose index records differ in layout: each builds every image itself from the same seeds, equality = by
+  logical identity (its header: lines, exit map). Both sides must provision the same profile bytes, and stock 192774d9
+  reads raw profile version 1 alone ⇒ a candidate past E-A61 is compared as its own tree with the constant of
+  `profileRaw?` set back to 1, built apart (the constant itself = graded by the blind suite). Record (U4A's
+  closing driver, version-1 build 7b10a566, 4 workers, 95 min): 200 images, 121 accepted, 79 rejected, 0 differing,
+  0 vacuous, 0 incomplete, corpus f0d845446d5061aa. Firing
+  record (`--valid 6 --top 80 --floor 1` on the variants of `section-a-mutants.py`; of 12 images): startpos 3, startent 4,
+  startidx 7 (an index that startup leaves empty) differ in the cycles; noidem, count, oldest, ordinal while an image is built; quiet:
+  seallast, newest, startnone (that runner kills them).
 - `native-records.sh`: builds `fvapi` + `fvapi-store-input-probe` first (a failed build = exit 1 before any child);
   c8b children take their identity env from the caller (`.claude/rules/c8b.md`); absent ⇒ no `c8b` line ⇒ that child
   fails.

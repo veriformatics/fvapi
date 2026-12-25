@@ -1,0 +1,289 @@
+EXIT apply/full error@W2 4
+EXIT apply/full full 14
+EXIT apply/full respond DevRuntime.failure@P-A 4
+EXIT apply/full respond DevRuntime.failure@W2 10
+EXIT apply/full respond DevRuntime.invalid@P-A 2
+EXIT apply/full trap@P-A 1
+EXIT apply/full trap@W1 4
+EXIT batch/full error@W1 2
+EXIT batch/full error@W2 2
+EXIT batch/full full 10
+EXIT batch/full respond DevRuntime.failure@P-A 4
+EXIT batch/full respond DevRuntime.failure@W2 6
+EXIT batch/full respond DevRuntime.invalid@P-A 2
+EXIT batch/full trap@P-A 1
+EXIT closeQueue/empty full 2
+EXIT closeQueue/empty trap@EMPTY 4
+EXIT closeQueue/iterate error@iter 2
+EXIT closeQueue/iterate loop@iter 2
+EXIT closeQueue/iterate trap@iter 4
+EXIT closeQueue/settle error@final 2
+EXIT closeQueue/settle full 2
+EXIT closeQueue/settle trap@iter 4
+EXIT closeStore/model error@target 2
+EXIT closeStore/model full 4
+EXIT closeStore/model respond DevRuntime.failure@S 2
+EXIT closeStore/model respond DevRuntime.invalid@S 2
+EXIT closeStore/model trap@S 1
+EXIT closeStore/nomodel error@target 2
+EXIT closeStore/nomodel full 2
+EXIT closeStore/nomodel respond DevRuntime.failure@S 2
+EXIT closeStore/nomodel respond DevRuntime.invalid@S 2
+EXIT closeStore/nomodel trap@S 1
+EXIT closeStore/pending full 2
+EXIT closeStore/pending respond DevRuntime.failure@S 2
+EXIT closeStore/pending respond DevRuntime.invalid@S 2
+EXIT closeStore/pending trap@S 1
+EXIT continueOperation/full error@W' 4
+EXIT continueOperation/full error@nested 4
+EXIT continueOperation/full full 2
+EXIT continueOperation/full respond _private.DevModel.0.DevRuntime.ModelOps.invalid@setup 8
+EXIT continueOperation/full trap@setup 1
+EXIT drain/model full 2
+EXIT drain/model respond DevRuntime.invalid@S 2
+EXIT drain/model trap@S 1
+EXIT drain/poisoned full 2
+EXIT drain/poisoned full+DevRuntime.success 2
+EXIT drain/poisoned respond DevRuntime.invalid@S 2
+EXIT drain/poisoned respond DevRuntime.success@D-P 2
+EXIT drain/poisoned trap@S 1
+EXIT drain/poisoned trap@settle 4
+EXIT drain/pure error@settle 1
+EXIT drain/pure full 2
+EXIT drain/pure full+DevRuntime.success 2
+EXIT drain/pure respond DevRuntime.invalid@S 2
+EXIT drain/pure respond DevRuntime.success@D-P 2
+EXIT drain/pure trap@S 1
+EXIT drain/pure trap@settle 4
+EXIT enqueue/cancelled respond DevRuntime.invalid@S 2
+EXIT enqueue/cancelled respond DevRuntime.success@E-P 2
+EXIT enqueue/cancelled trap@E-P 2
+EXIT enqueue/cancelled trap@S 3
+EXIT enqueue/full full 3
+EXIT enqueue/full respond DevRuntime.failure@reply 2
+EXIT enqueue/full respond DevRuntime.failure@ticket 2
+EXIT enqueue/full respond DevRuntime.invalid@S 2
+EXIT enqueue/full trap@E-P 2
+EXIT enqueue/full trap@S 3
+EXIT finish/cell full 2
+EXIT finish/close full 1
+EXIT modelBatch/full error@M-F 2
+EXIT modelBatch/full full 4
+EXIT modelBatch/full respond DevRuntime.failure@M-A 4
+EXIT modelBatch/full respond DevRuntime.failure@M-F 2
+EXIT modelBatch/full respond DevRuntime.invalid@M-A 2
+EXIT modelBatch/full trap@M-A 1
+EXIT modelDrainPrefix/fit error@D-I 2
+EXIT modelDrainPrefix/fit full 2
+EXIT modelDrainPrefix/fit trap@D-I 2
+EXIT modelDrainPrefix/misfit error@D-I 2
+EXIT modelDrainPrefix/misfit loop@D-I 1
+EXIT modelDrainPrefix/misfit trap@D-I 2
+EXTENT apply/full/P-A after x_6 -> ret
+EXTENT apply/full/P-A after x_6 -> x_14
+EXTENT apply/full/P-A after x_6 -> x_179
+EXTENT apply/full/P-A after x_6 -> x_203
+EXTENT apply/full/P-G x_144 -> case x_146
+EXTENT apply/full/S x_6 -> after x_6
+EXTENT apply/full/W1 x_179 -> ret
+EXTENT apply/full/W1 x_179 -> x_144
+EXTENT apply/full/W2 case x_146 -> ret
+EXTENT apply/full/W2 case x_146 -> x_154
+EXTENT apply/full/W2 case x_146 -> x_80
+EXTENT batch/full/P-A after x_7 -> ret
+EXTENT batch/full/P-A after x_7 -> x_15
+EXTENT batch/full/P-A after x_7 -> x_192
+EXTENT batch/full/P-A after x_7 -> x_196
+EXTENT batch/full/P-A after x_7 -> x_84
+EXTENT batch/full/P-G x_101 -> case x_103
+EXTENT batch/full/S x_7 -> after x_7
+EXTENT batch/full/W1 x_84 -> ret
+EXTENT batch/full/W1 x_84 -> x_101
+EXTENT batch/full/W2 case x_103 -> ret
+EXTENT batch/full/W2 case x_103 -> x_185
+EXTENT batch/full/W2 case x_103 -> x_63
+EXTENT closeQueue/empty/final x_11 -> ret
+EXTENT closeQueue/empty/final x_52 -> ret
+EXTENT closeQueue/iterate/iter entry -> ret
+EXTENT closeQueue/iterate/iter entry -> self x_42
+EXTENT closeQueue/settle/final after x_27 -> ret
+EXTENT closeQueue/settle/iter entry -> after x_27
+EXTENT closeQueue/settle/iter entry -> ret
+EXTENT closeStore/model/S x_6 -> ret
+EXTENT closeStore/model/S x_6 -> x_13
+EXTENT closeStore/model/S x_6 -> x_19
+EXTENT closeStore/model/S x_6 -> x_28
+EXTENT closeStore/model/W_close x_70 -> ret
+EXTENT closeStore/model/queue x_28 -> after x_28
+EXTENT closeStore/model/target after x_28 -> ret
+EXTENT closeStore/model/target after x_28 -> x_70
+EXTENT closeStore/nomodel/S x_6 -> ret
+EXTENT closeStore/nomodel/S x_6 -> x_13
+EXTENT closeStore/nomodel/S x_6 -> x_19
+EXTENT closeStore/nomodel/S x_6 -> x_28
+EXTENT closeStore/nomodel/queue x_28 -> after x_28
+EXTENT closeStore/nomodel/target after x_28 -> ret
+EXTENT closeStore/pending/S x_6 -> ret
+EXTENT closeStore/pending/S x_6 -> x_13
+EXTENT closeStore/pending/S x_6 -> x_19
+EXTENT closeStore/pending/S x_6 -> x_28
+EXTENT closeStore/pending/pending x_76 -> ret
+EXTENT closeStore/pending/queue x_28 -> x_76
+EXTENT continueOperation/full/W' x_83 -> ret
+EXTENT continueOperation/full/W' x_83 -> x_88
+EXTENT continueOperation/full/finish x_88 -> after x_88
+EXTENT continueOperation/full/nested after x_88 -> ret
+EXTENT continueOperation/full/nested after x_88 -> x_115
+EXTENT continueOperation/full/reply x_115 -> ret
+EXTENT continueOperation/full/setup entry -> ret
+EXTENT continueOperation/full/setup entry -> x_132
+EXTENT continueOperation/full/setup entry -> x_138
+EXTENT continueOperation/full/setup entry -> x_146
+EXTENT continueOperation/full/setup entry -> x_152
+EXTENT continueOperation/full/setup entry -> x_83
+EXTENT continueOperation/full/setup entry -> x_9
+EXTENT drain/model/S x_10 -> ret
+EXTENT drain/model/S x_10 -> x_17
+EXTENT drain/model/S x_10 -> x_24
+EXTENT drain/model/loop x_24 -> ret
+EXTENT drain/poisoned/D-P x_24 -> x_124
+EXTENT drain/poisoned/D-P x_24 -> x_144
+EXTENT drain/poisoned/S x_10 -> ret
+EXTENT drain/poisoned/S x_10 -> x_17
+EXTENT drain/poisoned/S x_10 -> x_24
+EXTENT drain/poisoned/settle after x_134 -> ret
+EXTENT drain/poisoned/settle after x_134 -> x_93
+EXTENT drain/poisoned/unavailable x_124 -> after x_134
+EXTENT drain/pure/D-P x_24 -> x_120
+EXTENT drain/pure/D-P x_24 -> x_144
+EXTENT drain/pure/S x_10 -> ret
+EXTENT drain/pure/S x_10 -> x_17
+EXTENT drain/pure/S x_10 -> x_24
+EXTENT drain/pure/nested x_120 -> after x_120
+EXTENT drain/pure/settle after x_120 -> ret
+EXTENT drain/pure/settle after x_120 -> x_93
+EXTENT enqueue/cancelled/E-P x_103 -> ret
+EXTENT enqueue/cancelled/E-P x_103 -> x_137
+EXTENT enqueue/cancelled/S x_6 -> ret
+EXTENT enqueue/cancelled/S x_6 -> x_103
+EXTENT enqueue/cancelled/S x_6 -> x_14
+EXTENT enqueue/full/E-A x_117 -> x_43
+EXTENT enqueue/full/E-P x_103 -> ret
+EXTENT enqueue/full/E-P x_103 -> x_117
+EXTENT enqueue/full/S x_6 -> ret
+EXTENT enqueue/full/S x_6 -> x_103
+EXTENT enqueue/full/S x_6 -> x_14
+EXTENT enqueue/full/reply x_43 -> x_47
+EXTENT enqueue/full/reply x_43 -> x_99
+EXTENT enqueue/full/ticket x_47 -> ret
+EXTENT enqueue/full/ticket x_47 -> x_54
+EXTENT finish/cell/cell x_13 -> ret
+EXTENT finish/cell/cell x_9 -> ret
+EXTENT finish/cell/guards entry -> x_13
+EXTENT finish/cell/guards entry -> x_9
+EXTENT finish/close/close x_15 -> ret
+EXTENT finish/close/guards entry -> x_15
+EXTENT modelBatch/full/M-A after x_6 -> ret
+EXTENT modelBatch/full/M-A after x_6 -> x_14
+EXTENT modelBatch/full/M-A after x_6 -> x_45
+EXTENT modelBatch/full/M-A after x_6 -> x_69
+EXTENT modelBatch/full/M-A after x_6 -> x_75
+EXTENT modelBatch/full/M-F x_46 -> ret
+EXTENT modelBatch/full/M-F x_46 -> x_41
+EXTENT modelBatch/full/M-F x_46 -> x_63
+EXTENT modelBatch/full/M-F x_46 -> x_66
+EXTENT modelBatch/full/M-P x_45 -> x_46
+EXTENT modelBatch/full/S x_6 -> after x_6
+EXTENT modelBatch/full/W x_63 -> ret
+EXTENT modelBatch/full/W x_66 -> ret
+EXTENT modelDrainPrefix/fit/D-I entry -> ret
+EXTENT modelDrainPrefix/fit/D-I entry -> x_46
+EXTENT modelDrainPrefix/fit/D-I entry -> x_49
+EXTENT modelDrainPrefix/fit/W_k x_46 -> ret
+EXTENT modelDrainPrefix/fit/W_k x_49 -> ret
+EXTENT modelDrainPrefix/misfit/D-I entry -> ret
+EXTENT modelDrainPrefix/misfit/D-I entry -> self x_36
+FINISH arg = DevRuntime.dispatchOperation._closed_0
+FINISH target = DevRuntime.dispatchOperation._lam_0 caps=1 ap=[2] params=3
+FRAME apply rets=29 fails=0
+FRAME batch rets=21 fails=0
+FRAME closeQueue rets=12 fails=0
+FRAME closeStore rets=15 fails=0
+FRAME continueOperation rets=19 fails=0
+FRAME drain rets=20 fails=0
+FRAME enqueue rets=15 fails=0
+FRAME finish rets=3 fails=0
+FRAME modelBatch rets=15 fails=0
+FRAME modelDrainPrefix rets=7 fails=0
+NOKINDS closeQueue/empty unrolled as closeQueue/0..2
+NOKINDS closeQueue/iterate unrolled as closeQueue/0..2
+NOKINDS closeQueue/settle unrolled as closeQueue/0..2
+NOKINDS finish/cell finish HOLD twin scope
+NOKINDS finish/close finish HOLD twin scope
+NOKINDS modelDrainPrefix/fit inside drain's loop HOLD (loop.event)
+PRELUDE DevRuntime.dispatch excluded DevRuntime.diagnosticPage 4
+PRELUDE DevRuntime.dispatch excluded DevRuntime.diagnosticRelease 4
+PRELUDE DevRuntime.dispatch frame DevRuntime.dispatchOperation 421
+PRELUDE DevRuntime.dispatch respond 240
+PRELUDE DevRuntime.dispatch trap 29
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.ModelOps.crashOperation 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.ModelOps.installCut 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.ModelOps.installFaults 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.ModelOps.pausedExport 4
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.clock 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.configure 6
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.exportFixture 180
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.importFixture 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.initStore 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.observe 12
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.openStore 48
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.readOperation 900
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.stage 180
+PRELUDE DevRuntime.dispatchOperation excluded DevRuntime.ticketOperation 540
+PRELUDE DevRuntime.dispatchOperation excluded counter 96
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.ModelOps.continueOperation 12
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.apply 180
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.batch 180
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.closeStore 12
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.drain 360
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.enqueue 180
+PRELUDE DevRuntime.dispatchOperation frame DevRuntime.modelBatch 180
+PRELUDE DevRuntime.dispatchOperation respond 1070
+PRELUDE DevRuntime.dispatchOperation trap 517
+PRELUDE DevRuntime.dispatchOperation trap cell 180
+REPLAY D-I [DevRuntime.ModelOps.driveEvaluation, DevRuntime.modelDrainPrefix]
+REPLAY E-A [DevReply.reservation]
+REPLAY E-P [List.mapTR.loop._at_.DevRuntime.modelDrainPrefix.spec_0, DevRuntime.success]
+REPLAY M-A [DevRuntime.batchEvaluation, DevRuntime.failure, DevRuntime.invalid]
+REPLAY M-F [DevRuntime.ModelOps.driveEvaluation, DevRuntime.failure]
+REPLAY M-P [DevRuntime.forecast]
+REPLAY P-A/apply [DevRuntime.commandParser, DevRuntime.failure, DevRuntime.invalid]
+REPLAY P-A/batch [decideBatchPrepared._redArg, DevRuntime.failure, DevRuntime.invalid]
+REPLAY P-G/apply [Nat.decLt]
+REPLAY P-G/batch [Nat.decLt]
+REPLAY S-W/enqueue [enqueueTicket, DevRuntime.failure, DevRuntime.invalid, DevRuntime.success]
+REPLAY S-W/modelBatch [DevRuntime.ModelOps.driveEvaluation, DevRuntime.failure, DevRuntime.invalid]
+REPLAY S/apply [DevRuntime.commandParser, DevRuntime.failure, DevRuntime.invalid]
+REPLAY S/batch [decideBatchPrepared._redArg, DevRuntime.failure, DevRuntime.invalid]
+REPLAY S/closeStore [DevRuntime.closeQueue, DevRuntime.failure, DevRuntime.invalid]
+REPLAY S/drain [DevRuntime.batch, DevRuntime.invalid, DevRuntime.modelDrainPrefix, DevRuntime.success]
+REPLAY S/enqueue [DevRuntime.commandParser, DevRuntime.invalid]
+REPLAY S/modelBatch [DevRuntime.batchEvaluation, DevRuntime.failure, DevRuntime.invalid]
+SITE DevRuntime.closeQueue -> DevRuntime.closeQueue 1
+SITE DevRuntime.closeQueue -> DevRuntime.drain 1
+SITE DevRuntime.closeStore -> DevRuntime.closeQueue 1
+SITE DevRuntime.dispatch -> DevRuntime.dispatchOperation 8
+SITE DevRuntime.dispatchOperation -> DevRuntime.ModelOps.continueOperation 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.apply 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.batch 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.closeStore 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.dispatchOperation._closed_0 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.drain 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.enqueue 1
+SITE DevRuntime.dispatchOperation -> DevRuntime.modelBatch 1
+SITE DevRuntime.dispatchOperation._closed_0 -> DevRuntime.dispatchOperation._lam_0._boxed 1
+SITE DevRuntime.dispatchOperation._lam_0 -> DevRuntime.closeStore 1
+SITE DevRuntime.dispatchOperation._lam_0._boxed -> DevRuntime.dispatchOperation._lam_0 1
+SITE DevRuntime.drain -> DevRuntime.batch 1
+SITE DevRuntime.drain -> DevRuntime.modelDrainPrefix 2
+SITE DevRuntime.modelDrainPrefix -> DevRuntime.modelDrainPrefix 1
