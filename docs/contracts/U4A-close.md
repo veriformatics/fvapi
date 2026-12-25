@@ -1,0 +1,101 @@
+# U4A close — manifest over the frozen rows (unit contract v1)
+
+Parent: `U4-store.md` § U4A acceptance. Subject = every acceptance cell still open in `U4A-tierb.md` (T), `U4A-tierb-m4.md`
+(M), `U4A-storewalk.md` (W), `U4A-storewalk-n26.md` (N), `U4A-ea40.md` (E) + its `.agent/review.md` row. No new
+instrument, no changed predicate, threshold or grade: a cell keeps its text; this file says which evidence stands, what U4A
+still owes, when the rest is graded. Tier: kernel (it decides what U4A may claim). Judged: draft v0 (one work counter in
+place of the cells) refused by consultant-87 + scientist-34; v1 = their replacement text, advisor agreed.
+
+## 1 Rule
+
+- U4A lands on: function (T C1 C2 C3 C9, W's statements, blind suite + witness, targeted cases + seams, registered claims +
+  their replay), the ruled memory rule built + tested (E § 7), N's measured replies.
+- A cost cell = work, allocation, peak or lifetime of single functions on the development driver. All of them move by name
+  (§ 4) into the unit **cost close** (`.agent/spec.md` `Tasks`), right after U4B packed the stored bytes. Why: the development
+  driver never ships; packing changes the type every one of them measures (a stored byte = a 24-byte list cell today), so a
+  grade now is taken twice; same shape as the user's ruling "prove last". Rejected: packing inside U4A (≈ 40 production +
+  ≈ 60 proof modules, ahead of > 100 unlanded lane commits, no claim depends on it).
+- Moved = open: neither passed nor waived. The review rows stay open under the new owner + block IMPLEMENT's close; until
+  then a text about U4A's store claims no work, peak or lifetime bound beyond E's tested rule + the grades taken, each for
+  the driver it names (reds + incomplete cells included).
+- At the cost close: function still there → its cell runs with grade, grid, plants + controls as frozen, changed symbols
+  rebound without changing the predicate; function gone → the row names what replaced it + that one's cell. A changed case,
+  threshold or predicate = its own unit on shown contract error, the old firing recorded. A whole-command screen
+  (deferred row "T5") supplements the cells, never replaces them.
+
+## 2 Rows
+
+| Row | Stands (evidence) | Owed in U4A | Moves to |
+|---|---|---|---|
+| T C1 C2 C9 | `c2-check.sh`: 86 modules, 20,776 theorems, axioms standard, 0 findings (lane 693afb74) | rerun on the closing tree | — |
+| T C3 configured driver; W K1 G4 | components: `A3Driver`, `K7Chain` + `K7Demand`, `N6Loop`, `G4Model`, `G4Step`, `N26Transfers`; every root a session reaches keeps `RootInv` (`reached_root`, `modelReached_root`) | § 3.2, § 3.3 | the ordered publication program → U4B |
+| T C4 demand trace | terminal projection `BatchAgree` (the only demand credit until the row closes) | — (T C4 allows an open blocking row) | U4B, before native credit |
+| T C5 C6 C11; M § 9 R14 | grades on earlier drivers; `T-rowcheck` + `T-headcheck` closed by M § 9 R15 | — | cost close |
+| T C7 | closed: the coalescing reader has no time guarantee (T C7 allows it); its keyed form is exact (W A3); times = empirical | — | — |
+| T C8 | blind 5,220 + `model1025` on earlier drivers; § 6b = C1's closed `_listMeaning` refinements, reviewed | closing driver: blind + witness; § 3.5 (M § 6a) | native matrix M01–M21, R = 3 cold / warm → cost close |
+| T C10 | runner inventory M § 7, fired; E + N runners: their rules | § 3.6: `native-records.sh` children; a package-wide axiom audit (M 232 + 268 name an option `--all` the script never had) | — |
+| W SW-V K8 K3 N2 | equations + projections proved (C2) | — | emitted-C reach, region bytes, work + plants → cost close |
+| W K1 K5 | refinement + `LiveExact` at genesis, seals, both startups (reviewer-20 r2); E-A55 branch | — | work, sharing, reach census, holder cost, plants → cost close |
+| W N6a K4a N4 | statements (reviewer-21, reviewer-22 r2, `cacheIndexOf_get`), driver binding by the two reached-root theorems | — | work cells, ablations, fallback charge → cost close |
+| W K2 | P21/P23 v2 erratum + blind correction (189d907a, 934bc194), projection, sidecars, both startup routes, crossing consumers (reviewers 23–32), E-A56 compatibility | § 3.5 | startup accepts every sealed root → U4B; locality, directory work, pre-registration `k5-design`, three plants → cost close |
+| W K7 | serial-step proof + every driver path (reviewer-33) | — | work cells, plants, owner ledger → cost close |
+| W N22 N23 N24 N25 | tables = lists, caches, acknowledgment log (reviewers 34–36); the last open statement, the whole stopped frame, = `N26Held.pausedFrame_held` + `N26Reached.pausedFrame_reached` + `N26Sites.pausedFrame_eq` (inline arm) + N clause 3's `N26Start` theorems (compact arm; one machine on both sides) | — | work, version + barrier plants, X8 queue costs → cost close |
+| W X2 X3 X4 X5 X6 | read, write + reuse semantics unchanged (blind); export stays eager (N) | — | per-byte owner grades; bounded export pages; import + crash owners → cost close (native export + import = U4B's) |
+| W N8 | statements (reviewer-49): a cut is a witness that the charge does not fit; blind admission cases | — | work, phase bytes, guard time (§ 4) → cost close |
+| W A1–A8 | twins = the frozen decisions, reviewed; seams + targeted cases, credited by mutants | § 3.1 | role map (review row "Section A M4 role map"), dynamic regrade of the earlier cells → cost close |
+| N | v3.1 graded on driver 99ba4fc1 (19 series flat, plants fired) | § 3.7 | — |
+| E | formula, certificate, site theorems (reviewer-63 r2) | § 3.8 | coefficients after packing → U4B; `c1-roots`, C8a, C8b + the proof → U19P |
+
+## 3 Owed in U4A
+
+1. Section A debts (consultant-75), each = a case the shipped code passes + a planted variant it fails:
+   A2 T3 a refused miss leaks its row id to the rest of the batch; A1 T9 overflow answered before the stale revision +
+   a guard seam at expected = 2^53 − 1 (held entry, absent entry); A1 T10 the tuple equality moved inside the absent-entry
+   quantifier; A5 T14 the two adjacent guard swaps (binding ↔ basis, basis ↔ missing); A5 lookup at (generation 4,
+   operation 2^53 − 1), a committed head at the maximum valid + one past it stale; A8 T12 an exact repeat whose recorded
+   closure is broken → an object error; A7 a tentative append refused after its construction leaves no overlay for the next
+   command of the batch, pause + continue included (reviewer-42 N2). Rule texts: `a5-cases.md` "every root" → every
+   positive committed group; `a8-cases.py`'s pointer.
+2. Configured-driver theorem (T C3): for both values of `config.allow`, every declared entry (apply, batch, enqueue, drain,
+   close, model batch, forecast, pause, continue) → the frozen prepared operations' result, effects, state, refusal + error
+   paths, rendered reply. No lawful-policy premise (`¬ structuralPolicy.Laws`). Independent statement review.
+3. `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
+   `selected` over a whole run. Same review.
+4. Claims: the 34 definitions of `FvapiSelf/{Store,StoreFormats,StoreModel}.lean`, each with one closed proof of exactly that
+   statement about production functions, domains, call paths, obligations; the heaviest one's export + replay timed on every
+   kernel BEFORE the rest is written.
+5. M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
+   the 100 valid images from the same seeded sequences, corruption applied to both; replies equal, stored records equal
+   except the mapped index objects + the generation fields that name them, identical errors; floor 100 accepted, cap 4 h a
+   driver, planted driver fires.
+6. Gate: store stages (blind suite sharded, seams, cases, C2 + package-wide axiom audit, reduced E + N runs), their CI cost,
+   mutation scope of the store files, `native-records.sh` children; each new check fires on its planted input.
+7. N's registered runs (memory six kinds + repeat + plants, starts, cases, pages, writer, readers) + `model1025`, once, on the
+   landing binary.
+8. E § 7 (T1–T4, threshold scripts) on the closing driver.
+
+## 4 Cost close (the moved cells, by name)
+
+T C5 (f1 f2 grids, reader probes, transitive review), C6 (K3 F4 F5 cells), C8 native matrix, C11 cohorts; M § 9 R14's four
+dispositions + the section A symbol map; W SW-V emitted C + region bytes + plant, K8 discriminator + length plant, K3 T1,
+N2 T2, K1 + K5 work / sharing / census / holders + plants, N6a axes + three scan ablations, K4a (m, q) grid + ablation, N4
+certified-path + fallback + cold / warm cells + eager plant, K2 locality + directory work + `k5-design` v2.1's open points
+(R2-S6, R2-S7) + repack-all, prefix-fold, lost-tail plants, K7 E / D / A / N / C axes + plants, N22–N25 axes + plants, X2 X3 X4
+X5 X6 X8 owner grades, A1–A8 regrade of the 56 earlier cells, N8.
+- Input, not a grade: the compiled-reach inventory (`tests/store/tierb/Walks.lean`: every history or tree consumer reachable from
+  `DevRuntime.serve`; over-approximates).
+- N8 guard time (user ruling "Accept and measure"): the envelope runs before the charges + costs ≥ 1,024 B a key, so at the
+  default 64 MiB at most 65,536 keys reach them + the cut at 524,289 keys is never met. Measure = one isolated completed
+  charge (A, then F) + the envelope's own walk at the largest closure the envelope admits, through entry → receipt; budget
+  fixed now: 10 s CPU on vflab for one call; a miss returns to the user; a size not reached = incomplete, never a pass.
+
+## 5 U4B takes over
+
+The demand trace (T C4: command tags, acquisition outcomes + counts, error-path entropy; `consumed` ruled apart; root in M1,
+statement review); startup accepts every sealed root (W K2; `RecoverySound` needs it); the ordered publication program (W K1;
+its crash proof needs it); E's coefficients on packed bytes, T1–T4 rerun; native export + import (W X3–X6).
+
+## 6 Order
+
+§ 3.8 on driver 90697e0b → § 3.4's sizing → § 3.1 → § 3.2 + § 3.3 → § 3.4 → § 3.5 → § 3.6 → landing (`.claude/rules/lanes.md`) → § 3.7
++ blind suite on the landing binary (its sha256 heads every record) → full gate + CI.
