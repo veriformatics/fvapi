@@ -61,7 +61,7 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
    paths, rendered reply. No lawful-policy premise (`¬ structuralPolicy.Laws`). Independent statement review.
 3. (done, lane d1d2084a + reviewer-64) `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
    `selected` over a whole run. Same review.
-4. (done, `wt/u4a-land`) Claims, re-ruled after a reach check: `tools/lean/CallPaths.lean` (stage `inventory`) follows what each shipped
+4. (done) Claims, re-ruled after a reach check: `tools/lean/CallPaths.lean` (stage `call-paths`) follows what each shipped
    program's `main` runs; of the functions the 34 definitions of `FvapiSelf/{Store,StoreFormats,StoreModel}.lean` speak about, `decide`,
    `decideBatch`, `constructionValid`, `startupObserved`, the checkpoint, seek + snapshot facades have no caller left (the driver runs
    their twins). A registered claim about them would present reference code as shipped code. ⇒ Registered: the ten statements about
@@ -70,13 +70,13 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
    `productionSurfaceConforms` (the reference functions = the reviewed relations), `dispatch_pure` + `dispatch_model`,
    `publication_points`. The 20 coherence statements name no shipped function = `FvapiSpec/StoreCoherence.lean`, proofs required by
    name in the axiom audit. Claims about the running decision, opening, reads, checkpoints + directories → § 5.
-5. (done, `wt/u4a-land`; record = `.claude/rules/tierb-m4.md`) M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
+5. (done; record = `.claude/rules/tierb-m4.md`) M § 6a in paired form (the chunk format changed with W K2, so one image cannot serve both drivers): each driver builds
    the 100 valid images from the same seeded sequences, corruption applied to both; replies equal, stored records equal
    except the mapped index objects + the generation fields that name them, identical errors; floor 100 accepted, cap 4 h a
    driver, planted driver fires. E-A61 (raw profile version 2 alone) leaves no profile both drivers accept ⇒ the closing
    candidate = the closing tree with that one constant set back to 1 (`Fvapi/Store/GraphChecks.lean`, one line), both sides on
    version-1 profiles; what this leaves out = the constant itself, held by the blind suite.
-6. (built, `wt/u4a-land`) Gate: stages `axioms` (package-wide audit), `tests-store` (seams, cases, reduced E + N runs), `tests-u4`
+6. (done) Gate: stages `axioms` (package-wide audit), `tests-store` (seams, cases, reduced E + N runs), `tests-u4`
    (blind suite whole, one CI shard `blind`), call paths in `inventory`, proofs built on the `audit` shard alone,
    `native-records.sh` children; each new check fires on its planted input; CI times = `.claude/rules/gate.md`.
    Mutation of the store's files (`U2-P7b-mutation.md` N4 set it at this close) runs after U4B: packing the bytes stales

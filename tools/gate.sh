@@ -85,10 +85,13 @@ STAGES='
 tools       checks lean
 lean-style  checks
 lean-build  lean audit
+lean-proofs audit
 lean-test   lean
 cli         lean
 profile     lean audit
-inventory   lean audit
+inventory   audit
+call-paths  audit
+axioms      audit
 probes      lean
 capsule     audit
 self-audit  audit
@@ -96,6 +99,8 @@ audit-probes audit
 blackbox    lean
 tests-u3    lean
 tests-u3b   lean
+tests-store lean
+tests-u4    blind
 fsync       lean
 wire        lean
 fuzz-replay lean
@@ -116,7 +121,7 @@ meta        checks
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='lean-style imports spec python shell fanout deps vendor native renovate meta lean-build lean-test cli'
+FAST_STAGES='lean-style imports spec python shell fanout deps vendor native renovate meta lean-build lean-proofs lean-test cli'
 
 # Every shard STAGES names, once each, in first-use order.
 shard_names() { awk 'NF { for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }' <<<"$STAGES"; }
@@ -156,14 +161,18 @@ tools() { bash tools/fetch-tools.sh; }
 # Lean sources: no tab, no trailing whitespace, lines ≤ 100 characters, final newline.
 lean_style() { bash tools/lean-style.sh; }
 
-# Every target; `warningAsError` turns lints into failures, `autoImplicit` off rejects implicit
-# variables (probes plant both).
+# Production + test binaries; `warningAsError` turns lints into failures, `autoImplicit` off rejects
+# implicit variables (probes plant both). The proofs = lean-proofs: most of the build time, read by
+# the audit shard alone.
 lean_build() {
-    lake build Fvapi FvapiLean FvapiProofs FvapiFuzz FvaRecheckProof TestsU2 TestsU3 TestsU3B fvapi \
+    lake build Fvapi FvapiLean FvapiFuzz TestsU2 TestsU3 TestsU3B fvapi \
         «fvapi-digest» «fvapi-tests-digest» «fvapi-tests» «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
         «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
 }
+
+# Specifications, closed claims + every proof (kernel-checked as they build), fvaRecheck's own included.
+lean_proofs() { lake build FvapiProofs FvaRecheckProof; }
 
 # The driver's cases, then the blind U2 policy suite (exhaustive differential vs its oracle).
 lean_test() {
@@ -185,7 +194,8 @@ cli() {
 # Each purpose-built check passes on a clean copy, fails on its planted input, passes restored.
 probes() { bash tools/gate-probe.sh --base && python3 tools/test-vflab-identity.py; }
 
-# Capsule-dependent probes stay on the audit CI shard; no argument runs every probe.
+# The probes that read the proofs or the capsule stay on the audit CI shard; no argument runs every
+# probe.
 audit_probes() { bash tools/gate-probe.sh --audit; }
 
 # Typed manifest entries (D131: git | path) on synthetic repos, then the capsule root control.
@@ -212,13 +222,28 @@ profile() {
     return $rc
 }
 
-# verify/claims.json ↔ the elaborated closed claims, proof types, call paths, matrix rows (U2 P4).
-inventory() {
-    lake build FvapiProofs Fvapi FvapiLean Main >/dev/null 2>&1 || {
-        printf 'inventory: audit + production roots do not build\n' >&2
+# The audit + production roots, current (a probe's plant included), for the stage NAME that reads them.
+roots_built() {
+    lake build FvapiProofs Fvapi FvapiLean Main FvapiLean.DigestMain >/dev/null 2>&1 || {
+        printf '%s: audit + production roots do not build\n' "$1" >&2
         return 1
     }
-    lake env lean --run tools/lean/Inventory.lean
+}
+
+# verify/claims.json ↔ the elaborated closed claims, proof types, matrix rows (U2 P4).
+inventory() { roots_built inventory && lake env lean --run tools/lean/Inventory.lean; }
+
+# Every call path the claims name is a function a shipped program runs.
+call_paths() { roots_built call-paths && lake env lean --run tools/lean/CallPaths.lean; }
+
+# Every theorem of the package uses no axiom outside {propext, Classical.choice, Quot.sound}, every
+# module file is reached by that audit, every theorem the store's contracts name exists, and every
+# `@[csimp]` theorem is required by name (compiled code runs the replacement its equation licenses).
+axioms() {
+    roots_built axioms &&
+        lake env lean --run tools/lean/AxiomAudit.lean \
+            FvapiProofs,Fvapi,FvapiLean,FvapiLean.DigestMain --tree --csimp \
+            --m1 tests/store/tierb/m1.txt Fvapi FvapiLean FvapiProof FvapiSpec FvapiSelf
 }
 
 # Blind U2 groups + replay binding, process ownership + ruled fault controls. A replay hashes the whole
@@ -259,6 +284,25 @@ tests_u3() { bash TestsU3/run.sh all; }
 # The blind U3 part B suite: fsync through its interposer + Tasks harness, wire through its oracle
 # (the ZFS case is opt-in, outside this portable stage).
 tests_u3b() { bash TestsU3B/run.sh all; }
+
+# The store's functional tests over the current build: smokes, targeted cases, seams, probes.
+tests_store() {
+    local targets=()
+    mapfile -t targets < <(python3 -I tests/store/run.py --targets)
+    lake build "${targets[@]}" >/dev/null || return 1
+    python3 -I tests/store/run.py
+}
+
+# The blind store suite over the driver protocol, several cases at a time; first its oracle's own controls
+# and the red record of every case. The 1,025-batch witness (9.6 h) = campaign tier (.claude/rules/store-tests.md).
+tests_u4() {
+    local red=TestsU4/evidence/red-a8e16bd.jsonl.gz
+    lake build fvapi >/dev/null || return 1
+    python3 -I -B TestsU4/suite.py --self-test || return 1
+    python3 -I -B TestsU4/check_evidence.py "$red" --baseline "$red" || return 1
+    python3 -I tests/store/blind.py .lake/build/bin/fvapi \
+        --case '^(?!I3-history-1024-to-1025-sealed-blocks-deep-seek$)'
+}
 
 # Real external-object lifetime + guard under sanitizers, then the package-boundary filesystem IO.
 fsync() { bash tests/fsync/native.sh && bash tests/fsync/driver.sh; }

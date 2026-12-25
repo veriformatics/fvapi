@@ -1,0 +1,43 @@
+{
+ "parent": "lp_fvapi___private_Fvapi_Store_DevRuntime_0__Fvapi_Store_DevRuntime_modelBatch",
+ "program": "lp_fvapi___private_Fvapi_Store_DevRuntime_0__Fvapi_Store_DevRuntime_batchEvaluation",
+ "forecast": "lp_fvapi_Fvapi_Store_DevRuntime_forecast",
+ "eval": "lp_fvapi_Fvapi_Store_DevRuntime_ModelOps_driveEvaluation",
+ "writer": "lp_fvapi_Fvapi_Store_extend",
+ "reader": "lp_fvapi_Fvapi_Store_coalescingRow",
+ "alloc": [
+  "lp_fvapi_Fvapi_Store_allocatedHas",
+  "lp_fvapi_Fvapi_Store_allocatedHas___boxed"
+ ],
+ "seal": "lp_fvapi_Fvapi_Store_sealBatchMemo",
+ "trace": {
+  "f1": {
+   "A": [
+    6,
+    11,
+    15,
+    20
+   ],
+   "B": [
+    11
+   ],
+   "C": [
+    20
+   ]
+  },
+  "f2": {
+   "A": [
+    5,
+    11,
+    14,
+    20
+   ],
+   "B": [
+    11
+   ],
+   "C": [
+    20
+   ]
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "roles": {
+  "T2": {
+   "writer": "lp_fvapi___private_Fvapi_Store_OverflowNew_0__Fvapi_Store_overflowingNewFast"
+  }
+ },
+ "trace": {
+  "T2": {
+   "A": [1, 2, 3, 4],
+   "B": [2],
+   "C": [4]
+  }
+ }
+}

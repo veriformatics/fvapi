@@ -1,0 +1,1127 @@
+{
+  "format": "fvapi.test.store-a30.v1",
+  "cases": [
+    {
+      "id": "P-admission-receipt-evidence-blocks-high",
+      "kind": "admission-receipt",
+      "payload": {
+        "at_ms": 0,
+        "binding": {
+          "archive": {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          },
+          "subject": {
+            "artifact_sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50",
+            "name": "Synthetic"
+          },
+          "targets": [
+            {
+              "declaration": "Synthetic.claim1",
+              "module": "Synthetic",
+              "spec_id": "spec",
+              "statement_digest": "sd1:67607a6582d56b9acf53a1cfd7babc84d15ff3a41ca19dc8bb95b1228920b43e"
+            }
+          ],
+          "unpacked_bytes": 3
+        },
+        "caller_id": "founder",
+        "challenge": {
+          "bytes": 3,
+          "kind": "challenge",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "evidence": {
+          "blocks": 9007199254740991,
+          "count": 1,
+          "level": 0,
+          "root": {
+            "bytes": 3,
+            "kind": "history-node",
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        },
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-delivery-receipt-terms-control",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "xx"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-high",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-low",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "x"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-nonbmp",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "𐀀"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-nul",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "x\u0000x"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-space",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": " "
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-delivery-receipt-terms-unicode",
+      "kind": "delivery-receipt",
+      "payload": {
+        "at_ms": 0,
+        "caller_id": "founder",
+        "credential_id": "credential",
+        "entry": {
+          "id": "synthetic",
+          "revision": 1
+        },
+        "event": "reference_issued",
+        "offered": [
+          {
+            "bytes": 3,
+            "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+          }
+        ],
+        "policy": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "principal": "principal",
+        "profile": {
+          "bytes": 3,
+          "kind": "verification-profile",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "request": {
+          "bytes": 3,
+          "kind": "request-record",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "scope": {
+          "bytes": 3,
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "terms": "é"
+      },
+      "expected": "ok"
+    },
+    {
+      "id": "P-generation-views-digest-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-entries-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-entry-heads-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-idempotency-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-open-miss-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-rows-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-spec-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-generation-views-subject-tail_bytes-high",
+      "kind": "generation",
+      "payload": {
+        "answers": {
+          "blocks": 0,
+          "count": 0
+        },
+        "authority": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "catalog_revision": 0,
+        "changes": {
+          "blocks": 0,
+          "count": 0
+        },
+        "compatibility": {
+          "authority": "effects-v1",
+          "commit": "root-last-v1",
+          "format": "fvapi.store.write.v1",
+          "history": "append1024-v1",
+          "lock": "flock-v1",
+          "namespace": "sha256-v1",
+          "requires": [],
+          "version": 1
+        },
+        "created_ms": 0,
+        "last_answer": 0,
+        "last_change_seq": 0,
+        "last_operation": 0,
+        "last_request": 0,
+        "number": 0,
+        "requests": {
+          "blocks": 0,
+          "count": 0
+        },
+        "store_id": "00000000000000000000000000000000",
+        "views": {
+          "digest": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entries": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "entry-heads": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "idempotency": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "open-miss": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "rows": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "spec": {
+            "covered_operation": 0,
+            "tail_bytes": 0,
+            "tail_count": 0
+          },
+          "subject": {
+            "covered_operation": 0,
+            "tail_bytes": 9007199254740991,
+            "tail_count": 0
+          }
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-history-node-children-0-first-high",
+      "kind": "history-node",
+      "payload": {
+        "blocks": 1,
+        "caller_id": "founder",
+        "children": [
+          {
+            "blocks": 1,
+            "count": 1,
+            "first": 9007199254740991,
+            "last": 1,
+            "object": {
+              "bytes": 3,
+              "kind": "segment",
+              "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+            }
+          }
+        ],
+        "count": 1,
+        "first": 1,
+        "last": 1,
+        "level": 0,
+        "stream": {
+          "name": "authority"
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-history-node-children-0-last-high",
+      "kind": "history-node",
+      "payload": {
+        "blocks": 1,
+        "caller_id": "founder",
+        "children": [
+          {
+            "blocks": 1,
+            "count": 1,
+            "first": 1,
+            "last": 9007199254740991,
+            "object": {
+              "bytes": 3,
+              "kind": "segment",
+              "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+            }
+          }
+        ],
+        "count": 1,
+        "first": 1,
+        "last": 1,
+        "level": 0,
+        "stream": {
+          "name": "authority"
+        }
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-row-revision-attempt_count-high",
+      "kind": "row-revision",
+      "payload": {
+        "attempt_count": 9007199254740991,
+        "attempt_events": 0,
+        "attempts": {
+          "blocks": 0,
+          "count": 0
+        },
+        "caller_id": "founder",
+        "count": 1,
+        "id": "11111111111111111111111111111111",
+        "origin": {
+          "bytes": 3,
+          "kind": "row-origin",
+          "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+        },
+        "revision": 1,
+        "seq": 1,
+        "state": "queued",
+        "updated_ms": 0
+      },
+      "expected": "corrupt_payload"
+    },
+    {
+      "id": "P-segment-items-0-operation-high",
+      "kind": "segment",
+      "payload": {
+        "caller_id": "founder",
+        "count": 1,
+        "first": 1,
+        "generation": 1,
+        "items": [
+          {
+            "caller_id": "founder",
+            "command": "provision",
+            "descriptor": {
+              "bytes": 3,
+              "kind": "challenge",
+              "sha256": "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"
+            },
+            "generation": 1,
+            "operation": 9007199254740991
+          }
+        ],
+        "last": 1,
+        "stream": {
+          "name": "authority"
+        }
+      },
+      "expected": "corrupt_payload"
+    }
+  ]
+}

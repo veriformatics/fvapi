@@ -121,3 +121,5 @@ Sessionx.vim
 !.vscode/*.code-snippets
 .lake/
 .tools/
+# tracked red records of the blind suites (a user-level ignore of archives would drop them)
+!TestsU4/evidence/*.jsonl.gz

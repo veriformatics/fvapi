@@ -165,3 +165,131 @@ lean_lib TestsU3B where
 
 lean_exe «fvapi-tests-u3b» where
   root := `TestsU3B.Main
+
+lean_lib TestsStoreFormats where
+  globs := #[.submodules `tests.store.formats]
+
+lean_exe «fvapi-store-formats» where
+  root := `tests.store.formats.Smoke
+
+/-- Controls of the store's reviewed relations (a fixture each side of a rule): build = check. -/
+lean_lib TestsStoreControls where
+  globs := #[.one `tests.store.model.IssueEntry, .one `tests.store.model.Current,
+    .one `tests.store.model.ExpiryOrder, .one `tests.store.model.ResolveOnce,
+    .one `tests.store.model.WorldShape]
+
+/-- Shared native oracles of the store smokes (store walks SW-K1 `LiveCheck`). -/
+lean_lib TestsStoreShared where
+  roots := #[`tests.store.model.LiveCheck]
+
+lean_exe «fvapi-store-model-smoke» where
+  root := `tests.store.model.Smoke
+
+lean_exe «fvapi-store-a4-seam» where
+  root := `tests.store.model.A4Seam
+
+lean_exe «fvapi-store-a7-seam» where
+  root := `tests.store.model.A7Seam
+
+lean_exe «fvapi-store-a1-seam» where
+  root := `tests.store.model.A1Seam
+
+lean_exe «fvapi-store-a5-seam» where
+  root := `tests.store.model.A5Seam
+
+lean_exe «fvapi-store-a8-seam» where
+  root := `tests.store.model.A8Seam
+
+lean_exe «fvapi-store-resolve-smoke» where
+  root := `tests.store.startup.RetainedResolution
+
+lean_exe «fvapi-store-startup-smoke» where
+  root := `tests.store.startup.Smoke
+
+lean_exe «fvapi-store-snapshot-smoke» where
+  root := `tests.store.model.SnapshotSurface
+
+/-- E-A40 measurement probe: compiled allocation counts (runtime heartbeats) vs `Store.Cost`. -/
+lean_exe «fvapi-store-cost-probe» where
+  root := `tests.store.model.CostProbe
+
+/-- E-A40 slice 1b probe: the typed proposal region + its guards (heartbeats vs `Store.Cost`). -/
+lean_exe «fvapi-store-cost-probe-typed» where
+  root := `tests.store.model.CostProbeTyped
+
+/-- E-A40 observer controls: known allocation shapes for `alloc-observe.sh`. -/
+lean_exe «fvapi-store-alloc-controls» where
+  root := `tests.store.model.AllocControls
+
+/-- E-A40 C6 controls: Lean allocation routes as `fresh-observe.py` regions. -/
+lean_exe «fvapi-store-fresh-controls» where
+  root := `tests.store.model.FreshControls
+
+/-- E-A40 C2 probe: the μ input charge vs the legacy counter + decode/source bounds. -/
+lean_exe «fvapi-store-input-probe» where
+  root := `tests.store.model.CostProbeInput
+
+/-- E-A40 slice 2a probe: graph seam (TreeMap inserts, JSON decode, DFS) vs twins. -/
+lean_exe «fvapi-store-cost-probe-graph» where
+  root := `tests.store.model.CostProbeGraph
+
+/-- E-A40 slice 2b probe: a request-ticket prefix vs its folded envelope. -/
+lean_exe «fvapi-store-cost-probe-compose» where
+  root := `tests.store.model.CostProbeCompose
+
+/-- E-A40 slice 2a probe: the DFS seam (`visitListFast` over staged blobs) + its primitives. -/
+lean_exe «fvapi-store-cost-probe-dfs» where
+  root := `tests.store.model.CostProbeDfs
+
+/-- E-A40 slice 2a probe: the record read path (scalars, schema, print, decode, payloads). -/
+lean_exe «fvapi-store-cost-probe-record» where
+  root := `tests.store.model.CostProbeRecord
+
+/-- E-A40 slice 2a probe: `visitListFast` over staged record closures (corpus + synthetic). -/
+lean_exe «fvapi-store-cost-probe-closure» where
+  root := `tests.store.model.CostProbeClosure
+
+/-- Store walks SW-K2 property probe: index sidecar edits vs a sorted-list model + P23 shape. -/
+lean_exe «fvapi-store-index-parts-probe» where
+  root := `tests.store.model.IndexPartsProbe
+
+/-- E-A40 slice 2a, model-only: the record read charge on adversarial record bytes per byte. -/
+lean_exe «fvapi-store-cost-adversary» where
+  root := `tests.store.model.CostAdversary
+
+/-- Tier B G2-M-R: history readers + writer on a synthesized history,
+as `fresh-observe.py` regions. -/
+lean_exe «fvapi-store-hist-reader-probe» where
+  root := `tests.store.model.HistReaderProbe
+
+/-- SW-N26s c2b observable: every observation section's page rows (`ObserveRows.sectionRows`) on
+long histories, as `fresh-observe.py` regions (`tests/store/model/n26-readers.py`). -/
+lean_exe «fvapi-store-n26-reader-probe» where
+  root := `tests.store.model.N26ReaderProbe
+
+/-- SW-N26s checkpoint 2 (contract v2.4 Writer): the streamed writers' block bound, bytes + fault
+prefixes into a recording sink (`tests/store/model/N26WriterProbe.lean`; rc 0 = every case
+passed). -/
+lean_exe «fvapi-store-n26-writer-probe» where
+  root := `tests.store.model.N26WriterProbe
+
+/-- SW-N26s c4 (contract v2.4 K3): the batched page plan at forced batch sizes against the wide row
+plan on a model source with every section — k, H, m, D, the written bytes + the denoted reply
+(`tests/store/model/N26BatchProbe.lean`; rc 0 = every case passed). -/
+lean_exe «fvapi-store-n26-batch-probe» where
+  root := `tests.store.model.N26BatchProbe
+
+/-- Tier B M4 §3: nested-attempt readers, synthetic overflow + the refreshViews error exit as
+`fresh-observe.py` regions (`tests/store/tierb/m4-probe.py rp`). -/
+lean_exe «fvapi-store-m4-reader-probe» where
+  root := `tests.store.tierb.M4ReaderProbe
+
+/-- Store walks SW-A6: the construction checker's NEW-root meaning per family on a synthetic step
+(`tests/store/tierb/m4-probe.py mp`: the frozen scan's false tail, counted at each loop pin). -/
+lean_exe «fvapi-store-m4-meaning-probe» where
+  root := `tests.store.tierb.M4MeaningProbe
+
+/-- E-A40: the shipped session loop printing each writer frame's envelope before it runs
+(`tests/store/model/active-work.py`). -/
+lean_exe «fvapi-store-active-probe» where
+  root := `tests.store.model.ActiveProbe
