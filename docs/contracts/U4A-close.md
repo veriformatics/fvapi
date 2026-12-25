@@ -48,18 +48,18 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
 
 ## 3 Owed in U4A
 
-1. Section A debts (consultant-75), each = a case the shipped code passes + a planted variant it fails:
+1. (done, lane 58ba7fbe) Section A debts (consultant-75), each = a case the shipped code passes + a planted variant it fails:
    A2 T3 a refused miss leaks its row id to the rest of the batch; A1 T9 overflow answered before the stale revision +
    a guard seam at expected = 2^53 − 1 (held entry, absent entry); A1 T10 the tuple equality moved inside the absent-entry
    quantifier; A5 T14 the two adjacent guard swaps (binding ↔ basis, basis ↔ missing); A5 lookup at (generation 4,
    operation 2^53 − 1), a committed head at the maximum valid + one past it stale; A8 T12 an exact repeat whose recorded
    closure is broken → an object error; A7 a tentative append refused after its construction leaves no overlay for the next
-   command of the batch, pause + continue included (reviewer-42 N2). Rule texts: `a5-cases.md` "every root" → every
-   positive committed group; `a8-cases.py`'s pointer.
-2. Configured-driver theorem (T C3): for both values of `config.allow`, every declared entry (apply, batch, enqueue, drain,
+   command of the batch, pause + continue included (reviewer-42 N2). Runner, record, change law:
+   `.claude/rules/section-a.md`.
+2. (proved, lane d1d2084a; statement review open) Configured-driver theorem (T C3): for both values of `config.allow`, every declared entry (apply, batch, enqueue, drain,
    close, model batch, forecast, pause, continue) → the frozen prepared operations' result, effects, state, refusal + error
    paths, rendered reply. No lawful-policy premise (`¬ structuralPolicy.Laws`). Independent statement review.
-3. `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
+3. (proved, lane d1d2084a; statement review open) `publication_live` + `exact_seal` for the shipped seal `sealBatchPoints` at both sites; `frozenReads` = the frozen run's
    `selected` over a whole run. Same review.
 4. Claims: the 34 definitions of `FvapiSelf/{Store,StoreFormats,StoreModel}.lean`, each with one closed proof of exactly that
    statement about production functions, domains, call paths, obligations; the heaviest one's export + replay timed on every
