@@ -6,8 +6,8 @@ paths:
 
 # SW-N26 driver cases (`tests/store/model/n26-cases.py`)
 
-- Run on vflab from the repo root with the blind tree staged at `.lake/blind`:
-  `python3 -I tests/store/model/n26-cases.py DRIVER .lake/blind [T1 … T6]`; rc 0 = every selected case passed, 1 = a
+- Run on vflab from the repo root (`.` = the blind tree):
+  `python3 -I tests/store/model/n26-cases.py DRIVER . [T1 … T6]`; rc 0 = every selected case passed, 1 = a
   case failed (its error printed), 2 = usage. Cases = the N26 contract's pairs (`docs/contracts/U4A-storewalk-n26.md`),
   so far N26-H's held limits: R4-a = T1 forced paged + T2 inline observe after windows = 1 + an empty import (4 model
   windows) ⇒ rc70 `observation_limit`; T3 control windows = 4 ⇒ capture + aborted release. R4-b = T4 inline mode + T5

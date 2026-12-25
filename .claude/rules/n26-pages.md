@@ -11,8 +11,8 @@ paths:
 
 # SW-N26b/s page pairs (`tests/store/model/n26-pages.py`)
 
-- Run on vflab from the repo root with the blind tree staged at `.lake/blind`:
-  `python3 -I tests/store/model/n26-pages.py FROZEN NEW .lake/blind [P1 P2 P3 P4]`; rc 0 = every selected case
+- Run on vflab from the repo root (`.` = the blind tree):
+  `python3 -I tests/store/model/n26-pages.py FROZEN NEW . [P1 P2 P3 P4]`; rc 0 = every selected case
   matched + reached its cap, 1 = a case failed (its error printed), 2 = usage. FROZEN = the last eager driver
   `~/gate/fvapi-n26sb-c99d4ccf` (sha256 c99d4ccf96d19865…, built from lane 8b5f3736); NEW = the driver under test.
 - Each case runs one session on both drivers (import, paged observe, every page of every section, ack release) and

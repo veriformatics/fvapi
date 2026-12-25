@@ -7,7 +7,7 @@ mutated twin is linked there), then the family's cases + seam: the failing set m
 A mutant with an empty set passes everything here: nohead = equivalent on the certified domain (consultant-75 S1);
 sealnone + noidem = killed by the blind cases D06-shared-committed-staged-namespace | C21-batch-created-replay-reject-
 following-success (.claude/rules/a2-cases.md).
-Usage (vflab, repo root, blind tree at .lake/blind): section-a-mutants.py list | clean [FAMILY ...] | run [FAMILY | NAME ...]
+Usage (vflab, repo root = the blind tree): section-a-mutants.py list | clean [FAMILY ...] | run [FAMILY | NAME ...]
 clean = every case + row passes on the unmutated tree. run = clean first, then each selected mutant, then the sources
 restored + the driver's sha256 = the clean one. rc 0 = all as recorded; 1 = a difference; 2 = usage."""
 from __future__ import annotations
@@ -384,7 +384,7 @@ def outcomes(argv: list[str], prefix: str) -> dict[str, bool]:
 
 
 def failing(family: str) -> tuple[set[str], int]:
-    found = outcomes([sys.executable, "-I", f"tests/store/model/{family}-cases.py", ".lake/build/bin/fvapi", ".lake/blind"],
+    found = outcomes([sys.executable, "-I", f"tests/store/model/{family}-cases.py", ".lake/build/bin/fvapi", "."],
                      f"{family}-case")
     if family in SEAMS:
         found |= outcomes([f".lake/build/bin/fvapi-store-{family}-seam"], f"{family}-seam")

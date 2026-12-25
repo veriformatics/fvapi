@@ -9,7 +9,7 @@ paths:
 
 # SW-N26 starts + memory (`tests/store/model/{n26-start.py,n26-memory.py,n26-memory-plants.sh}`; contract `docs/contracts/U4A-storewalk-n26.md` v3.1)
 
-- Starts: on vflab from the repo root, blind tree at `.lake/blind`: `python3 -I tests/store/model/n26-start.py DRIVER .lake/blind
+- Starts: on vflab from the repo root (`.` = the blind tree): `python3 -I tests/store/model/n26-start.py DRIVER .
   [S1 … S12]`; rc 0 = every selected case passed, 1 = a case failed, 2 = usage. Expected chunk sizes = `largest`, an independent
   count of the canonical replies over a twin capture's own items. S3 (45,491 links) ≈ 17 min: the fixture import is quadratic
   (`Fixture.nodeId`, storewalk contract "OUT OF BATCH X5–X6"); the rest ≈ minutes. S12 = a transfer id is never used twice, across
@@ -17,7 +17,7 @@ paths:
 - Firing record: driver 99ba4fc1 (lane 575bebf5) S1–S12 PASS; driver dc196b41 S1–S11 PASS, S12 FAIL ("a released id stays dead:
   actual='ok' expected='error'"); the eager start `~/gate/fvapi-n26s-f96fb254` FAILS S1 S5 S6 S7 S9 S10 S11 (S2 S4 S8 = unchanged
   behavior).
-- Memory (measured, never proved: user ruling "Finish it, measure memory"; table erratum E-A59): `n26-memory.py DRIVER .lake/blind
+- Memory (measured, never proved: user ruling "Finish it, measure memory"; table erratum E-A59): `n26-memory.py DRIVER .
   [--resident] [--short] [--fail S,…] [SERIES …]` | `n26-memory.py selftest`; exact form = sudo bpftrace through
   `fresh-observe.py` (`.claude/rules/observer.md`), vflab alone; resident form = a smoke test on any host
   (`MIMALLOC_PURGE_DELAY=0`, else freed memory hides a planted buffer). Its docstring = quantities, grade, cells. Registered run = the

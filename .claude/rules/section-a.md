@@ -19,7 +19,7 @@ paths:
   codecs refuse first; twin identities; values at 2^53 - 1 + past it; malformed groups; C09 alias refs), in process on
   hand-built states: twin = frozen = the expectation read off the contract. A5's 4 malformed-group rows + A8's 3 invalid-state
   rows assert the violated validity premise, the twin's verdict on them = INFO (the twins' domain = valid serial prestates).
-- Run (vflab, repo root, blind tree at `.lake/blind`): `python3 -I tests/store/model/aN-cases.py DRIVER .lake/blind [T…]`;
+- Run (vflab, repo root = the blind tree): `python3 -I tests/store/model/aN-cases.py DRIVER . [T…]`;
   `lake build fvapi-store-aN-seam && .lake/build/bin/fvapi-store-aN-seam`; rc 0 = every row passed, 1 = a red, 2 = usage.
 - Mutants: `python3 -I tests/store/model/section-a-mutants.py list | clean [FAMILY …] | run [FAMILY | NAME …]` = 81 single-site
   source variants, each patched into the workspace, built (driver + seam), run against its family's cases + seam, restored

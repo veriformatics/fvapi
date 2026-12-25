@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# E-A40 plants (contract docs/contracts/U4A-ea40.md, T4), on vflab from the repo root with the blind tree at .lake/blind:
+# E-A40 plants (contract docs/contracts/U4A-ea40.md, T4), on vflab from the repo root (the blind tree):
 # each plant = one exact replacement (anchor count 1) in the envelope, the queue or the driver, built, then the check that
 # owns it must fail + name it: a scenario of active-terms.py | a cell of active-work.py. First the same scenarios + cells
 # pass unplanted. The files + the driver's sha256 are restored. rc 0 = clean passes + every plant fired.
@@ -19,9 +19,9 @@ build() { lake build fvapi fvapi-store-active-probe > "$T/build.log" 2>&1 || { t
 # shellcheck disable=SC2329
 directory() { "$B/fvapi-store-active-probe" directory 1 1024 1025 2049; }
 # shellcheck disable=SC2329
-terms() { python3 -I tests/store/model/active-terms.py "$B/fvapi-store-active-probe" .lake/blind "$@"; }
+terms() { python3 -I tests/store/model/active-terms.py "$B/fvapi-store-active-probe" . "$@"; }
 # shellcheck disable=SC2329
-memory() { python3 -I tests/store/model/active-work.py "$B/fvapi-store-active-probe" "$B/fvapi" .lake/blind "$@"; }
+memory() { python3 -I tests/store/model/active-work.py "$B/fvapi-store-active-probe" "$B/fvapi" . "$@"; }
 clean() {
   "$@" > "$T/clean.log" 2>&1 && return
   echo "clean $*: failed"; grep FAIL "$T/clean.log" | head -5 | cut -c1-400; fail=1

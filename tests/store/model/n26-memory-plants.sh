@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SW-N26 memory plants (contract docs/contracts/U4A-storewalk-n26.md, Memory), on vflab from the repo root with the blind
-# tree at .lake/blind: each plant = exact replacements (anchor count 1) in the shipped driver, built apart from it, run
+# SW-N26 memory plants (contract docs/contracts/U4A-storewalk-n26.md, Memory), on vflab from the repo root (the blind
+# tree): each plant = exact replacements (anchor count 1) in the shipped driver, built apart from it, run
 # through n26-memory.py --short: the named series must show the signal (the last cell's peak over the first's by more than
 # the span, on valid cells), the others stay flat. The files + the driver's sha256 are restored. rc 0 = every plant fired
 # and stayed inside its series; a planted build failure = not fired. Every cell's row is printed.
@@ -37,7 +37,7 @@ run() {
   local -a series
   IFS=, read -ra series <<< "$2${3:+,$3}"
   shift 3
-  python3 -I tests/store/model/n26-memory.py "$T/$name" .lake/blind "$@" --fail "$failing" "${series[@]}" 2>&1
+  python3 -I tests/store/model/n26-memory.py "$T/$name" . "$@" --fail "$failing" "${series[@]}" 2>&1
   rc=$?
   echo "plant $name $* rc=$rc"
   [ "$rc" -eq 0 ] || fail=1

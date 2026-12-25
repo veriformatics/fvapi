@@ -12,7 +12,7 @@ from pathlib import Path
 
 driver, out = Path(sys.argv[1]), Path(sys.argv[2])
 # The blind suite lives outside this tree until U4A close: load it by path, never by static import.
-sys.path.insert(0, sys.argv[3] if len(sys.argv) > 3 else ".lake/blind")
+sys.path.insert(0, sys.argv[3] if len(sys.argv) > 3 else ".")
 World = importlib.import_module("TestsU4.model").World
 canonical = importlib.import_module("TestsU4.oracle").canonical
 configure = importlib.import_module("TestsU4.oracle").configure
