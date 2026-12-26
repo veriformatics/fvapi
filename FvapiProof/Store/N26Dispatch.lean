@@ -357,6 +357,7 @@ theorem frame_cost (S : StreamedSha) (r : ObserveReply.Inline) :
       some (r.frame.1, (r.denote.2.map fun a => a.data.size).sum) := by
   obtain ⟨complete, header, size⟩ := frame_size S r
   unfold DevTransfer.pageCost
+  simp only [FvapiProof.Json.Size.printSize_eq]
   rw [header, size]
 
 theorem observe_frame (S : StreamedSha) (shape : FvapiSpec.Store.Formats.Sha256Output32)

@@ -218,3 +218,5 @@ import FvapiProof.Store.FrozenDriverExact
 import FvapiProof.Store.FrozenRun
 import FvapiProof.Store.Claims
 import FvapiSpec.Store.Review2
+import FvapiProof.Store.NativeKernel
+import FvapiProof.Store.NativeRun

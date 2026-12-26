@@ -46,9 +46,8 @@ def printMembersExtra : List (String × Value) → Charge
   | (k, v) :: ms => times (strCells k) cell + printExtra v + printMembersExtra ms
 end
 
-/-- `print v` = `printTo .empty v`: the buffer grows from the shared empty array exactly as
-`List.toByteArray` does (capacity 2(cap + 1)), plus `printExtra`. -/
-def printCharge (v : Value) : Charge := toByteArrayCharge (print v).size + printExtra v
+/-- `print v` = `printTo .empty v`: the buffer grown by pushes, plus `printExtra`. -/
+def printCharge (v : Value) : Charge := bufferCharge (print v).size + printExtra v
 
 /-- `n` `lean_array_push`es onto an object-array accumulator. -/
 def arrayPushes (acc : Acc) : Nat → Charge × Acc
@@ -71,12 +70,12 @@ def pairwiseCharge (n : Nat) : Charge := times n (closure 1)
 /-- `kindOfName s` (`find?`, Schema.c): the hit's `some`. -/
 def kindOfNameCharge (s : String) : Charge := if (kindOfName s).isSome then box1 else {}
 
-/-- `instDecidableGenericValue` (Codec.c): `print v`, the in-place `bytesMatch` (no allocation),
-then — once the bytes match — the envelope schema, then `requires`' lookup + string list +
-`Pairwise`. -/
+/-- `instDecidableGenericValue` (Codec.c): `print v`, the runtime's buffer comparison (no
+allocation), then — once the bytes match — the envelope schema, then `requires`' lookup + string
+list + `Pairwise`. -/
 def genericValueCharge (bytes : Bytes) (v : Value) : Charge :=
   printCharge v +
-    if bytes ≠ (print v).data.toList then {} else
+    if bytes ≠ print v then {} else
       denotesCharge (envelopeSchema .object) v +
         if ¬ Denotes (envelopeSchema .object) v then {} else
           memberCharge v "requires" + stringListCharge (arrayAt v "requires") +
@@ -210,19 +209,18 @@ def decodePayloadCharge (payload : Kind → Value → Charge) (expected : Kind) 
       if kind ≠ expected then {} else
         memberCharge v "payload" + payload expected (field v "payload")
 
-/-- `decodeRecord expected bytes` (Codec.c): the input copy (`toByteArray`), `Json.decode`, then
+/-- `decodeRecord expected bytes` (Codec.c): `Json.decode`, then
 `GenericValue` and `decodePayload`; every failure is a closed constant. -/
 def decodeRecordCharge (payload : Kind → Value → Charge) (expected : Kind) (bytes : Bytes) :
     Charge :=
-  let raw := bytes.toByteArray
-  toByteArrayCharge bytes.length + decodeCharge raw +
-    match Fvapi.Json.decode raw with
+  decodeCharge bytes +
+    match Fvapi.Json.decode bytes with
     | .error _ => {}
     | .ok value =>
       genericValueCharge bytes value +
         if GenericValue bytes value then decodePayloadCharge payload expected value else {}
 
-/-- `readObject sha256 ref source` (Codec.c): validity, `List.lengthTR`, the digest, then per
+/-- `readObject sha256 ref source` (Codec.c): validity, the size, the digest, then per
 space. A blob's `ObjectValue.blob` reuses the reference cell (caller-held in the DFS: charged), its
 `ok` the source cell unless the caller still holds the source (`held`: the DFS miss path keeps it
 for `push`). A record frees the source cell, builds `ObjectValue.record` (kind byte) and reuses
@@ -236,8 +234,8 @@ def readObjectCharge (payload : Kind → Value → Charge) (ref : ObjectRef) (so
     match source with
     | .io .. => ctor 3 + box1
     | .bytes bytes =>
-      if bytes.length ≠ ref.bytes then {} else
-        sha256Charge bytes.length +
+      if bytes.size ≠ ref.bytes then {} else
+        sha256Charge +
           if sha256 bytes ≠ ref.digest then {} else
             match ref with
             | .blob _ => box1 + (if held then box1 else {})
@@ -256,7 +254,7 @@ def readFresh (ref : ObjectRef) (source : SourceRead) : Bool :=
   match source with
   | .io .. => decide ref.Valid
   | .bytes bytes =>
-    decide ref.Valid && bytes.length == ref.bytes && sha256 bytes == ref.digest &&
+    decide ref.Valid && bytes.size == ref.bytes && sha256 bytes == ref.digest &&
       match ref with
       | .blob _ => false
       | .record r => match decodeRecord r.kind bytes with

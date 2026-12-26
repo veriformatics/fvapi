@@ -1,0 +1,516 @@
+fault/init/S00/ENOENT	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/ENOTDIR	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/ELOOP	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/EISDIR	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/EXDEV	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/EIO	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/ENOSPC	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/EACCES	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/eintr64	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S00/eintr65	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/ENOENT	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/ENOTDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/ELOOP	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/EISDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/EXDEV	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/EIO	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/ENOSPC	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/EACCES	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/eintr64	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S01/eintr65	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S02/EEXIST	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S02/EIO	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S02/ENOSPC	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S02/EACCES	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S02/EINTR	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/EEXIST	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/EIO	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/ENOSPC	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/EACCES	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/eintr64	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S03/eintr65	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S05/EIO	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S05/ENOSPC	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S05/EACCES	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S05/eintr64	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S05/eintr65	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/EIO	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/ENOSPC	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/EACCES	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/eintr64	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/eintr65	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/short	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/zero	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S07/reset	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S08/EIO	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S08/ENOSPC	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S08/EACCES	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S08/eintr64	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S08/eintr65	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S09/EIO	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S09/ENOSPC	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S09/EACCES	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S09/EINTR	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EEXIST	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EXDEV	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/ENOSYS	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EINVAL	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/ENOTSUP	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EIO	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/ENOSPC	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EACCES	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S10/EINTR	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EEXIST	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EXDEV	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/ENOSYS	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EINVAL	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/ENOTSUP	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EIO	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/ENOSPC	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EACCES	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S11/EINTR	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S12/EIO	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S12/ENOSPC	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S12/EACCES	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S12/EINTR	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S14/EIO	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S14/ENOSPC	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S14/EACCES	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S14/eintr64	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S14/eintr65	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/EAGAIN	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/EIO	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/ENOSPC	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/EACCES	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/eintr64	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S15/eintr65	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/EIO	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/ENOSPC	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/EACCES	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/eintr64	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/eintr65	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/short	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/zero	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/init/S16/reset	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/ENOENT	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/ENOTDIR	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/ELOOP	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/EISDIR	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/EXDEV	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/EIO	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/ENOSPC	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/EACCES	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/eintr64	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S00/eintr65	S00,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/ENOENT	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/ENOTDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/ELOOP	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/EISDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/EXDEV	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/EIO	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/ENOSPC	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/EACCES	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/eintr64	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S01/eintr65	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/ENOENT	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/ENOTDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/ELOOP	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/EISDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/EXDEV	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/EIO	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/ENOSPC	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/EACCES	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/eintr64	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S04/eintr65	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S05/EIO	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S05/ENOSPC	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S05/EACCES	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S05/eintr64	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S05/eintr65	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/EIO	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/ENOSPC	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/EACCES	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/eintr64	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/eintr65	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/short	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/zero	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S06/reset	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S09/EIO	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S09/ENOSPC	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S09/EACCES	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S09/EINTR	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S14/EIO	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S14/ENOSPC	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S14/EACCES	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S14/eintr64	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S14/eintr65	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/EAGAIN	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/EIO	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/ENOSPC	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/EACCES	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/eintr64	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S15/eintr65	S15,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/EIO	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/ENOSPC	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/EACCES	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/eintr64	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/eintr65	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/short	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/zero	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/open/S16/reset	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/ENOENT	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/ENOTDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/ELOOP	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/EISDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/EXDEV	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/EIO	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/ENOSPC	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/EACCES	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/eintr64	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S01/eintr65	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S02/EEXIST	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S02/EIO	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S02/ENOSPC	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S02/EACCES	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S02/EINTR	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/EEXIST	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/EIO	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/ENOSPC	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/EACCES	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/eintr64	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S03/eintr65	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/ENOENT	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/ENOTDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/ELOOP	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/EISDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/EXDEV	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/EIO	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/ENOSPC	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/EACCES	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/eintr64	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S04/eintr65	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S05/EIO	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S05/ENOSPC	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S05/EACCES	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S05/eintr64	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S05/eintr65	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/EIO	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/ENOSPC	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/EACCES	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/eintr64	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/eintr65	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/short	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/zero	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S06/reset	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/EIO	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/ENOSPC	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/EACCES	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/eintr64	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/eintr65	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/short	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/zero	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S07/reset	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S08/EIO	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S08/ENOSPC	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S08/EACCES	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S08/eintr64	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S08/eintr65	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S09/EIO	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S09/ENOSPC	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S09/EACCES	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S09/EINTR	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EEXIST	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EXDEV	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/ENOSYS	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EINVAL	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/ENOTSUP	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EIO	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/ENOSPC	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EACCES	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S10/EINTR	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EEXIST	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EXDEV	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/ENOSYS	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EINVAL	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/ENOTSUP	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EIO	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/ENOSPC	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EACCES	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S11/EINTR	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S12/EIO	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S12/ENOSPC	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S12/EACCES	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S12/EINTR	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S13/EIO	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S13/ENOSPC	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S13/EACCES	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S13/EINTR	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S14/EIO	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S14/ENOSPC	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S14/EACCES	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S14/eintr64	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S14/eintr65	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/EIO	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/ENOSPC	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/EACCES	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/eintr64	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/eintr65	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/short	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/zero	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/batch/S16/reset	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/ENOENT	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/ENOTDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/ELOOP	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/EISDIR	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/EXDEV	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/EIO	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/ENOSPC	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/EACCES	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/eintr64	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S01/eintr65	S01,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S02/EEXIST	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S02/EIO	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S02/ENOSPC	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S02/EACCES	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S02/EINTR	S02,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/EEXIST	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/EIO	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/ENOSPC	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/EACCES	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/eintr64	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S03/eintr65	S03,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/ENOENT	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/ENOTDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/ELOOP	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/EISDIR	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/EXDEV	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/EIO	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/ENOSPC	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/EACCES	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/eintr64	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S04/eintr65	S04,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S05/EIO	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S05/ENOSPC	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S05/EACCES	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S05/eintr64	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S05/eintr65	S05,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/EIO	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/ENOSPC	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/EACCES	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/eintr64	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/eintr65	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/short	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/zero	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S06/reset	S06,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/EIO	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/ENOSPC	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/EACCES	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/eintr64	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/eintr65	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/short	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/zero	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S07/reset	S07,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S08/EIO	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S08/ENOSPC	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S08/EACCES	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S08/eintr64	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S08/eintr65	S08,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S09/EIO	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S09/ENOSPC	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S09/EACCES	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S09/EINTR	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EEXIST	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EXDEV	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/ENOSYS	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EINVAL	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/ENOTSUP	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EIO	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/ENOSPC	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EACCES	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S10/EINTR	S10,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EEXIST	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EXDEV	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/ENOSYS	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EINVAL	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/ENOTSUP	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EIO	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/ENOSPC	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EACCES	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S11/EINTR	S11,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S12/EIO	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S12/ENOSPC	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S12/EACCES	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S12/EINTR	S12,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S13/EIO	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S13/ENOSPC	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S13/EACCES	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S13/EINTR	S13,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S14/EIO	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S14/ENOSPC	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S14/EACCES	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S14/eintr64	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S14/eintr65	S14,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/EIO	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/ENOSPC	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/EACCES	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/eintr64	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/eintr65	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/short	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/zero	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/drain/S16/reset	S16,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/close/S09/EIO	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/close/S09/ENOSPC	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/close/S09/EACCES	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/close/S09/EINTR	S09,S17,E-A68	wrong retry, verdict, observation, release or reopen at first/middle/last
+fault/target/secondary	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/device	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/huge	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/long	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/short	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/delay	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/target/close-secondary	S05,S06,S09,S17,E-A65	wrong guard, capture or cleanup precedence
+fault/replace-after-effect	S13,K11	rename returning errno after effect treated as rollback
+engine/wave-1-1	N3,R8,O9,E-A77	nonserial answers, torn page or stale CURRENT
+engine/wave-3-2	N3,R8,O9,E-A77	nonserial answers, torn page or stale CURRENT
+engine/wave-8-8	N3,R8,O9,E-A77	nonserial answers, torn page or stale CURRENT
+engine/wave-17-6	N3,R8,O9,E-A77	nonserial answers, torn page or stale CURRENT
+engine/wave-64-8	N3,R8,O9,E-A77	nonserial answers, torn page or stale CURRENT
+engine/audit/C02/full/staged	R8,E-A80,C02,P17	own generated audit treated as required external source
+engine/audit/C02/full/own	R8,E-A80,C02,P17	own generated audit treated as required external source
+engine/audit/C02/open/staged	R8,E-A80,C02,P17	own generated audit treated as required external source
+engine/audit/C02/open/own	R8,E-A80,C02,P17	own generated audit treated as required external source
+engine/audit/C04/full/staged	R8,E-A80,C04,P17	own generated audit treated as required external source
+engine/audit/C04/full/own	R8,E-A80,C04,P17	own generated audit treated as required external source
+engine/audit/C04/open/staged	R8,E-A80,C04,P17	own generated audit treated as required external source
+engine/audit/C04/open/own	R8,E-A80,C04,P17	own generated audit treated as required external source
+engine/full-sources	R8,C01-C10,E-A80	wrong serial effects with explicit audit sources
+engine/all-kinds	R8,C01-C10,E-A80	incomplete domain, own-audit source or serial receipt drift
+engine/config	R8,C20,C25	invalid profile touched storage, same-process duplicate acquired LOCK
+engine/inbox-entries	R8,E-A77	singleton releases its entry too early
+engine/inbox-bytes	R8,E-A77	inbox ignores bytes, rejects equality or leaks charge
+engine/sources	R8,E-A77	cross-ticket loan, alias, reviving cancellation or refusal
+engine/alone	R8,E-A81,C06	preparing admission on wrong root or overtaking prior work
+engine/time	R8	time regression or lost persisted floor
+engine/tail	R9,E-A70	write limit used at startup, or checkpoint on no-op
+order/rename-noreplace	N4,O2,O5,V14,V15	missing dependency, directory or final barrier
+order/link-unlink	N4,O2,O5,V14,V15	missing dependency, directory or final barrier
+power/rename-noreplace	K00-K10,E-A69,E-A75	refusing complete old root or losing durable/in-flight history
+power/link-unlink	K00-K10,E-A69,E-A75	refusing complete old root or losing durable/in-flight history
+power/adoption-rename-noreplace	K04,K08,E-A69	unsealed replacement lost after adoption or required too early
+power/adoption-link-unlink	K04,K08,E-A69	unsealed replacement lost after adoption or required too early
+process/rename-noreplace	K06,K07,K10,K12	SIGKILL loses acknowledged prefix or selects orphan
+process/link-unlink	K06,K07,K10,K12	SIGKILL loses acknowledged prefix or selects orphan
+process/repeated-adoption	K04,K08,E-A69	crashes during adoption erase durable prefix
+process/lock	S15,R1	lock released early, retained after death or replaced
+files/blobs/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blobs/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blobs/file	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blobs/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/records/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/records/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/records/file	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/records/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/root/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/root/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/root/file	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/shard/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/shard/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/shard/file	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/shard/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/tmp/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/tmp/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/tmp/file	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/tmp/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/LOCK/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/LOCK/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/LOCK/directory	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/LOCK/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/directory	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/shorter	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/longer	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/CURRENT/altered	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/directory	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/shorter	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/longer	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/generation/altered	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/symlink	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/fifo	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/directory	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/missing	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/shorter	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/longer	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/blob/altered	P04,S04,E-A65,E-A68,E-A76	wrong-kind or damaged path accepted, hung or repaired
+files/reuse/rename-noreplace/equal	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/reuse/rename-noreplace/short	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/reuse/rename-noreplace/altered	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/reuse/link-unlink/equal	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/reuse/link-unlink/short	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/reuse/link-unlink/altered	E-A64,E-A65,K05	overwrite, prefix equality or omitted reuse barrier
+files/foreign	E-A76,K09	speculative existence probe or repeated init
+files/unsupported	P04c,K11	unsupported generation silently adopted
+files/late-mismatch	E-A65	known length mismatch masks late IO
+files/close-drain	E-A73	suffix publication or lock-first cleanup
+fixture/import	E-A67,E-A72,E-A74	reset run, lost source or followed link
+fixture/large	E-A78,E-A79	aggregate export cap or live reread
+fixture/cleanup	E-A72,S09,S17	export masks first failure, leaks or poisons
+cursor/race-room	R8,O9,C23	binding before the deciding hold, leaked reader or missed close
+cursor/race-expiry	R8,O9,C23	binding before the deciding hold, leaked reader or missed close
+cursor/race-overflow	R8,O9,C23	binding before the deciding hold, leaked reader or missed close
+cursor/race-freed	R8,O9,C23	binding before the deciding hold, leaked reader or missed close
+cursor/race-close	R8,O9,C23	binding before the deciding hold, leaked reader or missed close
+cursor/cursor_bytes	C22,C23,R8	uncharged read or wrong resource
+cursor/pinned_bytes	C22,C23,R8	uncharged read or wrong resource
+cursor/binding	V13,C22,C23,C24,R6	retry rebinds context, extends expiry or follows current root
+cursor/collisions	D06,O9	missed collision, extra demand or dropped handle
+cursor/max	E-A22,C23	overflow late, false final or entropy spent
+cursor/poison	C25,R8	new pin granted or old continuation lost after poison
+owner/turns	R8,E-A77	cancel or refusal extends collection turn
+owner/completion	R8,E-A80,D06	stale supplied or omitted basis; incorrect id collision
+owner/ids	O9,D06,C21	entropy failure poisons or consumes an extra candidate
+owner/prefix-ok	N3,E-A71,E-A77	queued suffix overtaken, lost or misclassified
+owner/prefix-failure	N3,E-A71,E-A77	queued suffix overtaken, lost or misclassified
+owner/close-prepare	N3,R8,C25	accept after closing, lose accepted work or leak waiting entry
+owner/close-commit	N3,R8,C25	accept after closing, lose accepted work or leak waiting entry
+owner/close-cancel	N3,R8,C25	accept after closing, lose accepted work or leak waiting entry
+owner/fault-create	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-stat	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-sync	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-close	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-rename	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-replace	S17,R8,N3	release before barrier, wrong poison or rollback
+owner/fault-barrier	S17,R8,N3	release before barrier, wrong poison or rollback
+order/held-init	S09,S14,K06,K08	response before required syscall returned
+order/held-open	S09,S14,K06,K08	response before required syscall returned
+order/held-batch	S09,S14,K06,K08	response before required syscall returned
+order/held-drain	S09,S14,K06,K08	response before required syscall returned
+order/held-close	S09,S14,K06,K08	response before required syscall returned
+order/batch-frame	R11,E-A66	batch sized at H rather than all-outcome ceiling
+order/batch-boundary	R11,E-A41b,E-A66	threshold depends on later entropy
+fixture/paged-ledger	E-A67c,E-A74	transfer or event identity reset across import
+fixture/invalid	V08a,E-A67	partial fixture written before import validation
+links/nul	E-A67b,V08a,V09	embedded NUL truncated or accepted
+links/4096	E-A67b,V08a,V09	byte ceiling checked after creation
+links/4095	E-A67b,V08a,V09	legal boundary dropped or rewritten
+links/late-limit	E-A67b,V08a,V09	late ENAMETOOLONG misclassified
+links/late-io	E-A67b,V08a,V09	ordinary setup error called unrepresentable
+links/normal-open	E-A67b,V08a,V09	native read confused with fixture export
+links/usage	E-A67b,V08a,V09	invalid transport treated as host failure
+links/model	E-A67b,V08a,V09	native constraints leaked into model
+links/raw-loose-inline	E-A67b,V08a,V09,E-A24b	omitted raw link, wrong scope or partial export
+links/raw-loose-paged	E-A67b,V08a,V09,E-A24b	omitted raw link, wrong scope or partial export
+links/raw-selected-inline	E-A67b,V08a,V09,E-A24b	omitted raw link, wrong scope or partial export
+links/raw-selected-paged	E-A67b,V08a,V09,E-A24b	omitted raw link, wrong scope or partial export
+drain/replay	E-A66b,E-A60,E-A43,V11	reply ceiling ignored or detached suffix lost
+drain/mixed	E-A66b,E-A60,E-A43,V11	count shortcut instead of type ceilings
+drain/wide39	E-A66b,E-A60,E-A43,V11	39 widest tickets split
+drain/kinds39	E-A66b,E-A60,E-A43,V11	early cut across ten command types
+drain/tight	E-A66b,E-A60,E-A43,V11	small admitted reply arena charged twice
+drain/count	E-A66b,E-A60,E-A43,V11	count bound ignored
+drain/close	E-A66b,E-A60,E-A43,V11	close uses another prefix rule
+drain/batch	E-A66b,E-A60,E-A43,V11	explicit batch split or changed E-A60 guards

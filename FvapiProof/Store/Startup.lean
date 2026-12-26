@@ -84,7 +84,8 @@ theorem current_read_exact (source : SourceRead) (result : Except ReadError Fvap
       cases h
       rfl
   | bytes bytes =>
-    change (Fvapi.Store.decodeCurrent bytes).mapError C.error = result ↔ CurrentRead _ result
+    change (Fvapi.Store.decodeCurrent (FvapiSpec.StoreModel.fromBytes bytes)).mapError C.error =
+      result ↔ CurrentRead _ result
     constructor
     · intro h
       exact CurrentRead.bytes ((FvapiProof.Store.Formats.decode_current_exact bytes result).mp h)

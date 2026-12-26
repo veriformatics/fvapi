@@ -17,8 +17,8 @@ theorem bind_ok {ε α β : Type} {x : Except ε α} {k : α → Except ε β} {
 
 /-- Import: every version binding names its window's directory (`fixturePersistence` builds each
 window's stable version by `filter (parent == window)` and no pending version). -/
-theorem fixture_owned {nodes : List FixtureNode} {p : Persistence}
-    (ran : fixturePersistence nodes = .ok p) : VersionsOwned p := by
+theorem fixture_owned {nodes : List FixtureNode} {used : Nat} {p : Persistence}
+    (ran : fixturePersistence nodes used = .ok p) : VersionsOwned p := by
   simp only [fixturePersistence] at ran
   split at ran
   · first
@@ -35,8 +35,8 @@ theorem fixture_owned {nodes : List FixtureNode} {p : Persistence}
   exact hb.2
 
 /-- The imported tables project to the frozen imported persistence. -/
-theorem import_exact {nodes : List FixtureNode} {p : Persistence}
-    (ran : fixturePersistence nodes = .ok p) : (Tables.ofPersistence p).project = p :=
+theorem import_exact {nodes : List FixtureNode} {used : Nat} {p : Persistence}
+    (ran : fixturePersistence nodes used = .ok p) : (Tables.ofPersistence p).project = p :=
   project_ofPersistence p (fixture_owned ran)
 
 theorem install_owned (before : ModelIO.MachineOf Persistence) (image : Image) :

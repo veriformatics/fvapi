@@ -55,7 +55,7 @@ private def stage (dir : System.FilePath) : IO (CandidateData × List Staged) :=
     let name := ((path.parent.bind (·.fileName)).getD "") ++ path.fileName.getD "?"
     let raw ← IO.FS.readBinFile path
     if parts.contains "blobs" then
-      match data.putBlob sha256 raw.toList with
+      match data.putBlob sha256 raw with
       | .ok (next, r) =>
         unless r.digest.hex == name do fail s!"blob {name} staged as {r.digest.hex}"
         data := next

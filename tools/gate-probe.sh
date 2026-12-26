@@ -329,6 +329,24 @@ plant_blind_dropped() {
     sed -i 's/^            evidence = Evidence()$/            if case is cases[-1]:\n                break\n            evidence = Evidence()/' TestsU4/suite.py
 }
 probe tests-u4-dropped plant_blind_dropped "MISSING " blind_cases
+# tests-u4-native: a case that needs the simulated store without its row, and a row whose case passes, are named.
+native_cases() {
+    lake build fvapi >/dev/null 2>&1 &&
+        python3 -I tests/store/blind.py .lake/build/bin/fvapi --native --case '^(G|S16)-'
+}
+plant_native_unlisted() { sed -i '/^S16-before-cut-/d' tests/store/native/model-only.tsv; }
+probe tests-u4-native-unlisted plant_native_unlisted "FAIL S16-before-cut-" native_cases
+plant_native_excused() { printf 'G-exact-genesis-current-binary\tcut\n' >>tests/store/native/model-only.tsv; }
+probe tests-u4-native-excused plant_native_excused "PASS G-exact-genesis-current-binary" native_cases
+# tests-u4n: a case that fails, and a case that the inventory does not list, are named.
+engine_cases() {
+    lake build fvapi fvapi-store-engine-host >/dev/null 2>&1 &&
+        python3 -I -B TestsU4N/suite.py --case '^engine/config$'
+}
+plant_u4n_red() { sed -i 's/^            case\.run(t)$/            raise Failure("planted")/' TestsU4N/suite.py; }
+probe tests-u4n-red plant_u4n_red "FAIL engine/config planted" engine_cases
+plant_u4n_unlisted() { sed -i '/^engine\/config\t/d' TestsU4N/cases.tsv; }
+probe tests-u4n-unlisted plant_u4n_unlisted "cases.tsv inventory drift" engine_cases
 blind_records() { python3 -I -B TestsU4/check_evidence.py "$1" --baseline "$1"; }
 plant_blind_unproved() { sed -i 's/"G-exact-genesis-current-binary"/"G-exact-genesis-current-unproved"/' TestsU4/cases_codec.py; }
 probe tests-u4-evidence plant_blind_unproved "red evidence covers the exact current inventory" \
@@ -448,7 +466,7 @@ probe fanout-unbound plant_unbound "SHARD bound" fanout_stage
 plant_failfast() { sed -i 's/^      fail-fast: false$/      fail-fast: true/' .github/workflows/gate.yml; }
 probe fanout-failfast plant_failfast "fail-fast false" fanout_stage
 # fanout: a fuzz target without its weekly campaign.
-plant_fuzz_matrix() { sed -i 's/, fsync-actions\]$/]/' .github/workflows/fuzz.yml; }
+plant_fuzz_matrix() { sed -i 's/, files-actions\]$/]/' .github/workflows/fuzz.yml; }
 probe fanout-fuzz plant_fuzz_matrix "fuzz.yml matrix targets" fanout_stage
 
 # deps: a pinned tool without a dependency-table row.
@@ -485,9 +503,19 @@ probe fsync-lifecycle plant_fsync_lifecycle "explicit close did not persist clos
     bash tests/fsync/native.sh
 probe fsync-asan plant_fsync_asan "AddressSanitizer" bash tests/fsync/native.sh
 
+# tests-store: the store's file calls — a close that keeps the descriptor's number, an open that fails without
+# giving its owner back.
+plant_store_close() {
+    sed -i '/^LEAN_EXPORT lean_obj_res fvapi_files_close/,/^}/s/^    file->fd = -1;$/    (void)0;/' c/fvapi_store.c
+}
+plant_store_leak() { sed -i 's/^        fvapi_file_free(file);$/        (void)file;/' c/fvapi_store.c; }
+probe store-lifecycle plant_store_close "store lifecycle: a second close" bash tests/store/native/lifecycle.sh
+probe store-leak plant_store_leak "LeakSanitizer" bash tests/store/native/lifecycle.sh
+
 # fuzz-replay: each target's property holds its committed corpus — the JSON printer loses a minus
-# sign, the wire query joins items with `;`, an encoded response gains a byte, the SHA-256 core hashes
-# a block too many, the writer guard loses its closed flag: each failure names its input. A read one
+# sign, the wire query joins items with `;`, an encoded response gains a byte, a stored record passes in
+# another print, the SHA-256 core hashes a block too many, the writer guard loses its closed flag, a closed
+# file keeps its number: each failure names its input. A read one
 # byte past the input that leaves the digest right = AddressSanitizer's alone.
 fuzz_target() { FVAPI_FUZZ_TARGET="$1" bash -c 'source tools/gate.sh; fuzz_replay'; }
 plant_fuzz_json() { sed -i 's/let out := if n < 0 then out.push 0x2D else out$/let out := out/' Fvapi/Json/Print.lean; }
@@ -500,6 +528,9 @@ probe fuzz-wire-request plant_fuzz_request "rc 134 at tests/fuzz/wire-request/" 
     fuzz_target wire-request
 probe fuzz-wire-response plant_fuzz_response "rc 134 at tests/fuzz/wire-response/" \
     fuzz_target wire-response
+plant_fuzz_object() { sed -i 's/^  bytes = Fvapi.Json.print v ∧ Denotes (envelopeSchema/  bytes = bytes ∧ Denotes (envelopeSchema/' Fvapi/Store/Codec.lean; }
+probe fuzz-store-object plant_fuzz_object "store-object: a record taken in another print" \
+    fuzz_target store-object
 probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c
@@ -507,6 +538,7 @@ plant_fuzz_asan() {
 probe fuzz-asan plant_fuzz_asan "AddressSanitizer" fuzz_target sha256
 probe fuzz-fsync plant_fsync_lifecycle "rc 134 at tests/fuzz/fsync-actions/" \
     fuzz_target fsync-actions
+probe fuzz-files plant_store_close "rc 134 at tests/fuzz/files-actions/" fuzz_target files-actions
 
 # fuzz-replay: an input past the per-input CPU bound fails, named (the harness spins 1.5 s of CPU on
 # it); so does one that blocks without spending CPU, past the wall bound (lowered to 2 s; it sleeps

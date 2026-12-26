@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [json-decode, wire-request, wire-response, sha256, fsync-actions]
+        target: [json-decode, wire-request, wire-response, store-object, sha256, fsync-actions, files-actions]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:

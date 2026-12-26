@@ -36,15 +36,15 @@ private def observedKeys (data : CandidateData) (command : Value) : List ObjectK
 
 private def sourceBytes (data : CandidateData) (key : ObjectKey) : Nat :=
   match data.observe key with
-  | .bytes bytes => bytes.length
+  | .bytes bytes => bytes.size
   | _ => 0
 
 private def decodedBytes (data : CandidateData) (key : ObjectKey) : Nat :=
   if key.space = .blob then 0 else
   match data.observe key with
-  | .bytes bytes => match Fvapi.Json.decode bytes.toByteArray with
-    | .ok value => valueBytes value + bytes.length
-    | .error _ => bytes.length
+  | .bytes bytes => match Fvapi.Json.decode bytes with
+    | .ok value => valueBytes value + bytes.size
+    | .error _ => bytes.size
   | _ => 0
 
 /-- E-A19 ownership: header/attachment copies, each owned source once, each decoded command
@@ -84,19 +84,19 @@ these: a generation drops `previous` from its members). A blob: no copy, no refe
 def recordView (observe : ObjectObservations) (key : ObjectKey) : Nat × List ObjectRef :=
   if key.space = .blob then (0, []) else
   match observe key with
-  | .bytes bytes => match Fvapi.Json.decode bytes.toByteArray with
+  | .bytes bytes => match Fvapi.Json.decode bytes with
     | .ok value =>
       let payload := field value "payload"
-      (valueBytes value + bytes.length, references payload ++ match payload with
+      (valueBytes value + bytes.size, references payload ++ match payload with
         | .obj members => referencesMembers members
         | _ => [])
-    | .error _ => (bytes.length, [])
+    | .error _ => (bytes.size, [])
   | _ => (0, [])
 
 /-- Stored length at `key` (0 when absent). -/
 def storedLength (observe : ObjectObservations) (key : ObjectKey) : Nat :=
   match observe key with
-  | .bytes bytes => bytes.length
+  | .bytes bytes => bytes.size
   | _ => 0
 
 /-- E-A54 (2) ownership witnesses of one command: the keys it observes at which one of its
@@ -115,7 +115,7 @@ backing stays with the staging owner (E-A54 (2)). Records + absent keys as `sour
 def ownedSource (observe : ObjectObservations) (owned : Std.HashSet ObjectKey) (key : ObjectKey) :
     Nat :=
   match observe key with
-  | .bytes bytes => if key.space == .blob && !owned.contains key then 0 else bytes.length
+  | .bytes bytes => if key.space == .blob && !owned.contains key then 0 else bytes.size
   | _ => 0
 
 /-- Per command: (observed keys, decoded copies, owned keys). -/

@@ -14,7 +14,8 @@ open private Fvapi.Store.DevRuntime.evaluatedBatch Fvapi.Store.DevRuntime.batchE
   Fvapi.Store.DevRuntime.lazyPage
   Fvapi.Store.DevRuntime.diagnosticRelease Fvapi.Store.DevRuntime.observe
   Fvapi.Store.DevRuntime.observeWith
-  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.acquireExport
+  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportAnswer
+  Fvapi.Store.DevRuntime.finishExport
   Fvapi.Store.DevRuntime.exportFixture Fvapi.Store.DevRuntime.noBlobs
   Fvapi.Store.DevRuntime.modelPage Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.readOperation
@@ -453,29 +454,9 @@ theorem modelInv_setModel {st st' : DevRuntime.State} {m : ModelIO.Machine} (inv
     rw [model]
     rfl
 
-theorem acquireExport_ok {m m' : ModelIO.Machine} {paths : List String}
-    {fault : Option RuntimeError} (ok : MachineOK m)
-    (ran : Fvapi.Store.DevRuntime.acquireExport m paths = .ok (m', fault)) : MachineOK m' := by
-  have start : MachineOK (ModelWriter.exportAcquisition m paths) := start_ok
-    (frame_ok ok rfl rfl rfl rfl rfl rfl rfl rfl ok.persistence)
-  unfold Fvapi.Store.DevRuntime.acquireExport at ran
-  split at ran
-  · rename_i done ranIs
-    cases ran
-    exact machineLaws.run_ok _ _ start ranIs
-  · cases ran
-  · cases ran
-  · rename_i failure failed ranIs
-    have failedOk := machineLaws.run_failed _ _ _ start ranIs
-    split at ran
-    · rename_i cleaned cleanIs
-      cases ran
-      exact machineLaws.run_ok _ _ (cleanup_ok failedOk) cleanIs
-    · rename_i cleaned cleanIs
-      cases ran
-      exact machineLaws.run_failed _ _ _ (cleanup_ok failedOk) cleanIs
-    · cases ran
-    · cases ran
+theorem acquisition_ok {m : ModelIO.Machine} {paths : List String} (ok : MachineOK m) :
+    MachineOK (ModelWriter.exportAcquisition m paths) :=
+  start_ok (frame_ok ok rfl rfl rfl rfl rfl rfl rfl rfl ok.persistence)
 
 end Machines
 
@@ -576,10 +557,10 @@ theorem importFixture_minv {st : DevRuntime.State} {config : DevConfig.Config}
     | (simp only [pure, Except.pure, Except.ok.injEq] at ran
        subst ran
        exact modelInv_setModel inv rfl
-         (frame_ok (fresh_ok (events := config.observationEvents)
-           (bytes := config.observationBytes) (windows := config.observationWindows)
-           cfg.temporaries) rfl rfl rfl rfl rfl rfl rfl rfl
-           (FvapiProof.Store.N22Fixture.import_runtime ‹DevFixture.decode _ _ = .ok _›).1)
+         (frame_ok (held_ok inv cfg (events := config.observationEvents)
+           (bytes := config.observationBytes) (windows := config.observationWindows))
+           rfl rfl rfl rfl rfl rfl rfl rfl
+           (FvapiProof.Store.N22Fixture.import_runtime ‹DevFixture.decode _ _ _ = .ok _›).1)
          rfl rfl rfl rfl rfl rfl)
 
 theorem installCut_minv {st : DevRuntime.State} {config : DevConfig.Config}
@@ -632,20 +613,28 @@ theorem crashOperation_minv {st : DevRuntime.State} {frame : DevProtocol.Frame}
          rw [same]
          exact ‹DevCrash.decode _ _ _ = .ok _›))
 
-/-- Model export: the acquisition machine replaces the held one (`acquireExport_ok`). -/
-theorem exportFixture_minv {st : DevRuntime.State} {root : SealedRoot}
-    {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
-    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : ModelInv r.state := by
-  unfold Fvapi.Store.DevRuntime.exportFixture at ran
+/-- An export's answer over the state its acquisition ended in. -/
+theorem exportAnswer_minv {resp r : DevRuntime.Response} {root : SealedRoot}
+    {nodes : List FixtureNode} {header : Fvapi.Json.Value} (inv : ModelInv resp.state)
+    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header = .ok r) :
+    ModelInv r.state := by
+  unfold Fvapi.Store.DevRuntime.exportAnswer at ran
   exits
   all_goals first
     | mclose inv
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact inv)
     | exact exportResponse_minv inv ran
-    | (have acquired := acquireExport_ok (inv.machine _ ‹_›) ‹_›
-       first
-         | mclose (modelInv_setModel inv rfl acquired rfl rfl rfl rfl rfl rfl)
-         | exact exportResponse_minv' ran
-             (modelInv_setModel inv rfl acquired rfl rfl rfl rfl rfl rfl))
+
+theorem finishExport_minv {resp r : DevRuntime.Response} {header : Fvapi.Json.Value}
+    (inv : ModelInv resp.state)
+    (ran : Fvapi.Store.DevRuntime.finishExport resp header = .ok r) : ModelInv r.state := by
+  unfold Fvapi.Store.DevRuntime.finishExport at ran
+  exits
+  all_goals first
+    | mclose inv
+    | exact exportAnswer_minv inv ran
 
 end Settings
 
@@ -673,6 +662,22 @@ theorem evaluate_minv {state : DevRuntime.State}
 theorem success_op (st : DevRuntime.State) (op : String) (v : Fvapi.Json.Value) :
     textAt (Fvapi.Store.DevRuntime.success st op v).header "op" = op :=
   ok_op op v
+
+/-- Model export: its acquisition is driven like any operation's program (E-A72). -/
+theorem exportFixture_minv {st : DevRuntime.State} {root : SealedRoot}
+    {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
+    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : ModelInv r.state := by
+  unfold Fvapi.Store.DevRuntime.exportFixture at ran
+  exits
+  all_goals first
+    | mclose inv
+    | exact exportResponse_minv inv ran
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact exportResponse_minv inv ‹_›)
+    | exact exportAnswer_minv (drive_minv ‹_› inv.view inv.view inv.config
+        (fun mixed => (by rw [success_op] at mixed; exact absurd mixed (by decide)))
+        (acquisition_ok (inv.machine _ ‹_›))) ran
 
 theorem opening_ok {m : ModelIO.Machine} {limits : Limits} (ok : MachineOK m) :
     MachineOK (ModelWriter.opening m limits) := by
@@ -1009,21 +1014,21 @@ theorem continueOperation_minv {st : DevRuntime.State} {header : Fvapi.Json.Valu
        have finished := finishOk _ _ _ resumed ‹_›
        exact finished)
 
-/-- `dispatchOperation`'s `continue` (its finish re-enters `closeStore` for a paused close). -/
+/-- `dispatchOperation`'s `continue` (its finish re-enters `closeStore` for a paused close, answers
+a stopped export). -/
 theorem continueClose_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
     {st : DevRuntime.State} {header : Fvapi.Json.Value} {r : DevRuntime.Response}
-    (ran : DevRuntime.ModelOps.continueOperation st header (fun pending response => do
-        if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-          Fvapi.Store.DevRuntime.closeStore response.state pending.request
-        else pure response) = .ok r)
+    (ran : DevRuntime.ModelOps.continueOperation st header DevRuntime.finishRun = .ok r)
     (inv : ModelInv st) : ModelInv r.state :=
   continueOperation_minv ran inv (fun p resp r' respInv fin => by
-    try dsimp only at fin
+    unfold DevRuntime.finishRun at fin
     split at fin
     · exact closeStore_minv shape respInv fin
-    · simp only [pure, Except.pure, Except.ok.injEq] at fin
-      subst fin
-      exact respInv)
+    · split at fin
+      · exact finishExport_minv respInv fin
+      · simp only [pure, Except.pure, Except.ok.injEq] at fin
+        subst fin
+        exact respInv)
 
 end Close
 
@@ -1206,7 +1211,7 @@ inductive SegmentCall (fuel₀ : Nat) (p₀ : DevRuntime.Deferred) (m₀ : Model
       SegmentCall fuel₀ p₀ m₀ (fuel + 1) p m → ModelIO.run m = .error (.operation e m') →
       m'.cleanupCompleted = false →
       SegmentCall fuel₀ p₀ m₀ fuel p (ModelIO.cleanup m' e
-        (["init", "open", "recover", "close"].contains (textAt p.request "op")))
+        (["init", "open", "recover", "close"].contains (textAt p.header "op")))
   | unacquired {fuel : Nat} {p : DevRuntime.Deferred} {m m' : ModelIO.Machine}
       {e : RuntimeError} :
       SegmentCall fuel₀ p₀ m₀ (fuel + 1) p m → ModelIO.run m = .ok m' →

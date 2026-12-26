@@ -63,7 +63,7 @@ synced stable image + two pending ones; `n` acknowledgments, accepted tickets + 
 counters. -/
 def build (n : Nat) : Except String DevTransfer.ObsSource := do
   let node (id i : Nat) : Inode :=
-    ⟨id, 1, .regular, List.replicate 10 (UInt8.ofNat (i % 251 + 1))⟩
+    ⟨id, 1, .regular, ⟨Array.replicate 10 (UInt8.ofNat (i % 251 + 1))⟩⟩
   let mut t := ModelTables.Tables.ofPersistence ModelIO.freshParent
   t ← stepE t (.createDirectory 5)
   for name in ["n0", "n1", "n2"] do

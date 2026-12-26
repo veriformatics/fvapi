@@ -1,3 +1,4 @@
+import FvapiProof.Bytes
 import FvapiProof.Store.Formats.Schema
 import FvapiProof.Store.Formats.Model
 
@@ -6,38 +7,39 @@ namespace FvapiProof.Store.Formats
 open FvapiSpec.Store.Formats
 
 open Fvapi.Json FvapiSpec.Store
+open FvapiSpec.StoreModel (toBytes fromBytes)
+
+@[simp] theorem size_from (bytes : Bytes) : (fromBytes bytes).size = bytes.length := rfl
 
 theorem json_decode_unique {bytes : Bytes} {left right : Value}
     (hl : FvapiSpec.Json.Outcome bytes (.ok left))
     (hr : FvapiSpec.Json.Outcome bytes (.ok right)) : left = right := by
-  have dl : Fvapi.Json.decode bytes.toByteArray = .ok left := by
-    apply (FvapiProof.Json.decode_exact _ _).mpr
-    simpa only [List.toList_data_toByteArray] using hl
-  have dr : Fvapi.Json.decode bytes.toByteArray = .ok right := by
-    apply (FvapiProof.Json.decode_exact _ _).mpr
-    simpa only [List.toList_data_toByteArray] using hr
+  have dl : Fvapi.Json.decode (fromBytes bytes) = .ok left :=
+    (FvapiProof.Json.decode_exact _ _).mpr hl
+  have dr : Fvapi.Json.decode (fromBytes bytes) = .ok right :=
+    (FvapiProof.Json.decode_exact _ _).mpr hr
   exact Except.ok.inj (dl.symm.trans dr)
 
 theorem generic_value_iff (bytes : Bytes) (v : Value)
-    (decoded : Fvapi.Json.decode bytes.toByteArray = .ok v) :
-    Fvapi.Store.GenericValue bytes v ↔ GenericEnvelope bytes v := by
-  have outcome : FvapiSpec.Json.Outcome bytes (.ok v) := by
-    simpa only [List.toList_data_toByteArray] using
-      (FvapiProof.Json.decode_exact _ _).mp decoded
+    (decoded : Fvapi.Json.decode (fromBytes bytes) = .ok v) :
+    Fvapi.Store.GenericValue (fromBytes bytes) v ↔ GenericEnvelope bytes v := by
+  have outcome : FvapiSpec.Json.Outcome bytes (.ok v) :=
+    (FvapiProof.Json.decode_exact _ _).mp decoded
   have valid := FvapiProof.Json.decode_valid _ _ decoded
   have shape := (schema_exact (Fvapi.Store.envelopeSchema .object) v).trans
     (by rw [envelope_schema])
   constructor
   · rintro ⟨same, fields, order⟩
-    exact ⟨outcome, valid, same.trans (FvapiProof.Json.print_exact v), shape.mp fields, order⟩
+    exact ⟨outcome, valid, (congrArg toBytes same).trans (FvapiProof.Json.print_exact v),
+      shape.mp fields, order⟩
   · rintro ⟨_, _, same, fields, order⟩
-    exact ⟨same.trans (FvapiProof.Json.print_exact v).symm, shape.mpr fields, order⟩
+    exact ⟨FvapiProof.Bytes.toList_inj.mp (same.trans (FvapiProof.Json.print_exact v).symm),
+      shape.mpr fields, order⟩
 
 theorem generic_decoded {bytes : Bytes} {v : Value} (h : GenericEnvelope bytes v) :
-    Fvapi.Json.decode bytes.toByteArray = .ok v ∧ Fvapi.Store.GenericValue bytes v := by
-  have decoded : Fvapi.Json.decode bytes.toByteArray = .ok v := by
-    apply (FvapiProof.Json.decode_exact _ _).mpr
-    simpa only [List.toList_data_toByteArray] using h.1
+    Fvapi.Json.decode (fromBytes bytes) = .ok v ∧ Fvapi.Store.GenericValue (fromBytes bytes) v := by
+  have decoded : Fvapi.Json.decode (fromBytes bytes) = .ok v :=
+    (FvapiProof.Json.decode_exact _ _).mpr h.1
   exact ⟨decoded, (generic_value_iff bytes v decoded).mpr h⟩
 
 theorem generic_unique {bytes : Bytes} {left right : Value}
@@ -131,9 +133,9 @@ theorem payload_outcome (expected : Fvapi.Store.Kind) {bytes : Bytes} {v : Value
 
 theorem decode_record_outcome (expected : Fvapi.Store.Kind) (bytes : Bytes) :
     EnvelopeOutcome (Convert.kind expected) bytes
-      ((Fvapi.Store.decodeRecord expected bytes).mapError Convert.error) := by
+      ((Fvapi.Store.decodeRecord expected (fromBytes bytes)).mapError Convert.error) := by
   unfold Fvapi.Store.decodeRecord
-  cases decoded : Fvapi.Json.decode bytes.toByteArray with
+  cases decoded : Fvapi.Json.decode (fromBytes bytes) with
   | error error =>
     dsimp only
     apply EnvelopeOutcome.generic
@@ -143,7 +145,7 @@ theorem decode_record_outcome (expected : Fvapi.Store.Kind) (bytes : Bytes) :
     cases accepted
   | ok value =>
     dsimp only
-    by_cases accepted : Fvapi.Store.GenericValue bytes value
+    by_cases accepted : Fvapi.Store.GenericValue (fromBytes bytes) value
     · simp only [ite_eq_left accepted]
       exact payload_outcome expected ((generic_value_iff bytes value decoded).mp accepted)
     · simp only [ite_eq_right accepted]
@@ -217,15 +219,15 @@ theorem payload_unsupported (expected : Fvapi.Store.Kind) {v : Value} {d : Decla
 
 theorem envelope_outcome_decoder {expected : Fvapi.Store.Kind} {bytes : Bytes}
     {result : Except ReadError Value} (h : EnvelopeOutcome (Convert.kind expected) bytes result) :
-    (Fvapi.Store.decodeRecord expected bytes).mapError Convert.error = result := by
+    (Fvapi.Store.decodeRecord expected (fromBytes bytes)).mapError Convert.error = result := by
   cases h with
   | generic absent =>
     unfold Fvapi.Store.decodeRecord
-    cases decoded : Fvapi.Json.decode bytes.toByteArray with
+    cases decoded : Fvapi.Json.decode (fromBytes bytes) with
     | error _ => rfl
     | ok value =>
       dsimp only
-      by_cases good : Fvapi.Store.GenericValue bytes value
+      by_cases good : Fvapi.Store.GenericValue (fromBytes bytes) value
       · exact False.elim (absent value ((generic_value_iff bytes value decoded).mp good))
       · simp [good, Except.mapError, Convert.error, Convert.stage]
   | unsupported generic unsupported =>
@@ -261,7 +263,7 @@ theorem envelope_outcome_decoder {expected : Fvapi.Store.Kind} {bytes : Bytes}
 
 theorem decode_record_exact (expected : Fvapi.Store.Kind) (bytes : Bytes)
     (result : Except ReadError Value) :
-    (Fvapi.Store.decodeRecord expected bytes).mapError Convert.error = result ↔
+    (Fvapi.Store.decodeRecord expected (fromBytes bytes)).mapError Convert.error = result ↔
       EnvelopeOutcome (Convert.kind expected) bytes result := by
   constructor
   · intro same
@@ -271,8 +273,8 @@ theorem decode_record_exact (expected : Fvapi.Store.Kind) (bytes : Bytes)
 
 theorem envelope_model_exact : FvapiSpec.StoreCoherence.EnvelopeModelExact := by
   intro expected bytes
-  refine ⟨(Fvapi.Store.decodeRecord (Convert.kindBack expected) bytes).mapError Convert.error,
-    ?_, ?_⟩
+  refine ⟨(Fvapi.Store.decodeRecord (Convert.kindBack expected)
+    (fromBytes bytes)).mapError Convert.error, ?_, ?_⟩
   · simpa only [kind_forward] using decode_record_outcome (Convert.kindBack expected) bytes
   · intro other accepted
     apply envelope_outcome_decoder
@@ -282,33 +284,34 @@ theorem envelope_model_exact : FvapiSpec.StoreCoherence.EnvelopeModelExact := by
 #print axioms envelope_model_exact
 
 theorem current_value_iff (bytes : Bytes) (v : Value)
-    (decoded : Fvapi.Json.decode bytes.toByteArray = .ok v) :
-    (bytes = (Fvapi.Json.print v).data.toList ∧ Fvapi.Store.Denotes Fvapi.Store.currentSchema v) ↔
+    (decoded : Fvapi.Json.decode (fromBytes bytes) = .ok v) :
+    (fromBytes bytes = Fvapi.Json.print v ∧ Fvapi.Store.Denotes Fvapi.Store.currentSchema v) ↔
       CurrentEncoding v bytes := by
-  have outcome : FvapiSpec.Json.Outcome bytes (.ok v) := by
-    simpa only [List.toList_data_toByteArray] using
-      (FvapiProof.Json.decode_exact _ _).mp decoded
+  have outcome : FvapiSpec.Json.Outcome bytes (.ok v) :=
+    (FvapiProof.Json.decode_exact _ _).mp decoded
   have valid := FvapiProof.Json.decode_valid _ _ decoded
   have shape := (schema_exact Fvapi.Store.currentSchema v).trans (by rw [current_schema])
   constructor
   · rintro ⟨same, fields⟩
-    exact ⟨outcome, valid, same.trans (FvapiProof.Json.print_exact v), shape.mp fields⟩
+    exact ⟨outcome, valid, (congrArg toBytes same).trans (FvapiProof.Json.print_exact v),
+      shape.mp fields⟩
   · rintro ⟨_, _, same, fields⟩
-    exact ⟨same.trans (FvapiProof.Json.print_exact v).symm, shape.mpr fields⟩
+    exact ⟨FvapiProof.Bytes.toList_inj.mp (same.trans (FvapiProof.Json.print_exact v).symm),
+      shape.mpr fields⟩
 
 theorem current_decoded {bytes : Bytes} {v : Value} (h : CurrentEncoding v bytes) :
-    Fvapi.Json.decode bytes.toByteArray = .ok v ∧
-      bytes = (Fvapi.Json.print v).data.toList ∧
+    Fvapi.Json.decode (fromBytes bytes) = .ok v ∧
+      fromBytes bytes = Fvapi.Json.print v ∧
         Fvapi.Store.Denotes Fvapi.Store.currentSchema v := by
-  have decoded : Fvapi.Json.decode bytes.toByteArray = .ok v := by
-    apply (FvapiProof.Json.decode_exact _ _).mpr
-    simpa only [List.toList_data_toByteArray] using h.1
+  have decoded : Fvapi.Json.decode (fromBytes bytes) = .ok v :=
+    (FvapiProof.Json.decode_exact _ _).mpr h.1
   exact ⟨decoded, (current_value_iff bytes v decoded).mpr h⟩
 
 theorem decode_current_outcome (bytes : Bytes) :
-    CurrentOutcome bytes ((Fvapi.Store.decodeCurrent bytes).mapError Convert.error) := by
+    CurrentOutcome bytes
+      ((Fvapi.Store.decodeCurrent (fromBytes bytes)).mapError Convert.error) := by
   unfold Fvapi.Store.decodeCurrent
-  cases decoded : Fvapi.Json.decode bytes.toByteArray with
+  cases decoded : Fvapi.Json.decode (fromBytes bytes) with
   | error _ =>
     apply CurrentOutcome.bad
     intro value encoding
@@ -317,7 +320,7 @@ theorem decode_current_outcome (bytes : Bytes) :
     cases accepted
   | ok value =>
     dsimp only
-    by_cases good : bytes = (Fvapi.Json.print value).data.toList ∧
+    by_cases good : fromBytes bytes = Fvapi.Json.print value ∧
         Fvapi.Store.Denotes Fvapi.Store.currentSchema value
     · simp only [ite_eq_left good]
       exact .ok ((current_value_iff bytes value decoded).mp good)
@@ -331,15 +334,15 @@ theorem decode_current_outcome (bytes : Bytes) :
 
 theorem current_outcome_decoder {bytes : Bytes} {result : Except ReadError Value}
     (h : CurrentOutcome bytes result) :
-    (Fvapi.Store.decodeCurrent bytes).mapError Convert.error = result := by
+    (Fvapi.Store.decodeCurrent (fromBytes bytes)).mapError Convert.error = result := by
   cases h with
   | bad absent =>
     unfold Fvapi.Store.decodeCurrent
-    cases decoded : Fvapi.Json.decode bytes.toByteArray with
+    cases decoded : Fvapi.Json.decode (fromBytes bytes) with
     | error _ => rfl
     | ok value =>
       dsimp only
-      by_cases good : bytes = (Fvapi.Json.print value).data.toList ∧
+      by_cases good : fromBytes bytes = Fvapi.Json.print value ∧
           Fvapi.Store.Denotes Fvapi.Store.currentSchema value
       · exact False.elim (absent value ((current_value_iff bytes value decoded).mp good))
       · simp [good, Except.mapError, Convert.error, Convert.stage]
@@ -349,7 +352,7 @@ theorem current_outcome_decoder {bytes : Bytes} {result : Except ReadError Value
     rfl
 
 theorem decode_current_exact (bytes : Bytes) (result : Except ReadError Value) :
-    (Fvapi.Store.decodeCurrent bytes).mapError Convert.error = result ↔
+    (Fvapi.Store.decodeCurrent (fromBytes bytes)).mapError Convert.error = result ↔
       CurrentOutcome bytes result := by
   constructor
   · intro same
@@ -359,8 +362,8 @@ theorem decode_current_exact (bytes : Bytes) (result : Except ReadError Value) :
 
 theorem current_model_exact : FvapiSpec.StoreCoherence.CurrentModelExact := by
   intro bytes
-  exact ⟨(Fvapi.Store.decodeCurrent bytes).mapError Convert.error, decode_current_outcome bytes,
-    fun _ accepted => current_outcome_decoder accepted⟩
+  exact ⟨(Fvapi.Store.decodeCurrent (fromBytes bytes)).mapError Convert.error,
+    decode_current_outcome bytes, fun _ accepted => current_outcome_decoder accepted⟩
 
 theorem make_envelope (kind : Fvapi.Store.Kind) (payload : Value) :
     Fvapi.Store.makeEnvelope kind payload = makeEnvelope (Convert.kind kind) payload := by
@@ -368,13 +371,13 @@ theorem make_envelope (kind : Fvapi.Store.Kind) (payload : Value) :
   rfl
 
 theorem encode_record_exact (kind : Fvapi.Store.Kind) (payload : Value) :
-    Fvapi.Store.encodeRecord kind payload =
+    toBytes (Fvapi.Store.encodeRecord kind payload) =
       FvapiSpec.Json.canonical (makeEnvelope (Convert.kind kind) payload) := by
   unfold Fvapi.Store.encodeRecord
-  rw [FvapiProof.Json.print_exact, make_envelope]
+  exact (FvapiProof.Json.print_exact _).trans (congrArg _ (make_envelope kind payload))
 
 theorem encode_current_exact (value : Value) :
-    Fvapi.Store.encodeCurrent value = FvapiSpec.Json.canonical value :=
+    toBytes (Fvapi.Store.encodeCurrent value) = FvapiSpec.Json.canonical value :=
   FvapiProof.Json.print_exact value
 
 #print axioms decode_current_exact
@@ -402,16 +405,18 @@ theorem read_object_outcome (hash : Hash) (ref : ObjectRef) (source : SourceRead
     | bytes bytes =>
       dsimp only [Convert.sourceBack]
       by_cases length : bytes.length = ref.bytes
-      · have length' : bytes.length = (Convert.objectBack ref).bytes := by
-          simpa only [object_bytes] using length
-        have lengthNot : ¬ bytes.length ≠ (Convert.objectBack ref).bytes := fun bad => bad length'
+      · have length' : (fromBytes bytes).size = (Convert.objectBack ref).bytes := by
+          simpa only [object_bytes, size_from] using length
+        have lengthNot : ¬ (fromBytes bytes).size ≠ (Convert.objectBack ref).bytes :=
+          fun bad => bad length'
         simp only [ite_eq_right lengthNot]
         by_cases digest : hash bytes = ref.digest
-        · have digest' : Convert.hashBack hash bytes = (Convert.objectBack ref).digest := by
+        · have digest' : Convert.hashBack hash (fromBytes bytes) =
+              (Convert.objectBack ref).digest := by
             simp only [Convert.hashBack, object_digest, digest_back_injective]
             exact digest
-          have digestNot : ¬ Convert.hashBack hash bytes ≠ (Convert.objectBack ref).digest :=
-            fun bad => bad digest'
+          have digestNot : ¬ Convert.hashBack hash (fromBytes bytes) ≠
+              (Convert.objectBack ref).digest := fun bad => bad digest'
           simp only [ite_eq_right digestNot]
           cases ref with
           | blob r => exact .blob rfl valid length digest
@@ -420,13 +425,14 @@ theorem read_object_outcome (hash : Hash) (ref : ObjectRef) (source : SourceRead
             rw [record_read_map]
             apply ObjectRead.record rfl valid length digest
             simpa only [kind_forward] using decode_record_outcome (Convert.kindBack r.kind) bytes
-        · have digest' : Convert.hashBack hash bytes ≠ (Convert.objectBack ref).digest := by
+        · have digest' : Convert.hashBack hash (fromBytes bytes) ≠
+              (Convert.objectBack ref).digest := by
             simp only [ne_eq, Convert.hashBack, object_digest, digest_back_injective]
             exact digest
           simp only [ite_eq_left digest']
           exact .digest valid length digest
-      · have length' : bytes.length ≠ (Convert.objectBack ref).bytes := by
-          simpa only [object_bytes] using length
+      · have length' : (fromBytes bytes).size ≠ (Convert.objectBack ref).bytes := by
+          simpa only [object_bytes, size_from] using length
         simp only [ite_eq_left length']
         exact .length valid length
   · have invalid : ¬ (Convert.objectBack ref).Valid :=
@@ -471,18 +477,20 @@ theorem object_outcome_decoder {hash : Hash} {ref : ObjectRef} {source : SourceR
     have valid' := (object_valid (.record r)).mpr valid
     have double : ¬ ¬ (Convert.objectBack (.record r)).Valid := fun bad => bad valid'
     simp only [ite_eq_right double, Convert.sourceBack, object_bytes]
-    have lengthNot : ¬ bytes.length ≠ ObjectRef.bytes (.record r) := fun bad => bad length
+    have lengthNot : ¬ (fromBytes bytes).size ≠ ObjectRef.bytes (.record r) :=
+      fun bad => bad length
     simp only [ite_eq_right lengthNot]
-    have digest' : Convert.hashBack hash bytes = (Convert.objectBack (.record r)).digest := by
+    have digest' : Convert.hashBack hash (fromBytes bytes) =
+        (Convert.objectBack (.record r)).digest := by
       simp only [Convert.hashBack, object_digest, digest_back_injective]
       exact digest
-    have digestNot : ¬ Convert.hashBack hash bytes ≠ (Convert.objectBack (.record r)).digest :=
-      fun bad => bad digest'
+    have digestNot : ¬ Convert.hashBack hash (fromBytes bytes) ≠
+        (Convert.objectBack (.record r)).digest := fun bad => bad digest'
     simp only [ite_eq_right digestNot]
     dsimp only [Convert.objectBack, Convert.recordBack]
     rw [record_read_map]
-    have decoded : (Fvapi.Store.decodeRecord (Convert.kindBack r.kind) bytes).mapError
-        Convert.error = output := by
+    have decoded : (Fvapi.Store.decodeRecord (Convert.kindBack r.kind)
+        (fromBytes bytes)).mapError Convert.error = output := by
       apply envelope_outcome_decoder
       simpa only [kind_forward] using outcome
     rw [decoded]

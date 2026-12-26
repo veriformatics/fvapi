@@ -176,14 +176,14 @@ def structuralCallerMatches (world : World) (founder : String) (item : CacheEntr
   match item.key.space with
   | .blob => true
   | .record =>
-    match Fvapi.Json.decode item.bytes.toByteArray with
+    match Fvapi.Json.decode item.bytes with
     | .error _ => false
     | .ok envelope =>
       match kindOfName (textAt envelope "kind") with
       | none => false
       | some kind =>
         if structuralKind kind then
-          (world.records ⟨kind, item.key.digest, item.bytes.length⟩).any fun payload =>
+          (world.records ⟨kind, item.key.digest, item.bytes.size⟩).any fun payload =>
             textAt payload "caller_id" == founder
         else true
 
@@ -193,8 +193,8 @@ def recordCheck (world : World) (ref : Value) (check : Value → Bool) : Bool :=
 def canonicalBlob? (world : World) (reference : Value) : Option Value := do
   let .blob ref ← objectRefOf reference | none
   let bytes ← world.bytes (.blob ref)
-  let .ok value := Fvapi.Json.decode bytes.toByteArray | none
-  if bytes = (Fvapi.Json.print value).data.toList then some value else none
+  let .ok value := Fvapi.Json.decode bytes | none
+  if bytes = Fvapi.Json.print value then some value else none
 
 def canonicalTargetNames (raw : Value) : List Value :=
   ((stringList (arrayAt (field raw "comparator") "targets")).eraseDups.mergeSort
@@ -228,11 +228,11 @@ def profileDetails? (world : World) (descriptor raw : Value) : Option Value := d
 def profileRaw? (hash : Hash) (world : World) (descriptor : Value) : Option Value := do
   let .blob ref ← objectRefOf (field (field descriptor "profile") "blob") | none
   let bytes ← world.bytes (.blob ref)
-  let .ok (.obj members) := Fvapi.Json.decode bytes.toByteArray | none
+  let .ok (.obj members) := Fvapi.Json.decode bytes | none
   let raw := Value.obj members
   if ¬ (numberAt raw "version" = 2 ∧ textAt raw "id" = textAt descriptor "profile_id" ∧
       textAt descriptor "profile_id" = "sha256:" ++
-        (hash (Fvapi.Json.print (.obj (members.filter fun kv => kv.1 != "id"))).data.toList).hex)
+        (hash (Fvapi.Json.print (.obj (members.filter fun kv => kv.1 != "id")))).hex)
     then none
   else profileDetails? world descriptor raw
 

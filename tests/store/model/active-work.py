@@ -7,9 +7,11 @@ DevRuntime.serve for each watched frame. Both plays must give the same replies. 
   it ran or was accepted: input + peak <= bound;
   the active bound refused it: peak <= limit + the peak of its cancelled twin (no analysis) + BOOT.
 A missing, doubled or foreign line, an unmeasured frame, another number of frames = a failure.
-Usage: active-work.py PROBE DRIVER BLIND [--told] [CELL | GROUP ...]   (default: every registered cell)
+Usage: active-work.py PROBE DRIVER BLIND [--told] [--native] [CELL | GROUP ...]   (default: every registered cell)
        active-work.py PROBE DRIVER BLIND --list
 --told = the probe's play alone, its outcomes held to the registered ones, nothing measured (never evidence).
+--native = the cells on real directories (below FVAPI_NATIVE_DIR): every kernel call of a run lies inside its frame's peak;
+the cells that ask for a simulated store (cuts, faults on request) are left out, those of `native/` played here alone.
 One JSON line per watched frame; per cell its smallest bound / (input + peak); the last line
 'active-work: cells=.. frames=.. failed=..'. rc 1 = a failure."""
 
@@ -32,12 +34,13 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-SERVE = "lp_fvapi_Fvapi_Store_DevRuntime_serve"
+SERVE = "lp_fvapi_Fvapi_Store_DevRuntime_"  # + the backend's step, + what the compiler specialized it for
 WRITERS = ("apply", "batch", "enqueue", "drain", "close", "continue")
 BUSY = {"tag": "busy", "resource": "batch_retained_bytes"}
 REFUSED = "busy:batch_retained_bytes"
 BOOT = 4096  # what an analysis builds before its first check
 REPLACED = 160  # the state + queue records an enqueue writes anew
+EVENT = 1024  # what one native call leaves in the run's log
 MIB = 1 << 20
 Commands = list[tuple[dict[str, Any], dict[str, Any]]]
 
@@ -79,16 +82,27 @@ def outcome(reply: dict[str, Any]) -> str:
     return " ".join(tag if n == 1 else f"{tag}*{n}" for tag, n in runs(tags)) or "ok"
 
 
+def step(exe: Path, native: bool) -> str:
+    """The function that answers one frame of the backend."""
+    stem = SERVE + ("Native_serve" if native else "serve")
+    found = [name for name in observe.symbols(str(exe)) if name.split("___at___")[0] == stem and not name.endswith("___boxed")]
+    if len(found) != 1:
+        raise SystemExit(f"active-work: {len(found)} functions {stem} in {exe}")
+    return found[0]
+
+
 class Stage:
     """The watched frames of one play."""
 
     def __init__(self, session: Any, exe: Path, probe: bool, measured: bool) -> None:
         self.session, self.exe, self.probe, self.measured, self.offset = session, str(exe), probe, measured, 0
+        self.step = step(exe, session.backend == "native") if measured else ""
         self.frames: list[dict[str, Any]] = []
         self.want: list[str] = []
         self.problems: list[str] = []
         self.sent: list[dict[str, Any]] = []
         self.medium = self.grown = 0
+        self.calls: list[int] = []
 
     def note(self, header: dict[str, Any], said: str, reply: dict[str, Any]) -> None:
         lines = self.lines(self.session.backend == "model") if self.probe else []
@@ -127,7 +141,7 @@ class Stage:
 
         with tempfile.TemporaryDirectory(prefix="active.") as work:
             out = str(Path(work) / "w.out")
-            proc, probes = observe.attach(self.session.process.pid, self.exe, [("serve", SERVE)], out) if self.measured else (None, 0)
+            proc, probes = observe.attach(self.session.process.pid, self.exe, [("serve", self.step)], out) if self.measured else (None, 0)
             self.session.send = logged
             try:
                 play()
@@ -161,7 +175,7 @@ class Scene(terms.Fleet):
         self.next = self.tape[self.spent:self.spent + 2]
         if header["op"] == "enqueue":
             self.tickets.append(header["ticket"])
-        if self.backend == "model" and header["op"] in ("batch", "drain"):  # a temporary name per new file
+        if self.backend != "pure" and header["op"] in ("batch", "drain"):  # a temporary name per new file
             self.names -= 24 + (3 if self.cheap else 10) * len(header.get("commands", self.waiting))
         return self.session.send(header).header, {}, None
 
@@ -186,7 +200,15 @@ class Scene(terms.Fleet):
     # ---- graded parts
 
     def watch(self, play: Callable[[], Any], *want: str) -> None:
+        if self.backend == "native" and self.names < 700 and not self.waiting:
+            self.refill()
+        self.fixed = True
         self.stage.watch(play, *want)
+        self.fixed = False
+
+    def restart(self) -> None:
+        super().restart()
+        self.stage.session, self.stage.offset = self.session, 0
 
     def singles(self, commands: Commands) -> None:
         for command in commands:
@@ -214,6 +236,17 @@ class Scene(terms.Fleet):
         self.frame(header)
 
     # ---- the model backend
+
+    def calls(self) -> int:
+        """How many calls this process has made; the pure backend makes none."""
+        counts = [] if self.backend == "pure" else self.session.send({"op": "observe"}).ok()["counts"]
+        return sum(item["attempts"] for item in counts)
+
+    def alone(self, play: Callable[[], Any], *want: str) -> None:
+        """A watched drain of a `flat` cell + how many calls it made: each leaves its event in the run's log."""
+        before = self.calls()
+        self.watch(play, *want)
+        self.stage.calls.append(self.calls() - before)
 
     def tried(self, call: str, role: str) -> int:
         """How often this machine has made the call so far: faults + cuts count from the first."""
@@ -243,15 +276,23 @@ class Scene(terms.Fleet):
     def close(self) -> None:
         if self.session.process.stdin is None:
             self.session.finish(assert_rc=False)
+            self.work.cleanup()
         else:
             super().close()
 
+    def refilled(self) -> None:
+        """Tapes a native store cannot run out of before the watched part ends."""
+        if self.backend == "native":
+            self.refill()
+
+    def drains(self, tag: str, number: int) -> list[str]:
+        """The outcomes of so many equal tickets, drained to the last."""
+        return [f"{tag}*{min(self.group, number - low)}" for low in range(0, number, self.group)]
+
     def imported(self, image: Any, orphan: Callable[[], dict[str, bytes]] = dict) -> None:
         """A new process over the image + the files `orphan` names once the ids to come are known."""
-        super().close()
-        self.scope = self.ctx.transport.Harness(self.exe, timeout=7200.0).session("model")
-        self.session = self.w.session = self.stage.session = self.scope.__enter__()
-        self.stage.offset = 0
+        self.place = self.place.with_name("imported")
+        self.restart()
         self.session.send(self.config()).ok()
         image.files |= orphan()
         image.import_into(self.session)
@@ -399,7 +440,8 @@ def refused_records(s: Scene) -> None:
 
 
 def refused_absent(s: Scene) -> None:
-    s.watch(lambda: s.batch([s.make("absent")] * 42), "!corrupt*42")
+    count = min(42, s.group)
+    s.watch(lambda: s.batch([s.make("absent")] * count), f"!corrupt*{count}")
 
 
 def refused_basis(s: Scene) -> None:
@@ -477,7 +519,9 @@ def batches(kind: str, *sizes: int) -> Callable[[Scene], None]:
     def play(s: Scene) -> None:
         s.cheap = True
         s.batch(s.mix(["same"], 1))
-        s.watch(lambda: [s.batch(s.mix([kind], size)) for size in sizes], *(said if size == 1 else f"{said}*{size}" for size in sizes))
+        s.group = 1024 if kind == "noop" else s.group
+        fitting = list(dict.fromkeys(min(size, s.group) for size in sizes))
+        s.watch(lambda: [s.batch(s.mix([kind], size)) for size in fitting], *(said if size == 1 else f"{said}*{size}" for size in fitting))
     return play
 
 
@@ -500,7 +544,7 @@ def leaf_full(s: Scene) -> None:
     long, singles = "x" * 65536, [s.update(row, *moves[(i + 1) % 2]) for i in range(5)]
     small = [s.said(f"q{i}") for i in range(64)]
     s.watch(lambda: s.singles(singles[:3]), *["updated"] * 3)
-    s.watch(lambda: (s.queued(small), s.drained()), *["pending"] * 64, "created*64")
+    s.watch(lambda: (s.queued(small), s.drained()), *["pending"] * 64, *s.drains("created", 64))
     s.watch(lambda: s.singles(singles[3:]), *["updated"] * 2)
     more = [s.said(long, note=long), s.wide(8)]  # its evidence names the generation it is admitted in
     s.watch(lambda: (s.queued(more), s.drained()), "pending", "pending", "created admitted")
@@ -602,6 +646,7 @@ def supplied_rows(s: Scene) -> None:
 
 def supplied_answer(s: Scene) -> None:
     base(s)
+    s.refilled()
     command = s.answered()
     s.watch(lambda: s.batch([(command, {})]), "answer")
 
@@ -623,11 +668,12 @@ def queue_noops(s: Scene) -> None:
 
 
 def queue_resolves(s: Scene) -> None:
-    """Resolutions that name their own audits, the last behind 256 others."""
-    s.batch(s.mix(["miss"], 257))
+    """Resolutions that name their own audits, the last behind 256 others (100 on a native store: 1,024 temporary names)."""
+    s.batch(s.mix(["miss"], 101 if s.backend == "native" else 257))
+    s.refilled()
     commands = [s.resolution(row, "r") for row in s.rows]
     s.queued(commands[:-1])
-    s.watch(lambda: (s.queued(commands[-1:]), s.drained()), "pending", "updated*257")
+    s.watch(lambda: (s.queued(commands[-1:]), s.drained()), "pending", *s.drains("updated", len(commands)))
 
 
 def queue_completions(s: Scene) -> None:
@@ -637,7 +683,7 @@ def queue_completions(s: Scene) -> None:
     s.drained()
     for word in ("one", "two"):
         commands = [s.said(word), s.said(word + word)]
-        s.watch(lambda c=commands: (s.queued(c), s.drained()), "pending", "pending", "created*2")
+        s.alone(lambda c=commands: (s.queued(c), s.drained()), "pending", "pending", "created*2")
         s.every("release-completion")
 
 
@@ -646,7 +692,7 @@ def queue_suffix(s: Scene) -> None:
     s.cheap = True
     for others in (1000, 0):
         s.queued([*s.mix(["request"], 1), *s.mix(["same"], others)])
-        s.watch(s.drain, "created")
+        s.alone(s.drain, "created")
         s.every("cancel")
         s.waiting, s.line = [], s.fresh()
 
@@ -660,6 +706,7 @@ def queue_close(s: Scene) -> None:
 def queue_tickets(s: Scene) -> None:
     """What each ticket leaves, once every kind has built the constants its first analysis keeps for good."""
     base(s)
+    s.refilled()  # those constants are a process's own
     kinds = ("request", "keyed", "miss", "claim", "admit", "hit", "issue", "noop")
     s.queued([s.make(kind) for kind in kinds])
     s.drained()
@@ -807,6 +854,16 @@ def model_ended(s: Scene) -> None:
     s.watch(lambda: s.ended({"op": "batch", "commands": [command]}), "ended")
 
 
+def native_failed(s: Scene) -> None:
+    """The directory of an object of 65,536 bytes takes no new name: the run ends, its temporary files are removed."""
+    command = s.said("x" * 65536)
+    image = importlib.import_module("TestsU4.image").genesis_image()
+    shard = s.place / Path(image.path(command[0]["context"]["content"])).parent
+    shard.mkdir(mode=0o500, parents=True, exist_ok=True)
+    shard.chmod(0o500)
+    s.watch(lambda: s.batch([command]), "!stopped")
+
+
 @dataclass
 class Cell:
     play: Callable[[Scene], None]
@@ -814,21 +871,22 @@ class Cell:
     refills: bool = False  # the history outlives one id tape: the probe itself is measured
     tickets: bool = False  # what an enqueue leaves is held to the queue's charge
     exact: bool = False  # the last frame again at a limit of its bound, then at one byte less
-    flat: bool = False  # two drains, beside 1,000 others, then beside none: the first peaks no higher, though the history grew
+    flat: bool = False  # two drains, beside 1,000 others, then beside none: the first peaks no higher, though the history grew; on native + an EVENT per call it makes more (a new store's first directories)
     slow: bool = False  # an hour or more under the observer: played when named
     model: bool = False  # on the model backend, its simulated files + events inside the peak (`medium` = what those files gained)
+    only: str = ""  # the one backend that plays it ("pure": `apply`, or a history whose reopening passes a run's observation limits, V15)
 
 
 ONE = {"batch_commands": 1}
 CELLS: dict[str, Cell] = {
-    "kinds/batch": Cell(kinds_batch, ONE), "kinds/apply": Cell(kinds_apply), "kinds/queue": Cell(kinds_queue, ONE), "kinds/one": Cell(kinds_one),
+    "kinds/batch": Cell(kinds_batch, ONE), "kinds/apply": Cell(kinds_apply, only="pure"), "kinds/queue": Cell(kinds_queue, ONE), "kinds/one": Cell(kinds_one),
     "refused/records": Cell(refused_records, ONE), "refused/absent": Cell(refused_absent), "refused/basis": Cell(refused_basis, ONE),
     "text/requests": Cell(text_requests, ONE), "text/bodies": Cell(text_bodies, ONE), "text/rows": Cell(text_rows, ONE), "text/reopened": Cell(text_reopened), "text/blobs": Cell(text_blobs, ONE),
     "batches/noops": Cell(batches("noop", 1, 16, 1024)), "batches/requests": Cell(batches("request", 2, 16, 64, 256)),
     "batches/replays": Cell(batches("same", 1, 64, 512)),
-    "leaf/first": Cell(grown_leaf(1), ONE), "leaf/half": Cell(grown_leaf(510), ONE), "leaf/full": Cell(leaf_full, {"batch_retained_bytes": 64 * MIB}),
+    "leaf/first": Cell(grown_leaf(1), ONE), "leaf/half": Cell(grown_leaf(510), ONE), "leaf/full": Cell(leaf_full, {"batch_retained_bytes": 64 * MIB}, only="pure"),
     "due/first": Cell(due_first, {"tail_operations": 1024}), "due/later": Cell(due_later, {"tail_operations": 40}),
-    "due/split": Cell(due_split, {"tail_operations": 2, **ONE}), "due/merge": Cell(due_merge, {"tail_operations": 3}, refills=True),
+    "due/split": Cell(due_split, {"tail_operations": 2, **ONE}), "due/merge": Cell(due_merge, {"tail_operations": 3}, refills=True, only="pure"),
     "attempts/some": Cell(attempts(0, 63, 510)), "attempts/leaf": Cell(attempts(1022), slow=True),
     "closure/wide": Cell(closure_wide, ONE), "closure/profile": Cell(closure_profile),
     "closure/deep": Cell(closure_deep(False), ONE, slow=True), "closure/same": Cell(closure_deep(True), ONE, slow=True),
@@ -841,8 +899,9 @@ CELLS: dict[str, Cell] = {
     "limit/byte": Cell(limit_byte, {"batch_retained_bytes": 1}), "limit/audit": Cell(limit_audit, {"batch_retained_bytes": MIB}), "limit/long": Cell(limit_long, {"batch_retained_bytes": 8 * MIB}),
     "limit/exact": Cell(limit_exact, exact=True),
     "model/kinds": Cell(model_kinds, ONE, model=True), "model/cold": Cell(model_cold, model=True), "model/batch": Cell(model_batch, model=True),
-    "model/queue": Cell(model_queue, {"batch_commands": 2}, model=True), "model/cut": Cell(model_cut, model=True),
-    "model/failed": Cell(model_failed, model=True), "model/bodies": Cell(model_bodies, model=True), "model/orphan": Cell(model_orphan, model=True), "model/origin": Cell(model_origin, model=True), "model/blob": Cell(model_blob(False), model=True), "model/reused": Cell(model_blob(True), model=True), "model/ended": Cell(model_ended, model=True),
+    "model/queue": Cell(model_queue, {"batch_commands": 2}, model=True), "model/cut": Cell(model_cut, model=True, only="model"),
+    "model/failed": Cell(model_failed, model=True, only="model"), "model/bodies": Cell(model_bodies, model=True), "model/orphan": Cell(model_orphan, model=True), "model/origin": Cell(model_origin, model=True), "model/blob": Cell(model_blob(False), model=True), "model/reused": Cell(model_blob(True), model=True), "model/ended": Cell(model_ended, model=True, only="model"),
+    "native/failed": Cell(native_failed, only="native"),
 }
 
 
@@ -859,14 +918,16 @@ def shapes() -> dict[str, tuple[str, int]]:
 
 
 SHAPES = shapes()
+LARGER = ("m4/W3", "m4/T1-op")  # their set-up = batches of 100: past what one native run takes (E-A66)
 
 
 # ---- plays + grades
 
-def played(name: str, ctx: Any, exe: Path, probe: bool, measured: bool, limits: dict[str, int]) -> Stage:
+def played(name: str, ctx: Any, exe: Path, probe: bool, measured: bool, native: bool, limits: dict[str, int]) -> Stage:
     if name in SHAPES:
         shape, x = m4.SHAPES[SHAPES[name][0]], SHAPES[name][1]
-        with ctx.transport.Harness(exe, timeout=7200.0).session("pure") as session:
+        with (tempfile.TemporaryDirectory(prefix="fvapi-active-", dir=os.environ.get("FVAPI_NATIVE_DIR")) as work,
+              ctx.transport.Harness(terms.launcher(exe, Path(work) / "store") if native else exe, timeout=7200.0).session("native" if native else "pure") as session):
             stage, fx = Stage(session, exe, probe, measured), m4.Fx(ctx, session, shape.config(x))
             commands = shape.build(fx, x)
             want: list[str] = []
@@ -881,7 +942,8 @@ def played(name: str, ctx: Any, exe: Path, probe: bool, measured: bool, limits: 
             stage.want = [frame["outcome"] for frame in stage.frames]
             return stage
     cell = CELLS[name]
-    scene = Scene(ctx, exe, probe, measured, {"tail_operations": 1024, **cell.limits, **limits}, "model" if cell.model else "pure")
+    backend = "native" if native else "model" if cell.model else "pure"
+    scene = Scene(ctx, exe, probe, measured, {"tail_operations": 1024, **cell.limits, **limits}, backend)
     try:
         cell.play(scene)
     finally:
@@ -928,26 +990,27 @@ def grade(name: str, told: Stage, seen: Stage, limit: int | None, tickets: bool 
         failed += bool(faults)
         print(json.dumps({**row, **({"FAIL": faults} if faults else {})}), flush=True)
     drains = [frame.get("peak", 0) for frame in seen.frames if frame["op"] == "drain"]
-    if flat and (len(drains) != 2 or drains[0] > drains[1]):
-        problems.append(f"the queue counts: drains {drains}")
+    more = max(0, seen.calls[0] - seen.calls[1]) if len(seen.calls) == 2 else 0
+    if flat and (len(drains) != 2 or drains[0] > drains[1] + EVENT * more):
+        problems.append(f"the queue counts: drains {drains}, calls {seen.calls}")
     for problem in problems:
         print(json.dumps({"cell": name, "FAIL": problem[:400]}), flush=True)
     return failed + len(problems), tight
 
 
-def run(name: str, ctx: Any, probe: Path, driver: Path) -> tuple[int, int]:
+def run(name: str, ctx: Any, probe: Path, driver: Path, native: bool) -> tuple[int, int]:
     """One cell → (watched frames, failures)."""
     cell, began = CELLS.get(name, Cell(kinds_batch)), time.monotonic()
     limit = {**cell.limits}.get("batch_retained_bytes")
-    exe = probe if cell.refills else driver
-    told = played(name, ctx, probe, True, False, {})
-    failed, tight = grade(name, told, played(name, ctx, exe, cell.refills, True, {}), limit, cell.tickets, cell.flat)
+    itself = cell.refills and not native
+    told = played(name, ctx, probe, True, False, native, {})
+    failed, tight = grade(name, told, played(name, ctx, probe if itself else driver, itself, True, native, {}), limit, cell.tickets, cell.flat)
     frames = len(told.frames)
     if cell.exact and told.frames[-1]["lines"]:
         bound = told.frames[-1]["lines"][0]["bound"]
         for less, wanted in ((0, told.want[-1]), (1, REFUSED)):
             again = {"batch_retained_bytes": bound - less}
-            first, second = played(name, ctx, probe, True, False, again), played(name, ctx, driver, False, True, again)
+            first, second = played(name, ctx, probe, True, False, native, again), played(name, ctx, driver, False, True, native, again)
             first.want[-1] = wanted
             more, _ = grade(f"{name}-{less}", first, second, bound - less)
             failed, frames = failed + more, frames + len(first.frames)
@@ -962,30 +1025,35 @@ def main(argv: list[str]) -> int:
     parser.add_argument("blind", type=Path)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--told", action="store_true")
+    parser.add_argument("--native", action="store_true")
     parser.add_argument("names", nargs="*")
     args = parser.parse_args(argv)
     known = [*CELLS, *SHAPES]
     if args.list:
         print("\n".join(known))
         return 0
-    chosen = [cell for cell in known if any(cell == name or cell.startswith(name + "/") for name in args.names)
+    playable = [cell for cell in known if (cell in SHAPES and not (args.native and cell in LARGER))
+                or cell in CELLS and (not CELLS[cell].only or (CELLS[cell].only == "native") == args.native)]
+    chosen = [cell for cell in playable if any(cell == name or cell.startswith(name + "/") for name in args.names)
               or not args.names and not (cell in CELLS and CELLS[cell].slow)]
     if not chosen or any(not any(cell == name or cell.startswith(name + "/") for cell in known) for name in args.names):
         print(f"active-work: unknown cells {args.names}", file=sys.stderr)
         return 2
     ctx, frames, failed = m4.hp.Ctx(str(args.blind)), 0, 0
+    if args.native:
+        m4.hp.BATCH = m4.STEP = 39  # as many commands with a row as one native batch takes (E-A66)
     for name in chosen:
         try:
             if args.told:
-                began, stage = time.monotonic(), played(name, ctx, args.probe.resolve(), True, False, {})
+                began, stage = time.monotonic(), played(name, ctx, args.probe.resolve(), True, False, args.native, {})
                 got = [frame["outcome"] for frame in stage.frames]
                 more, bad = len(got), int(got != stage.want or bool(stage.problems))
                 print(json.dumps({"cell": name, "s": round(time.monotonic() - began), "problems": stage.problems, "outcomes": runs(got),
                                   "bounds": [line.get("bound") for frame in stage.frames for line in frame["lines"]][:12],
                                   **({"FAIL": runs(stage.want)} if bad else {})}), flush=True)
             else:
-                more, bad = run(name, ctx, args.probe.resolve(), args.driver.resolve())
-        except Exception as error:  # noqa: BLE001 — one cell that cannot be played fails; the others still run
+                more, bad = run(name, ctx, args.probe.resolve(), args.driver.resolve(), args.native)
+        except (Exception, SystemExit) as error:  # noqa: BLE001 — one cell that cannot be played fails; the others still run
             print(json.dumps({"cell": name, "FAIL": repr(error)[:600]}), flush=True)
             more, bad = 0, 1
         frames, failed = frames + more, failed + bad

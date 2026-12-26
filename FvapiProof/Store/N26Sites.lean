@@ -80,7 +80,7 @@ theorem stop_pageCost (pending : Deferred) (machine : ModelIO.Machine) (stopId :
   unfold DevTransfer.pageCost ModelOps.stopHeader ObserveReply.Stop.header
   rw [completeHeader_object]
   simp only []
-  rw [← FvapiProof.Json.Size.printSize_eq, completed_size _ _ (by
+  rw [completed_size _ _ (by
     intro m inside
     simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
     rcases inside with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; decide))]
@@ -107,7 +107,7 @@ theorem observe_pageCost (observation : Value) (atts : List DevProtocol.Attachme
   unfold DevTransfer.pageCost DevRender.ok
   rw [completeHeader_object]
   simp only []
-  rw [← FvapiProof.Json.Size.printSize_eq, completed_size _ _ (by
+  rw [completed_size _ _ (by
     intro m inside
     simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
     rcases inside with rfl | rfl | rfl <;> (dsimp only; decide))]

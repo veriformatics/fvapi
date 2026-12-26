@@ -972,7 +972,7 @@ theorem windowCount_exact :
   rw [part t.files, part t.directories]
 
 theorem liveBytes_exact :
-    t.liveBytes = (t.project.live.inodes.map fun inode => inode.bytes.length).sum := by
+    t.liveBytes = (t.project.live.inodes.map fun inode => inode.bytes.size).sum := by
   unfold Core.liveBytes
   rw [keyedTotal_toList]
   simp only [Core.project, List.map_map]

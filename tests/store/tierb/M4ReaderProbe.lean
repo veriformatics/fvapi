@@ -92,13 +92,13 @@ private def limits : Limits := ⟨big, big, big, big, big, big, big, big, big, b
 /-- The exported store: CURRENT bytes + the object map (`manifest.txt` = `record|blob HEX` per file
 `HEX`). -/
 def loadStore (dir : System.FilePath) : IO (Bytes × Std.HashMap ObjectKey Bytes) := do
-  let current := (← IO.FS.readBinFile (dir / "CURRENT")).toList
+  let current ← IO.FS.readBinFile (dir / "CURRENT")
   let mut map : Std.HashMap ObjectKey Bytes := {}
   for line in ← IO.FS.lines (dir / "manifest.txt") do
     match line.splitOn " " with
     | [space, hex] =>
       map := map.insert ⟨if space = "blob" then .blob else .record, ⟨hex⟩⟩
-        (← IO.FS.readBinFile (dir / hex)).toList
+        (← IO.FS.readBinFile (dir / hex))
     | _ => pure ()
   return (current, map)
 

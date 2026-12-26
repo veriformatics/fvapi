@@ -122,7 +122,7 @@ theorem record_encoding_canonical (kind : Kind) (payload : Value) (bytes : Bytes
 
 theorem reencode_record (kind : Fvapi.Store.Kind) (payload : Value) (bytes : Bytes)
     (decoded : EnvelopeOutcome (FvapiSpec.Store.Formats.Convert.kind kind) bytes (.ok payload)) :
-    Fvapi.Store.encodeRecord kind payload = bytes := by
+    FvapiSpec.StoreModel.toBytes (Fvapi.Store.encodeRecord kind payload) = bytes := by
   have encoded : RecordEncoding (FvapiSpec.Store.Formats.Convert.kind kind) payload bytes := by
     cases decoded with
     | ok generic supported admissible => exact ⟨_, generic, supported, rfl, admissible⟩

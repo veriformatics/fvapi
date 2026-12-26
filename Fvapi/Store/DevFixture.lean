@@ -22,24 +22,24 @@ def schema : Schema := .record [required "op" (literal "import"),
   required "acknowledgments" (.array 0 maxNumber acknowledgmentSchema),
   required "blobs" (.array 0 1024 .object)]
 
-def decode (header : Value) (attachments : List DevProtocol.Attachment) :
+def decode (header : Value) (attachments : List DevProtocol.Attachment) (last : Nat := 0) :
     Except Unit (Persistence × List Acknowledgment) := do
   if ¬ Denotes schema header then throw ()
   let nodes ← (arrayAt header "nodes").mapM fun value => do
     let path := textAt value "path"
     if ¬ fixturePath path then throw ()
     match textAt value "kind" with
-    | "directory" => pure (FixtureNode.mk path .directory [])
+    | "directory" => pure (FixtureNode.mk path .directory .empty)
     | "symlink" => pure (FixtureNode.mk path .symlink
-        (textAt value "target").toUTF8.data.toList)
+        (textAt value "target").toUTF8)
     | _ =>
       let some attachment := attachments.find? (fun item => item.id == textAt value "data") |
         throw ()
-      pure (FixtureNode.mk path .regular attachment.data.data.toList)
+      pure (FixtureNode.mk path .regular attachment.data)
   let used := (arrayAt header "nodes").filterMap fun node =>
     (member node "data").bind Value.asStr?
   if ¬ attachments.all (fun attachment => attachment.id ∈ used) then throw ()
-  let persistence ← fixturePersistence nodes
+  let persistence ← fixturePersistence nodes last
   let acknowledgments := (arrayAt header "acknowledgments").map fun value =>
     Acknowledgment.mk (textAt value "ticket") (numberAt value "generation")
   return (persistence, acknowledgments)
@@ -62,11 +62,11 @@ def encode (nodes : List FixtureNode) (acknowledgments : Hist Acknowledgment) :
     match node.kind with
     | .directory => values := values.push (.object (base ++ [("kind", .str "directory")]))
     | .symlink =>
-      let target := String.fromUTF8! node.bytes.toByteArray
+      let target := String.fromUTF8! node.bytes
       values := values.push (.object (base ++ [("kind", .str "symlink"), ("target", .str target)]))
     | .regular =>
       let key := id (attachments.size + 1)
-      attachments := attachments.push ⟨key, node.bytes.toByteArray⟩
+      attachments := attachments.push ⟨key, node.bytes⟩
       values := values.push (.object (base ++ [("kind", .str "regular"), ("data", .str key)]))
   return (.object [("nodes", .arr values.toList),
     ("acknowledgments", .arr (acknowledgments.map acknowledgmentValue))], attachments.toList)
@@ -82,9 +82,9 @@ def rootNodes (root : SealedRoot) (data : CandidateData) (includeUnselected : Bo
       let path := String.intercalate "/" (((objectPath item.key).splitOn "/").take 2)
       if seen.contains path then (seen, paths) else (seen.insert path, path :: paths))
     (({} : Std.HashSet String), ([] : List String))).2.reverse
-  [⟨"LOCK", .regular, []⟩, ⟨"records", .directory, []⟩, ⟨"blobs", .directory, []⟩,
-    ⟨"tmp", .directory, []⟩, ⟨"CURRENT", .regular, root.current⟩] ++
-    (shardPaths.map fun path => ⟨path, .directory, []⟩) ++
+  [⟨"LOCK", .regular, .empty⟩, ⟨"records", .directory, .empty⟩, ⟨"blobs", .directory, .empty⟩,
+    ⟨"tmp", .directory, .empty⟩, ⟨"CURRENT", .regular, root.current⟩] ++
+    (shardPaths.map fun path => ⟨path, .directory, .empty⟩) ++
     cache.map (fun item => ⟨objectPath item.key, .regular, item.bytes⟩)
 
 /-- `image` nodes whose path a `selected` node has (path set: per-node list scans were O(n²)). -/

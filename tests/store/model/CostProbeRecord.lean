@@ -84,7 +84,7 @@ private def records (dir : System.FilePath) : IO (List (String × Kind × Bytes 
     if ← path.isDir then continue
     let raw ← IO.FS.readBinFile path
     if let some (kind, v) := recordKind raw then
-      out := out ++ [(path.fileName.getD "?", kind, raw.toList, v)]
+      out := out ++ [(path.fileName.getD "?", kind, raw, v)]
   return out
 
 def main (args : List String) : IO UInt32 := do
@@ -126,9 +126,8 @@ def main (args : List String) : IO UInt32 := do
     let p := field v "payload"
     row s!"decodeRecord.{label}" (← window bytes (decodeRecord kind) decoded)
       (decodeRecordCharge payloadAdmissibleCharge kind bytes)
-    let raw := bytes.toByteArray
-    row s!"decode.{label}" (← window raw Fvapi.Json.decode (fun r => match r with
-      | .ok _ => 1 | .error _ => 2)) (decodeCharge raw)
+    row s!"decode.{label}" (← window bytes Fvapi.Json.decode (fun r => match r with
+      | .ok _ => 1 | .error _ => 2)) (decodeCharge bytes)
     row s!"print.{label}" (← window v print ByteArray.size) (printCharge v)
     row s!"generic.{label}" (← window (bytes, v) (fun (b, v) => bit (decide (GenericValue b v))) id)
       (genericValueCharge bytes v)

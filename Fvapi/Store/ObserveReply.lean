@@ -37,14 +37,14 @@ def history {α : Type} (f : α → Items) (h : Hist α) : Items :=
 body) + the exact-byte index body → id. -/
 structure Bodies where
   list : Array (ObserveEmit.Sourced × Value) := #[]
-  index : Std.HashMap (List UInt8) String := {}
+  index : Std.HashMap Bytes String := {}
 
 namespace Bodies
 
 def add (b : Bodies) (inode : Inode) : Bodies :=
   if b.index.contains inode.bytes then b
   else
-    let body : ObserveEmit.Sourced := ⟨b.list.size + 1, inode.bytes, inode.bytes.length⟩
+    let body : ObserveEmit.Sourced := ⟨b.list.size + 1, ⟨inode.bytes, 0⟩, inode.bytes.size⟩
     ⟨b.list.push (body, ObserveEmit.metaOf body), b.index.insert inode.bytes body.id⟩
 
 /-- A file window's bodies: its stable image, then its pending images oldest first. -/
@@ -169,7 +169,7 @@ def Inline.header (r : Inline) (b : Bodies) : Emit :=
 def attachments : List (ObserveEmit.Sourced × Value) → Blocks
   | [] => .done
   | (body, _) :: rest => .bytes (ObserveEmit.line body) fun _ =>
-      .slice body.bytes body.length fun _ => attachments rest
+      .slice body.bytes.source body.bytes.start body.length fun _ => attachments rest
 
 /-- The reply's frame: its header's size (counted by a first pass over the same producer) + its
 bytes. -/

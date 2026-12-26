@@ -28,7 +28,7 @@ private def put (value : Value) (name : String) (replacement : Value) : Value :=
   | .obj members => .object ((name, replacement) :: members.filter (fun kv => kv.1 != name))
   | _ => value
 
-private def encoded (value : Value) : Bytes := (Fvapi.Json.print value).data.toList
+private def encoded (value : Value) : Bytes := Fvapi.Json.print value
 
 private def stateValue (root : SealedRoot) : Value := .object [
   ("store", .str root.state.store), ("founder", .str root.state.founder),
@@ -43,7 +43,7 @@ private def stateValue (root : SealedRoot) : Value := .object [
   ("audits", .arr (root.state.audits.map fun audit => .object [
     ("content", audit.context.content), ("payload", auditValue
       ⟨.requestContent, sha256 (encodeRecord .requestContent audit.context.content),
-        (encodeRecord .requestContent audit.context.content).length⟩ audit)])),
+        (encodeRecord .requestContent audit.context.content).size⟩ audit)])),
   ("answers", .arr (root.state.answers.map (answerValue root.data.address))),
   ("admissions", .arr (root.state.admissions.map Prod.snd)),
   ("deliveries", .arr (root.state.deliveries.map Prod.snd)),
@@ -126,8 +126,8 @@ private def provisionUnchanged (name : String) (before : SealedRoot) (data : Can
     result.data.cache == data.cache && result.remaining == entropy)
 
 private def context (initial : CandidateData) (route : String) (now : Nat)
-    (body : Bytes := [0, 255, 10]) (hash : Hash := sha256) : IO (CandidateData × Context) := do
-  let (data, empty) ← requireOk "empty" (initial.putBlob hash [])
+    (body : Bytes := ⟨#[0, 255, 10]⟩) (hash : Hash := sha256) : IO (CandidateData × Context) := do
+  let (data, empty) ← requireOk "empty" (initial.putBlob hash .empty)
   let (data, captures) ← requireOk "captures" (data.putBlob hash (encoded (.object [])))
   let (data, body) ← requireOk "body" (data.putBlob hash body)
   let content := Value.object [
@@ -144,10 +144,10 @@ private def typed (name : String) (reference : BlobRef) : Value :=
 
 private def profile (initial : CandidateData) (caller : String) :
     IO (CandidateData × AnyRecordRef) := do
-  let (data, binary) ← requireOk "profile_binary" (initial.putBlob sha256 [1])
-  let (data, runtime) ← requireOk "profile_runtime" (data.putBlob sha256 [2])
-  let (data, executable) ← requireOk "profile_executable" (data.putBlob sha256 [3])
-  let (data, source) ← requireOk "profile_source" (data.putBlob sha256 [4])
+  let (data, binary) ← requireOk "profile_binary" (initial.putBlob sha256 ⟨#[1]⟩)
+  let (data, runtime) ← requireOk "profile_runtime" (data.putBlob sha256 ⟨#[2]⟩)
+  let (data, executable) ← requireOk "profile_executable" (data.putBlob sha256 ⟨#[3]⟩)
+  let (data, source) ← requireOk "profile_source" (data.putBlob sha256 ⟨#[4]⟩)
   let targets := Value.arr [.str "A", .str "B"]
   let raw := Value.object [("version", .int 2),
     ("runtime", .object [("sha256", .str runtime.digest.hex)]),
@@ -178,8 +178,8 @@ private def profile (initial : CandidateData) (caller : String) :
     ("recorded_ms", .int 0)]))
 
 private def challenge (initial : CandidateData) : IO (CandidateData × AnyRecordRef) := do
-  let (data, challenge) ← requireOk "challenge_bytes" (initial.putBlob sha256 [12])
-  let (data, source) ← requireOk "source_bytes" (data.putBlob sha256 [13])
+  let (data, challenge) ← requireOk "challenge_bytes" (initial.putBlob sha256 ⟨#[12]⟩)
+  let (data, source) ← requireOk "source_bytes" (data.putBlob sha256 ⟨#[13]⟩)
   requireOk "challenge_descriptor" (data.putRecord sha256 .challenge (.object [
     ("caller_id", .str "founder"), ("format", .str "fvapi.challenge.v1"), ("version", .int 1),
     ("challenge", blobValue challenge), ("expected_source", blobValue source),
@@ -190,7 +190,7 @@ private def admission (initial : CandidateData) (generation : Nat)
     (profile challenge : AnyRecordRef)
     (now : Nat) : IO (CandidateData × Entry × Value × BlobRef) := do
   let identity : EntryId := ⟨"entry.synthetic", 1⟩
-  let (data, archive) ← requireOk "archive" (initial.putBlob sha256 [42])
+  let (data, archive) ← requireOk "archive" (initial.putBlob sha256 ⟨#[42]⟩)
   let (data, evidenceBlob) ← requireOk "evidenceBlob" (data.putBlob sha256 (encoded (.object [])))
   let target := Value.object [("spec_id", .str "spec.synthetic"),
     ("statement_digest", .str ("v1:" ++ String.ofList (List.replicate 64 '0'))),
@@ -273,13 +273,13 @@ private def corrupt (name : String) (bytes : Bytes) (observed : ObjectObservatio
     | .ok _ => false)
 
 private def single (bytes : Bytes) (number : Nat := 0) : Bytes × ObjectObservations × ObjectKey :=
-  let reference : AnyRecordRef := ⟨.generation, sha256 bytes, bytes.length⟩
+  let reference : AnyRecordRef := ⟨.generation, sha256 bytes, bytes.size⟩
   let key := objectKey (.record reference)
   (current reference number, (fun asked => if asked = key then .bytes bytes else .missing), key)
 
 private def refusalControls (genesis normal : SealedRoot) : IO Unit := do
   let key := objectKey (.record genesis.reference)
-  corrupt "current_shape" [0, 255] genesis.data.observe (.corrupt .current) []
+  corrupt "current_shape" ⟨#[0, 255]⟩ genesis.data.observe (.corrupt .current) []
   corrupt "missing_root" genesis.current (fun _ => .missing) (.corrupt .node) [key]
   corrupt "wrong_node" genesis.current (fun _ => .wrongNode) (.corrupt .node) [key]
   corrupt "root_io" genesis.current (fun _ => .io "read" 5 (some ("close", 9)))
@@ -288,7 +288,7 @@ private def refusalControls (genesis normal : SealedRoot) : IO Unit := do
     (current { genesis.reference with bytes := genesis.reference.bytes + 1 } 0)
     genesis.data.observe (.corrupt .length) [key]
   let .bytes bytes := genesis.data.observe key | throw (IO.userError "genesis bytes")
-  corrupt "digest_before_decode" genesis.current (fun _ => .bytes (bytes.map fun _ => 0))
+  corrupt "digest_before_decode" genesis.current (fun _ => .bytes ⟨bytes.data.map fun _ => 0⟩)
     (.corrupt .digest) [key]
   let (control, observed, rootKey) := single (encoded (.object []))
   corrupt "generic_envelope" control observed (.corrupt .genericEnvelope) [rootKey]
@@ -307,7 +307,7 @@ private def refusalControls (genesis normal : SealedRoot) : IO Unit := do
     throw (IO.userError "normal generation")
   let changed := put generation "catalog_revision" (.int (normal.state.counters.catalog + 1))
   let changedBytes := encodeRecord .generation changed
-  let reference : AnyRecordRef := ⟨.generation, sha256 changedBytes, changedBytes.length⟩
+  let reference : AnyRecordRef := ⟨.generation, sha256 changedBytes, changedBytes.size⟩
   let changedKey := objectKey (.record reference)
   let observed : ObjectObservations := fun asked =>
     if asked = changedKey then .bytes changedBytes else normal.data.observe asked
@@ -317,10 +317,10 @@ private def refusalControls (genesis normal : SealedRoot) : IO Unit := do
   let childBytes := encoded (.object [("format", .str "fvapi.store.v1"),
     ("kind", .str "history-node"), ("version", .int 2), ("requires", .arr []),
     ("payload", .object [])])
-  let childRef : AnyRecordRef := ⟨.historyNode, sha256 childBytes, childBytes.length⟩
+  let childRef : AnyRecordRef := ⟨.historyNode, sha256 childBytes, childBytes.size⟩
   let head := put (field generation "authority") "root" (refValue childRef)
   let generationBytes := encodeRecord .generation (put generation "authority" head)
-  let generationRef : AnyRecordRef := ⟨.generation, sha256 generationBytes, generationBytes.length⟩
+  let generationRef : AnyRecordRef := ⟨.generation, sha256 generationBytes, generationBytes.size⟩
   let parentKey := objectKey (.record generationRef)
   let childKey := objectKey (.record childRef)
   let ordered : ObjectObservations := fun asked =>
@@ -443,7 +443,7 @@ def main (args : List String) : IO Unit := do
   roundtrip "alternate_genesis" alternate
   let alternateHash : Hash := fun bytes =>
     let ordinary := sha256 bytes
-    match Fvapi.Json.decode bytes.toByteArray with
+    match Fvapi.Json.decode bytes with
     | .ok envelope =>
       if textAt envelope "kind" = "history-node" then ordinary
       else ⟨String.ofList ordinary.hex.toList.reverse⟩
@@ -523,8 +523,8 @@ def main (args : List String) : IO Unit := do
   let issued ← batch hit hit.data [.issue "founder" (put receipt "at_ms" (.int 12))] 12
   roundtrip "reference_issuance" issued
   let (data, ctx) ← context issued.data "check" 13
-  let (data, output) ← requireOk "check_output" (data.putBlob sha256 [90])
-  let (data, certificate) ← requireOk "check_certificate" (data.putBlob sha256 [91])
+  let (data, output) ← requireOk "check_output" (data.putBlob sha256 ⟨#[90]⟩)
+  let (data, certificate) ← requireOk "check_certificate" (data.putBlob sha256 ⟨#[91]⟩)
   let input : BlobRef := ⟨⟨textAt (field ctx.content "body") "sha256"⟩,
     numberAt (field ctx.content "body") "bytes"⟩
   let result := AnswerResult.check entry.identity "spec.synthetic" input output true true
@@ -570,11 +570,11 @@ def main (args : List String) : IO Unit := do
     else provisioned.data.observe key
   let (loaded, _) := startup sha256 limits provisioned.current observed
   expect "previous_generation_provenance_only" loaded.isOk
-  let binary : BlobRef := ⟨sha256 [0, 255, 10], 3⟩
+  let binary : BlobRef := ⟨sha256 ⟨#[0, 255, 10]⟩, 3⟩
   let loaded ← requireOk "binary_roundtrip" loaded
   expect "binary_bytes_preserved" (loaded.data.observe (objectKey (.blob binary)) =
-    SourceRead.bytes [0, 255, 10])
-  let model := ModelIO.fresh 65536 16777216 65536
+    SourceRead.bytes ⟨#[0, 255, 10]⟩)
+  let model : ModelIO.Machine := ModelIO.fresh 65536 16777216 65536
     ((List.range' 1 256).map fun n => .candidate (Fvapi.Hash.hex
       ((List.range 16).map fun index => UInt8.ofNat (n / 256 ^ (15 - index) % 256)).toByteArray))
   let initialized ← requireOk "model_init" (ModelIO.run

@@ -769,7 +769,7 @@ theorem source_le (R R' : Std.HashSet ObjectKey)
         by_cases cond : (k.space == .blob && !ownedF.contains k) = true
         · simp [cond]
         · simp only [cond, Bool.false_eq_true, ↓reduceIte]
-          have hlD : DevBudget.storedLength D k = b.length := by
+          have hlD : DevBudget.storedLength D k = b.size := by
             simp [DevBudget.storedLength, hD]
           rcases hk with hV | hV | hV
           · have hb : k.space = .blob := present.resolve_left (by rw [hV]; simp)

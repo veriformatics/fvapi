@@ -14,8 +14,8 @@ inductive Blocks where
   | bytes (b : ByteArray) (rest : Unit → Blocks)
   /-- A value's canonical text. It enters the block whole: for values of bounded size. -/
   | value (v : Value) (rest : Unit → Blocks)
-  /-- The first `n` bytes of a borrowed list. -/
-  | slice (l : List UInt8) (n : Nat) (rest : Unit → Blocks)
+  /-- The first `n` bytes of a borrowed buffer from `i` on. -/
+  | slice (b : ByteArray) (i n : Nat) (rest : Unit → Blocks)
 
 namespace Blocks
 
@@ -25,7 +25,7 @@ def size (total : Nat) : Blocks → Nat
   | .byte _ rest => size (total + 1) (rest ())
   | .bytes b rest => size (total + b.size) (rest ())
   | .value v rest => size (total + (print v).size) (rest ())
-  | .slice l n rest => size (total + min n l.length) (rest ())
+  | .slice b i n rest => size (total + min n (b.size - i)) (rest ())
 
 /-- The pending bytes, handed to the stream once they reach `limit`. -/
 @[inline] def flushed (output : IO.FS.Stream) (limit : Nat) (out : ByteArray) : IO ByteArray := do
@@ -34,9 +34,13 @@ def size (total : Nat) : Blocks → Nat
     return ByteArray.emptyWithCapacity limit
   return out
 
-def writeSlice (output : IO.FS.Stream) (limit : Nat) : List UInt8 → Nat → ByteArray → IO ByteArray
-  | b :: l, n + 1, out => do writeSlice output limit l n (← flushed output limit (out.push b))
-  | _, _, out => return out
+def writeSlice (output : IO.FS.Stream) (limit : Nat) (b : ByteArray) :
+    Nat → Nat → ByteArray → IO ByteArray
+  | _, 0, out => return out
+  | i, n + 1, out =>
+    if h : i < b.size then do
+      writeSlice output limit b (i + 1) n (← flushed output limit (out.push b[i]))
+    else return out
 
 /-- Writes the pending bytes `out`, then the blocks, about `limit` bytes at a time. -/
 def write (output : IO.FS.Stream) (limit : Nat) : Blocks → ByteArray → IO Unit
@@ -44,7 +48,8 @@ def write (output : IO.FS.Stream) (limit : Nat) : Blocks → ByteArray → IO Un
   | .byte b rest, out => do write output limit (rest ()) (← flushed output limit (out.push b))
   | .bytes b rest, out => do write output limit (rest ()) (← flushed output limit (out ++ b))
   | .value v rest, out => do write output limit (rest ()) (← flushed output limit (printTo out v))
-  | .slice l n rest, out => do write output limit (rest ()) (← writeSlice output limit l n out)
+  | .slice b i n rest, out => do
+    write output limit (rest ()) (← writeSlice output limit b i n out)
 
 end Blocks
 

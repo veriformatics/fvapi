@@ -386,6 +386,11 @@ theorem withLock_runtime (r : RuntimeInv t) (lock : Nat) :
     RuntimeInv ({ t with lock } : Core) := ⟨⟨r.single.inodes, r.single.files,
       r.single.directories, r.single.names, r.single.versions⟩, r.fileIds⟩
 
+/-- The direct root write (`ModelStore.withRoot`) keeps the invariant. -/
+theorem withRoot_runtime (r : RuntimeInv t) (root : Nat) :
+    RuntimeInv ({ t with root } : Core) := ⟨⟨r.single.inodes, r.single.files,
+      r.single.directories, r.single.names, r.single.versions⟩, r.fileIds⟩
+
 /-- The shipped step (`Tables.step` = `Core.step` + its WF witness) keeps the invariant. -/
 theorem tables_step_runtime {t t' : Tables} {op : PersistenceOp} (r : RuntimeInv t.core)
     (ran : Tables.step t op = .ok t') : RuntimeInv t'.core := by
@@ -399,6 +404,10 @@ theorem tables_step_runtime {t t' : Tables} {op : PersistenceOp} (r : RuntimeInv
 /-- The shipped lock write keeps the invariant. -/
 theorem tables_withLock_runtime {t : Tables} (r : RuntimeInv t.core) (lock : Nat) :
     RuntimeInv (Tables.withLock t lock).core := withLock_runtime r lock
+
+/-- The shipped root write keeps the invariant. -/
+theorem tables_withRoot_runtime {t : Tables} (r : RuntimeInv t.core) (root : Nat) :
+    RuntimeInv (Tables.withRoot t root).core := withRoot_runtime r root
 
 end Steps
 

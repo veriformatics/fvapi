@@ -407,9 +407,9 @@ theorem decodePayload_ok {kind : Kind} {v p : Value} (h : decodePayload kind v =
     | (simp only [Except.ok.injEq] at h; exact h.symm)
     | simp at h
 
-theorem decodeRecord_ok {kind : Kind} {bytes : List UInt8} {p : Value}
+theorem decodeRecord_ok {kind : Kind} {bytes : ByteArray} {p : Value}
     (h : decodeRecord kind bytes = .ok p) : ∃ value,
-      Fvapi.Json.decode bytes.toByteArray = .ok value ∧ GenericValue bytes value ∧
+      Fvapi.Json.decode bytes = .ok value ∧ GenericValue bytes value ∧
       p = field value "payload" := by
   unfold decodeRecord at h
   split at h
@@ -420,12 +420,13 @@ theorem decodeRecord_ok {kind : Kind} {bytes : List UInt8} {p : Value}
     · simp at h
 
 /-- A record value's payload prints within its record. -/
-theorem payload_size {kind : Kind} {bytes : List UInt8} {p : Value}
-    (h : decodeRecord kind bytes = .ok p) : (canonical p).length ≤ bytes.length := by
+theorem payload_size {kind : Kind} {bytes : ByteArray} {p : Value}
+    (h : decodeRecord kind bytes = .ok p) : (canonical p).length ≤ bytes.size := by
   obtain ⟨value, _, hg, rfl⟩ := decodeRecord_ok h
   have hcan : (Fvapi.Json.print value).data.toList = canonical value :=
     FvapiProof.Json.print_exact value
-  have hlen : (canonical value).length = bytes.length := by rw [hg.1, hcan]
+  have hlen : (canonical value).length = bytes.size := by
+    rw [hg.1, FvapiProof.Bytes.size_toList, hcan]
   obtain ⟨ms, c, rfl, hc⟩ := payload_present hg.2.1
   have hfield : field (.obj ms) "payload" = c := by simp [field, hc]
   rw [hfield]
@@ -446,7 +447,7 @@ theorem read_edges_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.a
     | bytes bytes =>
       unfold readObject at hv
       by_cases hval : ref.Valid
-      · by_cases hlen : bytes.length = ref.bytes
+      · by_cases hlen : bytes.size = ref.bytes
         · by_cases hdig : hash bytes = ref.digest
           · simp only [hval, not_true_eq_false, ↓reduceIte, hlen, ne_eq, hdig] at hv
             cases ref with

@@ -76,7 +76,7 @@ theorem cached_closure_no_error (hash : Fvapi.Store.Hash) (cache : Fvapi.Store.R
 
 theorem record_header_kind (kind : Fvapi.Store.Kind) (payload : Value) (bytes : Bytes)
     (encoding : RecordEncoding (Convert.kind kind) payload bytes) :
-    ∃ header, Fvapi.Json.decode bytes.toByteArray = .ok header ∧
+    ∃ header, Fvapi.Json.decode (fromBytes bytes) = .ok header ∧
       Fvapi.Store.kindOfName (Fvapi.Store.textAt header "kind") = some kind := by
   obtain ⟨header, generic, supported, _, _⟩ := encoding
   refine ⟨header, (generic_decoded generic).1, ?_⟩
@@ -95,11 +95,13 @@ theorem record_header_kind (kind : Fvapi.Store.Kind) (payload : Value) (bytes : 
 theorem record_cross_payload (hash : Fvapi.Store.Hash) (state : Fvapi.Store.State)
     (world : Fvapi.Store.World) (entry : Fvapi.Store.CacheEntry) (kind : Fvapi.Store.Kind)
     (payload : Value) (space : entry.key.space = .record)
-    (encoding : RecordEncoding (Convert.kind kind) payload entry.bytes) :
+    (encoding : RecordEncoding (Convert.kind kind) payload (toBytes entry.bytes)) :
     Fvapi.Store.recordCrossValid hash state world entry =
       Fvapi.Store.crossRecord hash state world kind payload := by
-  have envelope := (envelope_success_exact (Convert.kind kind) payload entry.bytes).mpr encoding
-  have mapped := (decode_record_exact kind entry.bytes (.ok payload)).mpr envelope
+  have envelope :=
+    (envelope_success_exact (Convert.kind kind) payload (toBytes entry.bytes)).mpr encoding
+  have mapped := (decode_record_exact kind (toBytes entry.bytes) (.ok payload)).mpr envelope
+  rw [FvapiSpec.StoreModel.bytesRoundTrip] at mapped
   have decoded : Fvapi.Store.decodeRecord kind entry.bytes = .ok payload := by
     cases found : Fvapi.Store.decodeRecord kind entry.bytes with
     | error error => simp [found, Except.mapError] at mapped
@@ -107,7 +109,8 @@ theorem record_cross_payload (hash : Fvapi.Store.Hash) (state : Fvapi.Store.Stat
       simp only [found, Except.mapError, Except.ok.injEq] at mapped
       cases mapped
       rfl
-  obtain ⟨header, json, kindAt⟩ := record_header_kind kind payload entry.bytes encoding
+  obtain ⟨header, json, kindAt⟩ := record_header_kind kind payload (toBytes entry.bytes) encoding
+  rw [FvapiSpec.StoreModel.bytesRoundTrip] at json
   simp only [Fvapi.Store.recordCrossValid, space, json, kindAt, decoded]
 
 theorem record_key_space (entry : Fvapi.Store.CacheEntry) (reference : AnyRecordRef)
@@ -128,10 +131,10 @@ theorem record_entry_view (hash : Fvapi.Store.Hash) (cache : Fvapi.Store.ReadCac
       (.record reference))
     (found : (Convert.world (Fvapi.Store.cacheWorld cache)).records reference = some payload)
     (key : objectKey (.record reference) = Convert.key entry.key)
-    (source : cacheObserved cache (Convert.key entry.key) = .bytes entry.bytes) :
-    RecordEncoding reference.kind payload entry.bytes ∧
+    (source : cacheObserved cache (Convert.key entry.key) = .bytes (toBytes entry.bytes)) :
+    RecordEncoding reference.kind payload (toBytes entry.bytes) ∧
       Fvapi.Store.AnyRecordRef.mk (Convert.kindBack reference.kind) entry.key.digest
-        entry.bytes.length = Convert.recordBack reference := by
+        entry.bytes.size = Convert.recordBack reference := by
   obtain ⟨_, bytes, present, length, _, actual, actualAt, encoding⟩ := stored
   have samePayload := Option.some.inj (actualAt.symm.trans found)
   cases samePayload
@@ -143,7 +146,7 @@ theorem record_entry_view (hash : Fvapi.Store.Hash) (cache : Fvapi.Store.ReadCac
   simp only [objectKey, Convert.key, digest_roundtrip_prod] at digest
   exact ⟨encoding, by
     simp only [Convert.recordBack, Fvapi.Store.AnyRecordRef.mk.injEq]
-    exact ⟨True.intro, digest.symm, length⟩⟩
+    exact ⟨True.intro, digest.symm, (FvapiProof.Bytes.size_toList _).trans length⟩⟩
 
 theorem record_entry_check_exact (hash : Fvapi.Store.Hash) (state : Fvapi.Store.State)
     (cache : Fvapi.Store.ReadCache) (entry : Fvapi.Store.CacheEntry)
@@ -152,14 +155,14 @@ theorem record_entry_check_exact (hash : Fvapi.Store.Hash) (state : Fvapi.Store.
       (.record reference))
     (found : (Convert.world (Fvapi.Store.cacheWorld cache)).records reference = some payload)
     (key : objectKey (.record reference) = Convert.key entry.key)
-    (source : cacheObserved cache (Convert.key entry.key) = .bytes entry.bytes) :
+    (source : cacheObserved cache (Convert.key entry.key) = .bytes (toBytes entry.bytes)) :
     Fvapi.Store.recordCrossValid hash state (Fvapi.Store.cacheWorld cache) entry = true ↔
       CrossRecord (Convert.hash hash) (toState state) (Convert.world (Fvapi.Store.cacheWorld cache))
         reference.kind payload := by
   obtain ⟨encoding, _⟩ :=
     record_entry_view hash cache entry reference payload stored found key source
   have encoded : RecordEncoding (Convert.kind (Convert.kindBack reference.kind)) payload
-      entry.bytes := by simpa only [kind_forward] using encoding
+      (toBytes entry.bytes) := by simpa only [kind_forward] using encoding
   rw [record_cross_payload hash state _ entry (Convert.kindBack reference.kind) payload
     (record_key_space entry reference key) encoded]
   have valid := cache_world_payload_valid cache (Convert.recordBack reference) payload found
@@ -177,7 +180,7 @@ theorem selected_records (hash : Fvapi.Store.Hash) (cache : Fvapi.Store.ReadCach
         (.record reference) →
       (Convert.world (Fvapi.Store.cacheWorld cache)).records reference = some payload →
       objectKey (.record reference) = Convert.key entry.key →
-      cacheObserved cache (Convert.key entry.key) = .bytes entry.bytes →
+      cacheObserved cache (Convert.key entry.key) = .bytes (toBytes entry.bytes) →
       (check entry = true ↔ predicate reference payload)) :
     final.all check = true ↔
       ∀ reference, Reachable (Convert.world (Fvapi.Store.cacheWorld cache))
@@ -243,13 +246,14 @@ theorem record_entry_caller_exact (hash : Fvapi.Store.Hash) (cache : Fvapi.Store
       (.record reference))
     (found : (Convert.world (Fvapi.Store.cacheWorld cache)).records reference = some payload)
     (key : objectKey (.record reference) = Convert.key entry.key)
-    (source : cacheObserved cache (Convert.key entry.key) = .bytes entry.bytes) :
+    (source : cacheObserved cache (Convert.key entry.key) = .bytes (toBytes entry.bytes)) :
     Fvapi.Store.structuralCallerMatches (Fvapi.Store.cacheWorld cache) founder entry = true ↔
       (StructuralKind reference.kind → textAt payload "caller_id" = founder) := by
   obtain ⟨encoding, reconstructed⟩ :=
     record_entry_view hash cache entry reference payload stored found key source
   obtain ⟨header, json, kindAt⟩ := record_header_kind (Convert.kindBack reference.kind) payload
-    entry.bytes (by simpa only [kind_forward] using encoding)
+    (toBytes entry.bytes) (by simpa only [kind_forward] using encoding)
+  rw [FvapiSpec.StoreModel.bytesRoundTrip] at json
   have structural : Fvapi.Store.structuralKind (Convert.kindBack reference.kind) = true ↔
       StructuralKind reference.kind := by
     simpa only [kind_forward] using structural_kind_exact (Convert.kindBack reference.kind)

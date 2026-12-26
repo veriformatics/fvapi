@@ -70,10 +70,24 @@ target fvapi_fsync.o pkg : FilePath := do
   buildO (pkg.buildDir / "c" / "fvapi_fsync.o") (← fvapi_fsync.c.fetch) (← cWeakArgs pkg)
     #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
 
+input_file fvapi_store.c where
+  path := "c" / "fvapi_store.c"
+
+target fvapi_store.o pkg : FilePath := do
+  buildO (pkg.buildDir / "c" / "fvapi_store.o") (← fvapi_store.c.fetch) (← cWeakArgs pkg)
+    #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
+
+input_file fvapi_fixture.c where
+  path := "c" / "fvapi_fixture.c"
+
+target fvapi_fixture.o pkg : FilePath := do
+  buildO (pkg.buildDir / "c" / "fvapi_fixture.o") (← fvapi_fixture.c.fetch) (← cWeakArgs pkg)
+    #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
+
 target libfvapinative pkg : FilePath := do
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "fvapinative")
     #[← hacl_sha2.o.fetch, ← fvapi_sha256_core.o.fetch, ← fvapi_sha256.o.fetch,
-      ← fvapi_fsync.o.fetch]
+      ← fvapi_fsync.o.fetch, ← fvapi_store.o.fetch, ← fvapi_fixture.o.fetch]
 
 /-! ## Lean targets -/
 
@@ -178,9 +192,25 @@ lean_lib TestsStoreControls where
     .one `tests.store.model.ExpiryOrder, .one `tests.store.model.ResolveOnce,
     .one `tests.store.model.WorldShape]
 
-/-- Shared native oracles of the store smokes (store walks SW-K1 `LiveCheck`). -/
+/-- The native test driver beside a witness: every libc call + answer steps through
+`FvapiSpec/StoreNative.lean`. The driver's command line, so any suite runs on it. -/
+lean_exe «fvapi-store-native-conform» where
+  root := `tests.store.native.Conform
+
+/-- The engine under many callers + a kernel in the test's hand, the pure backend its oracle. -/
+lean_exe «fvapi-store-engine-probe» where
+  root := `tests.store.native.Engine
+
+lean_exe «fvapi-store-engine-host» where
+  root := `TestsU4N.EngineHost
+
+/-- Random histories: the engine's steps over the reviewed kernel text, faults + power loss. -/
+lean_exe «fvapi-store-native-walk» where
+  root := `tests.store.native.Walk
+
+/-- What several store tests share. -/
 lean_lib TestsStoreShared where
-  roots := #[`tests.store.model.LiveCheck]
+  roots := #[`tests.store.model.LiveCheck, `tests.store.native.Commands, `tests.store.native.Kernel]
 
 lean_exe «fvapi-store-model-smoke» where
   root := `tests.store.model.Smoke

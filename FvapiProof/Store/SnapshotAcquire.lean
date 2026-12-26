@@ -79,11 +79,13 @@ theorem current_decode (snapshot : Fvapi.Store.SnapshotData)
       .ok (currentOf snapshot) := by
   obtain ⟨valid, shape⟩ := current_valid snapshot rootValid bound
   have encoded := FvapiProof.Store.Formats.encode_current_exact (currentOf snapshot)
-  have outcome : CurrentOutcome (Fvapi.Store.encodeCurrent (currentOf snapshot))
+  have outcome : CurrentOutcome
+      (FvapiSpec.StoreModel.toBytes (Fvapi.Store.encodeCurrent (currentOf snapshot)))
       (.ok (currentOf snapshot)) := by
     rw [encoded]
     exact .ok ⟨FvapiProof.Json.round_trip _ valid, valid, rfl, shape⟩
   have mapped := (FvapiProof.Store.Formats.decode_current_exact _ _).mpr outcome
+  rw [FvapiSpec.StoreModel.bytesRoundTrip] at mapped
   cases decoded : Fvapi.Store.decodeCurrent (Fvapi.Store.encodeCurrent (currentOf snapshot)) with
   | error e =>
     rw [decoded] at mapped

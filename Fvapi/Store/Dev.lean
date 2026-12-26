@@ -1,7 +1,7 @@
 import Fvapi.Store.Allocation
 import Fvapi.Store.DevProtocol
 import Fvapi.Store.DevRender
-import Fvapi.Store.DevRuntime
+import Fvapi.Store.Native
 
 namespace Fvapi.Store.Dev
 
@@ -34,7 +34,7 @@ private def codecCommand : List String → Option CodecCommand
   | _ => none
 
 private def codec (command : CodecCommand) : IO UInt32 := do
-  let bytes := (← (← IO.getStdin).readBinToEnd).data.toList
+  let bytes ← (← IO.getStdin).readBinToEnd
   let result := match command with
     | .record kind none => decodeRecord kind bytes
     | .record _ (some reference) =>
@@ -46,7 +46,7 @@ private def codec (command : CodecCommand) : IO UInt32 := do
     | .blob reference =>
       (readObject sha256 (.blob reference) (.bytes bytes)).bind fun value =>
         match value with
-        | .blob bytes => .ok (.object [("bytes", .int bytes.length),
+        | .blob bytes => .ok (.object [("bytes", .int bytes.size),
             ("sha256", .str (sha256 bytes).hex)])
         | .record _ _ => .error (.corrupt .graph)
   emit (codecResult result)
@@ -56,8 +56,7 @@ private def backendOptions : List String → Option DevRuntime.Backend
   | ["--backend", "pure"] => some .pure
   | ["--backend", "model"] => some .model
   | ["--backend", "native", "--root", root]
-  | ["--root", root, "--backend", "native"] =>
-      if root.isEmpty then none else some (.native root)
+  | ["--root", root, "--backend", "native"] => (Fvapi.Sys.Files.RootPath.ofString? root).map .native
   | _ => none
 
 def usage : String :=
@@ -75,7 +74,12 @@ def run (args : List String) : IO UInt32 := do
       codec command
     | "run" :: args =>
       let some backend := backendOptions args | IO.eprint usage; return 2
-      DevRuntime.run backend
+      match backend with
+      | .native root =>
+        let some setting ← DevRuntime.Native.Setting.read root |
+          IO.eprintln "store: invalid_cut"; return 2
+        DevRuntime.Native.run setting
+      | backend => DevRuntime.run backend
     | _ => IO.eprint usage; return 2
   catch _ =>
     IO.eprintln "store: runtime_failure"

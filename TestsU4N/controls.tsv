@@ -1,0 +1,30 @@
+wrong_suffix	owner/prefix-ok	deliver the first answer to the last suffix ticket	service FIFO prefix
+last_draw	cursor/race-freed	bind the last draw after the first became eligible	R8 deciding hold
+restore_blob	files/blob/altered	replace damaged bytes with the original	damaged selected path
+truncated_part	fixture/import	truncate a received data part	fixed chunk_bytes
+early_close	process/lock	close the live owner before the competitor	live owner excludes
+missing_sync	order/link-unlink	erase last root sync success in trace	K06 no success
+rewind	power/rename-noreplace	restore old CURRENT after a root barrier	K10 selector
+drop_call	order/rename-noreplace	drop lifetime close from physical trace	native/observation call count
+swap_rows	engine/wave-3-2	swap two live ticket answers	N3 serial caller
+wrong_result	fault/open/S04/EIO	change actual entropy count in recorder	native attempt result
+links/nul	links/nul	use a representable fixture	native fixture returned a frame
+links/4096	links/4096	use a representable fixture	native fixture returned a frame
+links/4095	links/4095	shorten actual target	exact on-disk target bytes
+links/late-limit	links/late-limit	suppress injected errno	native fixture returned a frame
+links/late-io	links/late-io	suppress injected errno	native fixture returned a frame
+links/normal-open	links/normal-open	put original bytes back	normal open uses structural
+links/usage	links/usage	send valid embedded NUL instead	misuse exits usage2
+links/model	links/model	truncate target in transport	model V08a exact
+links/raw-loose-inline	links/raw-loose-inline	use a representable fixture	native fixture returned a frame
+links/raw-loose-paged	links/raw-loose-paged	use a representable fixture	native fixture returned a frame
+links/raw-selected-inline	links/raw-selected-inline	use a representable fixture	native fixture returned a frame
+links/raw-selected-paged	links/raw-selected-paged	use a representable fixture	native fixture returned a frame
+drain/replay	drain/replay	duplicate a delivered ticket	longest FIFO prefix
+drain/mixed	drain/mixed	duplicate a delivered ticket	longest FIFO prefix
+drain/wide39	drain/wide39	duplicate a delivered ticket	longest FIFO prefix
+drain/kinds39	drain/kinds39	duplicate a delivered ticket	longest FIFO prefix
+drain/tight	drain/tight	duplicate a delivered ticket	longest FIFO prefix
+drain/count	drain/count	duplicate a delivered ticket	longest FIFO prefix
+drain/close	drain/close	lose last recorded release	close drains identical FIFO
+drain/batch	drain/batch	send one fewer command	explicit batch never split

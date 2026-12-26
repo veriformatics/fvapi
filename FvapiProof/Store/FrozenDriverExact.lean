@@ -7,7 +7,8 @@ open private Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith
   Fvapi.Store.DevRuntime.batchEvaluation Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.pureDrainPrefix
   Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.closeQueue
-  Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.dispatchOperation
+  Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.finishExport
+  Fvapi.Store.DevRuntime.dispatchOperation
   Fvapi.Store.DevRuntime.commandParserBy
   from Fvapi.Store.DevRuntime
 
@@ -127,7 +128,7 @@ theorem batch_pure (inv : PureInv st) (rootIs : st.root = some root) :
     Fvapi.Store.DevRuntime.batch st config root header = batchFrozen st config root header := by
   unfold Fvapi.Store.DevRuntime.batch batchFrozen
   shared_names
-  simp only [runBatch_pure inv rootIs] <;> rfl
+  simp only [runBatch_pure inv rootIs] <;> same_text
 
 theorem pureDrainPrefix_pure (inv : PureInv st) (rootIs : st.root = some root) (fuel : Nat) :
     ∀ selected, Fvapi.Store.DevRuntime.pureDrainPrefix fuel st config root selected =
@@ -137,7 +138,7 @@ theorem pureDrainPrefix_pure (inv : PureInv st) (rootIs : st.root = some root) (
   | succ fuel ih =>
     intro selected
     simp only [Fvapi.Store.DevRuntime.pureDrainPrefix, pureDrainPrefixFrozen,
-      runBatch_pure inv rootIs, ih] <;> rfl
+      runBatch_pure inv rootIs, ih] <;> same_text
 
 theorem drain_pure (inv : PureInv st) (rootIs : st.root = some root) (request : Option Value) :
     Fvapi.Store.DevRuntime.drain st config root header false request =
@@ -179,7 +180,7 @@ theorem closeStore_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv : 
     Fvapi.Store.DevRuntime.closeStore st header = closeStoreFrozen st header := by
   unfold Fvapi.Store.DevRuntime.closeStore closeStoreFrozen
   shared_names
-  rw [closeQueue_pure shape _ inv] <;> rfl
+  rw [closeQueue_pure shape _ inv] <;> same_text
 
 theorem dispatchOperation_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv : PureInv st)
     (frame : DevProtocol.Frame) :
@@ -193,6 +194,7 @@ theorem dispatchOperation_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) 
   | some root =>
     simp only [drain_pure inv rootIs, apply_pure inv rootIs, batch_pure inv rootIs]
     same_text
+    all_goals rfl
 
 end Pure
 
@@ -277,7 +279,7 @@ theorem closeStore_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv :
     Fvapi.Store.DevRuntime.closeStore st header = closeStoreFrozen st header := by
   unfold Fvapi.Store.DevRuntime.closeStore closeStoreFrozen
   shared_names
-  rw [closeQueue_model shape _ inv] <;> rfl
+  rw [closeQueue_model shape _ inv] <;> same_text
 
 /-- A resumed operation's finish may be replaced by one equal on every state the resume can
 answer with. -/
@@ -301,13 +303,10 @@ theorem dispatchOperation_model (shape : FvapiSpec.Store.Formats.Sha256Output32)
       dispatchOperationFrozen .model st frame := by
   unfold Fvapi.Store.DevRuntime.dispatchOperation dispatchOperationFrozen
   shared_names
-  have finish := continue_congr inv frame.header (f := fun pending response => do
-      if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-        Fvapi.Store.DevRuntime.closeStore response.state pending.request else pure response)
-    (g := fun pending response => do
-      if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-        closeStoreFrozen response.state pending.request else pure response)
-    fun pending response held => by simp only [closeStore_model shape held]
+  have finish := continue_congr inv frame.header (f := finishRun) (g := finishRunFrozen)
+    fun pending response held => by
+      unfold DevRuntime.finishRun finishRunFrozen
+      rw [closeStore_model shape held]
   simp only [closeStore_model shape inv, finish]
   cases cfgIs : st.config with
   | none => rfl
@@ -322,6 +321,7 @@ theorem dispatchOperation_model (shape : FvapiSpec.Store.Formats.Sha256Output32)
         simp only [modelSome, drain_model inv cfgIs opened rootIs,
           modelBatch_model inv cfgIs opened rootIs]
         same_text
+        all_goals rfl
 
 end Model
 

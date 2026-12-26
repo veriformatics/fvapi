@@ -1604,19 +1604,31 @@ def CollectionBridge (impl : Fvapi.Store.CollectionSelector)
     (spec : FvapiSpec.Store.CollectionPolicy) : Prop :=
   FvapiSpec.Store.CollectionBridge (toCollectionSelector impl) spec
 
+/-- A stored object's packed buffer read in order. -/
+def toBytes (value : Fvapi.Store.Bytes) : FvapiSpec.Store.Bytes := value.data.toList
+
+def fromBytes (value : FvapiSpec.Store.Bytes) : Fvapi.Store.Bytes := ⟨⟨value⟩⟩
+
+@[simp] theorem bytesRoundTrip (value : Fvapi.Store.Bytes) :
+    fromBytes (toBytes value) = value := rfl
+
+@[simp] theorem bytesSpecRoundTrip (value : FvapiSpec.Store.Bytes) :
+    toBytes (fromBytes value) = value := rfl
+
 def toWorld (value : Fvapi.Store.World) : FvapiSpec.Store.World := {
-  bytes := fun reference => value.bytes (fromObjectRef reference)
+  bytes := fun reference => (value.bytes (fromObjectRef reference)).map toBytes
   records := fun reference => value.records (fromAnyRecordRef reference) }
 
 def fromWorld (value : FvapiSpec.Store.World) : Fvapi.Store.World := {
-  bytes := fun reference => value.bytes (toObjectRef reference)
+  bytes := fun reference => (value.bytes (toObjectRef reference)).map fromBytes
   records := fun reference => value.records (toAnyRecordRef reference) }
 
 @[simp] theorem worldRoundTrip (value : Fvapi.Store.World) : fromWorld (toWorld value) = value := by
-  cases value <;> simp [toWorld, fromWorld]
+  cases value <;> simp [toWorld, fromWorld, Function.comp_def]
 
 @[simp] theorem worldSpecRoundTrip (value : FvapiSpec.Store.World) :
-    toWorld (fromWorld value) = value := by cases value <;> simp [toWorld, fromWorld]
+    toWorld (fromWorld value) = value := by
+  cases value <;> simp [toWorld, fromWorld, Function.comp_def]
 
 def toAddress (value : Fvapi.Store.AddressMap) : FvapiSpec.Store.AddressMap := fun logical =>
   toAnyRecordRef (value (fromLogicalRef logical))
@@ -1734,7 +1746,7 @@ def readSnapshot (bridge : SnapshotBridge) (hash : FvapiSpec.Store.Hash)
     (limits : FvapiSpec.Store.Limits) (select : FvapiSpec.Store.CollectionSelector)
     (snapshot : FvapiSpec.Store.SnapshotData) (query : FvapiSpec.Store.Query) :
     Except FvapiSpec.Store.PinError (List Fvapi.Json.Value) :=
-  (Fvapi.Store.readSnapshot (fun bytes => fromDigest (hash bytes)) (fromLimits limits)
+  (Fvapi.Store.readSnapshot (fun bytes => fromDigest (hash (toBytes bytes))) (fromLimits limits)
     (fromCollectionSelector select) (fromSnapshotData bridge snapshot) (fromQuery query)).mapError
     toPinError
 
@@ -1743,7 +1755,7 @@ def pageSnapshot (bridge : SnapshotBridge) (hash : FvapiSpec.Store.Hash)
     (snapshot : FvapiSpec.Store.SnapshotData) (query : FvapiSpec.Store.Query)
     (position limit budget : Nat) (size : List Fvapi.Json.Value → Bool → Nat) :
     Except FvapiSpec.Store.PinError FvapiSpec.Store.Page :=
-  ((Fvapi.Store.pageSnapshot (fun bytes => fromDigest (hash bytes)) (fromLimits limits)
+  ((Fvapi.Store.pageSnapshot (fun bytes => fromDigest (hash (toBytes bytes))) (fromLimits limits)
     (fromCollectionSelector select) (fromSnapshotData bridge snapshot) (fromQuery query)
     position limit budget size).mapError toPinError).map toPage
 
@@ -1752,7 +1764,7 @@ def bindCollection (bridge : SnapshotBridge) (hash : FvapiSpec.Store.Hash)
     (used : FvapiSpec.Store.Usage) (snapshot : FvapiSpec.Store.SnapshotData)
     (context : FvapiSpec.Store.CursorContext) (query : FvapiSpec.Store.Query)
     (retained pinned : Nat) : Except FvapiSpec.Store.PinError FvapiSpec.Store.PinnedCollection :=
-  ((Fvapi.Store.bindCollection (fun bytes => fromDigest (hash bytes)) (fromLimits limits)
+  ((Fvapi.Store.bindCollection (fun bytes => fromDigest (hash (toBytes bytes))) (fromLimits limits)
     (fromCollectionSelector select) (fromUsage used) (fromSnapshotData bridge snapshot)
     (fromCursorContext context) (fromQuery query) retained pinned).mapError toPinError).map
     (toPinnedCollection bridge)

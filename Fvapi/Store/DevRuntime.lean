@@ -11,17 +11,21 @@ import Fvapi.Store.ModelObserve
 import Fvapi.Store.ObserveBuild
 import Fvapi.Store.A3Overlay
 import Fvapi.Store.DevCapture
+import Fvapi.Store.ObserveEvents
 import Fvapi.Store.ObservePage
 
 namespace Fvapi.Store.DevRuntime
 
 open Fvapi.Json
 
-private def success (state : State) (operation : String) (result : Value) : Response :=
+variable {σ : Type}
+
+private def success (state : StateOf σ) (operation : String) (result : Value) : ResponseOf σ :=
   ⟨state, .value (DevRender.ok operation result) []⟩
-private def failure (state : State) (operation : String) (error : RuntimeError) : Response :=
+private def failure (state : StateOf σ) (operation : String) (error : RuntimeError) :
+    ResponseOf σ :=
   ⟨state, .value (DevRender.error operation error) []⟩
-private def invalid (state : State) (operation : String) : Response :=
+private def invalid (state : StateOf σ) (operation : String) : ResponseOf σ :=
   failure state operation (.semantic .invalid)
 
 private def checked (schema : Schema) (value : Value) : Except Trap Bool :=
@@ -47,13 +51,6 @@ private def stageSchema : Schema := .union [
   .record [required "op" (literal "stage"), required "class" (literal "record"),
     required "id" (atom .id128), required "kind" (enumeration (kinds.map kindName)),
     required "blobs" (.array 1 1 .object)]]
-
-/-- A normal header's exact reply-arena bytes (E-A14b H): its complete canonical frame header;
-an unframeable header counts past the 16 MiB cap. -/
-def headerBytes (header : Value) : Nat :=
-  match DevProtocol.completeHeader header with
-  | .ok header => (Fvapi.Json.print header).size
-  | .error _ => 16777217
 
 private def replyFits (config : DevConfig.Config) (used : Nat) (header : Value) : Bool :=
   let bytes := headerBytes header
@@ -83,7 +80,7 @@ private def renderOutcome (data : CandidateData) (outcome : Except DecisionError
 
 /-- E-A25b acknowledged epoch boundary: the still-live observation transfer of this closed,
 idle machine, fully delivered, naming the current epoch + run sequence. -/
-private def epochAcknowledged (state : State) (ack : String × Nat × Nat) : Bool :=
+private def epochAcknowledged (state : StateOf σ) (ack : String × Nat × Nat) : Bool :=
   match state.transfer, state.model with
   | some transfer, some machine =>
     let (id, epoch, sequence) := ack
@@ -94,8 +91,8 @@ private def epochAcknowledged (state : State) (ack : String × Nat × Nat) : Boo
       numberAt transfer.start "sequence" == sequence && machine.sequence == sequence
   | _, _ => false
 
-private def configure (backend : Backend) (state : State) (header : Value) :
-    Except Trap Response := do
+private def configure (backend : Backend) (state : StateOf σ) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if state.opened then return invalid state "configure"
   let config ← match DevConfig.decode header with
     | .error .usage => throw .usage
@@ -133,8 +130,8 @@ private def configure (backend : Backend) (state : State) (header : Value) :
     transfer := if acknowledged then none else state.transfer }
   return success state "configure" (.object [])
 
-private def clock (state : State) (config : DevConfig.Config) (header : Value) :
-    Except Trap Response := do
+private def clock (state : StateOf σ) (config : DevConfig.Config) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if ¬ (← checked clockSchema header) then return invalid state "clock"
   let now := numberAt header "monotonic_ms"
   if now < config.monotonic then return invalid state "clock"
@@ -144,14 +141,13 @@ private def clock (state : State) (config : DevConfig.Config) (header : Value) :
     ("clock_ms", .int config.clock), ("monotonic_ms", .int now),
     ("expired_cursors", .int (state.reads.cursors.length - reads.cursors.length))])
 
-private def initStore (backend : Backend) (state : State) (config : DevConfig.Config)
-    (header : Value) : Except Trap Response := do
+variable [ModelIO.World σ] [ModelOps.Host σ]
+
+private def initStore (backend : Backend) (state : StateOf σ) (config : DevConfig.Config)
+    (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked initSchema header) then return invalid state "init"
-  if state.root.isSome ∨ state.model.any (fun model =>
-      (model.persistence.binding 0 "store").isSome) then return failure state "init" .exists
-  match backend with
-  | .native _ => throw (.capability "native_initialization")
-  | _ => pure ()
+  if state.root.isSome ∨ state.model.any ModelOps.Host.occupied then
+    return failure state "init" .exists
   let (allocation, remaining) := match backend with
     | .pure => allocate [] 8 config.instances
     | _ => (.ok "", config.instances)
@@ -174,28 +170,24 @@ private def initStore (backend : Backend) (state : State) (config : DevConfig.Co
   let response := success opened "init" (DevRender.summary root.state)
   match backend with
   | .pure => return response
-  | .native _ => throw (.capability "native_initialization")
-  | .model =>
-    let fresh := ModelIO.fresh config.observationEvents config.observationBytes
-      config.observationWindows config.temporaries
-    let machine := state.model.getD fresh
+  | .model | .native _ =>
+    let machine := state.model.getD (ModelOps.Host.fresh config)
     ModelOps.drive state response (ModelWriter.initialization machine config.filesystem root) header
 
-private def openStore (state : State) (config : DevConfig.Config) (header : Value) :
-    Except Trap Response := do
+private def openStore (state : StateOf σ) (config : DevConfig.Config) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   let operation := textAt header "op"
   if state.opened then return failure state operation .storeLocked
-  let machine := state.model.getD (ModelIO.fresh config.observationEvents
-    config.observationBytes config.observationWindows config.temporaries)
+  let machine := state.model.getD (ModelOps.Host.fresh config)
   let target := success { state with reads := {}, queue := {} } operation (.object [])
   ModelOps.drive state target (ModelWriter.opening machine config.limits) header
 
-private def stage (state : State) (header : Value) (attachments : List DevProtocol.Attachment) :
-    Except Trap Response := do
+private def stage (state : StateOf σ) (header : Value) (attachments : List DevProtocol.Attachment) :
+    Except Trap (ResponseOf σ) := do
   if ¬ (← checked stageSchema header) then return invalid state "stage"
   let [attachment] := attachments | throw .usage
   if attachment.id ≠ textAt header "id" then throw .usage
-  let bytes := attachment.data.data.toList
+  let bytes := attachment.data
   if textAt header "class" = "blob" then
     match state.staged.putBlob sha256 bytes with
     | .error error => return failure state "stage" (.object error)
@@ -225,8 +217,9 @@ private def overBudget (config : DevConfig.Config) (root : SealedRoot) (staged :
 /-- The pure `apply` over a construction checker read at the decision's tentative overlay (SW-A3:
 the driver passes `constructionValidA1` (SW-A1); `G4Driver.apply_idx` = the same wrapper over
 `constructionValidIdx` on every reached state). -/
-private def applyWith (checker : A3Overlay → ConstructionChecker) (state : State)
-    (config : DevConfig.Config) (root : SealedRoot) (header : Value) : Except Trap Response := do
+private def applyWith (checker : A3Overlay → ConstructionChecker) (state : StateOf σ)
+    (config : DevConfig.Config) (root : SealedRoot) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if ¬ (← checked applySchema header) then return invalid state "apply"
   let input := field header "command"
   if overBudget config root state.staged header [input] then
@@ -255,8 +248,8 @@ private def applyWith (checker : A3Overlay → ConstructionChecker) (state : Sta
   if replyFits config state.queue.replyBytes response.header then return response
   return failure state "apply" (.busy "driver_reply")
 
-private def apply (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) : Except Trap Response :=
+private def apply (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (header : Value) : Except Trap (ResponseOf σ) :=
   applyWith (constructionValidA1 root.gens root.state) state config root header
 
 private def stoppedOutcomes (outcomes : List (Except DecisionError Settled)) : List Value :=
@@ -266,8 +259,8 @@ private def stoppedOutcomes (outcomes : List (Except DecisionError Settled)) : L
 
 /-- The commands decided in order, sealed + answered as one V04 result; `none` = their charge over
 the writer's own data exceeds the active bound (a defensive test: admission covered it). -/
-private def runBatch (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) (commands : List Value) : Except Trap (Option Response) := do
+private def runBatch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (header : Value) (commands : List Value) : Except Trap (Option (ResponseOf σ)) := do
   let prepared ← decideBatchPreparedBy a3Source
     (constructionValidA1 root.gens root.state) config.policy sha256 root.state
     (A3Overlay.ofRoot root) config.clock config.ids state.staged commands
@@ -302,8 +295,8 @@ private def runBatch (state : State) (config : DevConfig.Config) (root : SealedR
       ("results", .arr outcomes), ("snapshot", DevRender.summary installed.state),
       ("effects", .arr effects)]))
 
-private def batch (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) : Except Trap Response := do
+private def batch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked batchSchema header) then return invalid state "batch"
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
@@ -316,7 +309,7 @@ private def batch (state : State) (config : DevConfig.Config) (root : SealedRoot
     return failure state "batch" (.busy "driver_reply")
   return response
 
-private def evaluatedBatch (state : State) (config : DevConfig.Config) (root : SealedRoot)
+private def evaluatedBatch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (prepared : DemandBatch) (operation : String) (tickets : List String) :
     Except Trap Evaluated := do
   let outcomes ← prepared.outcomes.mapM (renderOutcome prepared.data)
@@ -360,7 +353,7 @@ private def evaluatedBatch (state : State) (config : DevConfig.Config) (root : S
     else some (DeferredPublication.mk config.filesystem root successful unkeyed)
   return ⟨saveState response.state, response.header, publication⟩
 
-private def batchEvaluation (state : State) (config : DevConfig.Config) (root : SealedRoot)
+private def batchEvaluation (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (commands : List Value) (operation : String) (tickets : List String) :
     EntropyDemand (Except Trap Evaluated) :=
   (decideBatchPreparedDemandBy a3Source
@@ -373,30 +366,8 @@ private def batchEvaluation (state : State) (config : DevConfig.Config) (root : 
       let prepared ← result
       evaluatedBatch state config root prepared operation tickets
 
-/-- E-A41/E-A50 prediction: a normal continued header of exact size, or a driver-diagnostic
-continuation (V06/V09) that has no normal header. -/
-inductive Forecast where
-  | normal (bytes : Nat)
-  | noNormalHeader
-
-/-- The real evaluator continued through its pauses (`ModelOps.continuedEvaluation`), reduced to
-its prediction: no state, result or trap of that run reaches the live run. noNormalHeader = a
-driver-usage continuation or a run diagnostic the real run reaches by its own limits
-(`ModelIO.runDiagnostics`); any other trap (internal defect, fuel) propagates, never a terminal
-prediction (E-A50). -/
-def forecast (state : State) (program : EntropyDemand (Except Trap Evaluated))
-    (request : Value) (operation : String) (tickets : List String := []) :
-    Except Trap Forecast :=
-  match ModelOps.continuedEvaluation state program .ids request operation tickets with
-  | .error .usage => .ok .noNormalHeader
-  | .error (.capability name) =>
-    if ModelIO.runDiagnostics.contains name then .ok .noNormalHeader
-    else .error (.capability name)
-  | .ok (some header) => .ok (.normal (headerBytes header))
-  | .ok none => .error (.capability "model_forecast_stopped")
-
-private def modelBatch (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) : Except Trap Response := do
+private def modelBatch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked batchSchema header) then return invalid state "batch"
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
@@ -404,7 +375,7 @@ private def modelBatch (state : State) (config : DevConfig.Config) (root : Seale
   if overBudget config root state.staged header commands then
     return failure state "batch" (.busy "batch_retained_bytes")
   let program := batchEvaluation state config root commands "batch" []
-  match ← forecast state program header "batch" with
+  match ← ModelOps.Host.predict state program header "batch" [] with
   | .noNormalHeader =>
     ModelOps.driveEvaluation state program .ids header "batch" (noNormalHeader := true)
   | .normal predicted =>
@@ -412,8 +383,8 @@ private def modelBatch (state : State) (config : DevConfig.Config) (root : Seale
       return failure state "batch" (.busy "driver_reply")
     ModelOps.driveEvaluation state program .ids header "batch"
 
-private def modelDrainPrefix : Nat → State → DevConfig.Config → SealedRoot → Value →
-    List PendingTicket → Except Trap Response
+private def modelDrainPrefix : Nat → StateOf σ → DevConfig.Config → SealedRoot → Value →
+    List PendingTicket → Except Trap (ResponseOf σ)
   | 0, _, _, _, _, _ => .error (.capability "accepted_reply_reservation")
   | fuel + 1, state, config, root, request, selected => do
     if selected.isEmpty then throw (.capability "accepted_reply_reservation")
@@ -421,7 +392,7 @@ private def modelDrainPrefix : Nat → State → DevConfig.Config → SealedRoot
     let program := batchEvaluation state config root (selected.map PendingTicket.command)
       "drain" tickets
     let reservation := (selected.map PendingTicket.reply).sum
-    match ← forecast state program request "drain" tickets with
+    match ← ModelOps.Host.predict state program request "drain" tickets with
     -- Accepted tickets keep their prefix + ceilings: no dropLast for a run without a header.
     | .noNormalHeader =>
       ModelOps.driveEvaluation state program .ids request "drain" tickets (noNormalHeader := true)
@@ -452,8 +423,8 @@ private def certified (config : DevConfig.Config) (root : SealedRoot) (staged : 
     ⟨header, []⟩ command
   return (load, charged)
 
-private def enqueue (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) : Except Trap Response := do
+private def enqueue (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked enqueueSchema header) then return invalid state "enqueue"
   let id := textAt header "ticket"
   if state.queue.contains id then throw .usage
@@ -469,8 +440,8 @@ private def enqueue (state : State) (config : DevConfig.Config) (root : SealedRo
   | .ok queue => return ⟨{ state with queue }, .value (.object [
       ("op", .str "enqueue"), ("decision", .str "pending"), ("ticket", .str id)]) []⟩
 
-private def ticketOperation (state : State) (operation : String) (header : Value) :
-    Except Trap Response := do
+private def ticketOperation (state : StateOf σ) (operation : String) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if ¬ (← checked (ticketSchema operation) header) then return invalid state operation
   let id := textAt header "ticket"
   match operation with
@@ -492,8 +463,8 @@ private def ticketOperation (state : State) (operation : String) (header : Value
     return invalid state operation
 
 /-- A drain's reply: the selected tickets leave the queue with the answers `response` lists. -/
-private def settleDrain (state : State) (selected : List PendingTicket) (response : Response) :
-    Except Trap Response := do
+private def settleDrain (state : StateOf σ) (selected : List PendingTicket)
+    (response : ResponseOf σ) : Except Trap (ResponseOf σ) := do
   let outcomes := arrayAt (field response.header "result") "results"
   let some installed := response.state.root | throw (.capability "drain_root")
   let queue ← match settleTickets state.queue selected outcomes
@@ -513,8 +484,8 @@ private def settleDrain (state : State) (selected : List PendingTicket) (respons
 
 /-- E-A60 on the pure backend: like `modelDrainPrefix`, a prefix whose reply misses the reply arena
 or one frame gives up its last ticket (one ticket fits its own ceiling, E-A20). -/
-private def pureDrainPrefix : Nat → State → DevConfig.Config → SealedRoot →
-    List PendingTicket → Except Trap Response
+private def pureDrainPrefix : Nat → StateOf σ → DevConfig.Config → SealedRoot →
+    List PendingTicket → Except Trap (ResponseOf σ)
   | 0, _, _, _, _ => .error (.capability "accepted_reply_reservation")
   | fuel + 1, state, config, root, selected => do
     if selected.isEmpty then throw (.capability "accepted_reply_reservation")
@@ -529,9 +500,9 @@ private def pureDrainPrefix : Nat → State → DevConfig.Config → SealedRoot 
       return response
     pureDrainPrefix fuel state config root selected.dropLast
 
-private def drain (state : State) (config : DevConfig.Config) (root : SealedRoot)
+private def drain (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (header : Value) (persistent : Bool := false) (request : Option Value := none) :
-    Except Trap Response := do
+    Except Trap (ResponseOf σ) := do
   if ¬ (← checked (operationSchema "drain" []) header) then return invalid state "drain"
   let accepted := drainPrefix config.limits state.queue
   if accepted.isEmpty then
@@ -543,11 +514,12 @@ private def drain (state : State) (config : DevConfig.Config) (root : SealedRoot
         .object [("error", DevRender.runtimeError .unavailable)]))]))
   let selected := drainSelection config.limits root state.staged.objectCount state.queue
   if persistent then
+    let selected := ModelOps.Host.fitting state config selected
     modelDrainPrefix (selected.length + 1) state config root (request.getD header) selected
   else pureDrainPrefix (selected.length + 1) state config root selected
 
 /-- Settles the queue batch by batch. A batch that pauses ends it: its reply answers the close. -/
-private def closeQueue : Nat → State → Except Trap (State × Option ObserveReply.Reply)
+private def closeQueue : Nat → StateOf σ → Except Trap (StateOf σ × Option ObserveReply.Reply)
   | 0, state => if state.queue.waiting.isEmpty then .ok (state, none)
       else .error (.capability "close_queue_progress")
   | remaining + 1, state => do
@@ -563,12 +535,13 @@ private def closeQueue : Nat → State → Except Trap (State × Option ObserveR
     if response.state.pending.isSome then return (response.state, some response.reply)
     closeQueue remaining response.state
 
-private def closeStore (state : State) (header : Value) : Except Trap Response := do
+private def closeStore (state : StateOf σ) (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked (operationSchema "close" []) header) then return invalid state "close"
   if ¬ state.opened then return failure state "close" .closed
   let (settled, paused) ← closeQueue (state.queue.waiting.length + 1) state
   if let some reply := paused then return ⟨settled, reply⟩
-  let settled := { settled with reads := {} }
+  -- E-A73: pins, cursors + terminal diagnostics go with the instance, however its teardown ends.
+  let settled := { settled with reads := {}, queue := {} }
   let target := success { settled with opened := false, queue := {}, pending := none } "close"
     (.object [])
   match settled.model with
@@ -591,8 +564,8 @@ private def continuationSchema : Schema := operationSchema "page"
   ([required "cursor" (atom .id128)] ++ collectionFields ++ [required "limit" (atom .positive),
     required "byte_budget" (atom .positive), optional "pin" (atom .id128)])
 
-private def modelPage (state : State) (config : DevConfig.Config) (operation : String)
-    (header : Value) (continuing : Bool) (limit budget : Nat) : Except Trap Response := do
+private def modelPage (state : StateOf σ) (config : DevConfig.Config) (operation : String)
+    (header : Value) (continuing : Bool) (limit budget : Nat) : Except Trap (ResponseOf σ) := do
   let caller := textAt header "caller"
   let collection := textAt header "collection"
   let filter := field header "filter"
@@ -621,8 +594,8 @@ private def modelPage (state : State) (config : DevConfig.Config) (operation : S
     | .ok (reads, value) => ⟨saveState { state with reads }, DevRender.ok operation value, none⟩
   ModelOps.driveEvaluation state program .cursors header operation
 
-private def readOperation (state : State) (config : DevConfig.Config) (root : SealedRoot)
-    (operation : String) (header : Value) : Except Trap Response := do
+private def readOperation (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
+    (operation : String) (header : Value) : Except Trap (ResponseOf σ) := do
   if operation = "pin" then
     if ¬ (← checked (pinSchema operation) header) then return invalid state operation
     match bindPin config.limits state.reads state.instanceId (textAt header "pin") root with
@@ -653,7 +626,7 @@ private def readOperation (state : State) (config : DevConfig.Config) (root : Se
     | .ok bytes =>
       let id := String.ofList (List.replicate 31 '0') ++ "1"
       return ⟨state, .value (DevRender.ok operation (.object [
-        ("reference", field header "reference"), ("data", .str id)])) [⟨id, bytes.toByteArray⟩]⟩
+        ("reference", field header "reference"), ("data", .str id)])) [⟨id, bytes⟩]⟩
   let continuing := operation = "page" && present header "cursor"
   let schema := if continuing then continuationSchema else firstReadSchema operation
   if ¬ (← checked schema header) then return invalid state operation
@@ -742,73 +715,141 @@ private def observe (backend : Backend) (state : State) (config : DevConfig.Conf
       if heldRefuses state machine paged then throw (.capability "observation_limit")
   observeWith observeInline backend state config header
 
-private def importFixture (backend : Backend) (state : State) (config : DevConfig.Config)
-    (frame : DevProtocol.Frame) : Except Trap Response := do
+/-- V15 of a run on real files (E-A67c). -/
+def observeEvents (state : StateOf σ) (config : DevConfig.Config) (header : Value) :
+    Except Trap (ResponseOf σ) := do
+  if ¬ (← checked observeSchema header) then return invalid state "observe"
+  let machine := state.model.getD (ModelOps.Host.fresh config)
+  let paged := member header "paged" = some (.bool true)
+  let held := machine.events.size ≤ machine.eventLimit ∧ machine.eventBytes ≤ machine.byteLimit
+  let spent := 2 ^ 128 ≤ state.transferNext
+  if ¬ held ∧ ¬ (paged ∧ spent) then throw (.capability "observation_limit")
+  if ¬ paged then
+    if let some value := ObserveEvents.inline machine (DevRender.ok "observe") then
+      return success state "observe" value
+  if spent then throw (.capability "diagnostic_id_overflow")
+  let some transfer := ObserveEvents.start machine (DevTransfer.hex32 state.transferNext) header
+      (DevRender.ok "observe") (DevRender.ok "diagnostic-page") |
+    throw (.capability "observation_limit")
+  return success { state with
+    transfer := some transfer
+    transferNext := state.transferNext + 1 } "observe" transfer.start
+
+/-- How a world keeps the store's files as a fixture (V08, V14–V16). -/
+class Fixtures (σ : Type) where
+  /-- An import's destination is taken. -/
+  present : Option (ModelIO.MachineOf σ) → Bool
+  /-- The run over an import's image. -/
+  install : Persistence → ModelIO.MachineOf σ → ModelIO.MachineOf σ
+  /-- The nodes under the root, in the depth-first order of an export's reads (E-A72); `own` = the
+  ones whose bytes the driver holds. -/
+  image : ModelIO.MachineOf σ → List FixtureNode → List FixtureNode
+  pausedExport : StateOf σ → Value → Except Trap (ResponseOf σ)
+  observe : Backend → StateOf σ → DevConfig.Config → Value → Except Trap (ResponseOf σ)
+  crash : StateOf σ → DevProtocol.Frame → Except Trap (ResponseOf σ)
+
+instance : Fixtures ModelTables.Tables where
+  present model := model.any fun machine => (machine.persistence.binding 0 "store").isSome
+  install image machine :=
+    { machine with persistence := ModelTables.Tables.ofPersistence image }
+  image machine _ := imageFixture machine.persistence.root machine.persistence.project.live
+  pausedExport := ModelOps.pausedExport
+  observe := observe
+  crash := ModelOps.crashOperation
+
+variable [Fixtures σ]
+
+private def importFixture (backend : Backend) (state : StateOf σ) (config : DevConfig.Config)
+    (frame : DevProtocol.Frame) : Except Trap (ResponseOf σ) := do
   match backend with
   | .pure => return invalid state "import"
-  | .native _ => throw (.capability "native_import")
-  | .model => pure ()
+  | .model | .native _ => pure ()
   if ¬ DevCommand.transportShape DevFixture.schema frame.header then throw .usage
-  if state.root.isSome ∨ state.model.any (fun machine =>
-      (machine.persistence.binding 0 "store").isSome) then
+  if state.root.isSome ∨ Fixtures.present state.model then
     return failure state "import" .exists
-  let (persistence, acknowledged) ← match DevFixture.decode frame.header frame.attachments with
+  let machine := state.model.getD (ModelOps.Host.fresh config)
+  let (persistence, acknowledged) ←
+    match DevFixture.decode frame.header frame.attachments (machine.nextInode - 1) with
     | .error _ => throw .usage
     | .ok fixture => pure fixture
-  let machine : ModelIO.Machine := ModelIO.fresh config.observationEvents
-    config.observationBytes config.observationWindows config.temporaries
   let next := ((persistence.live.inodes.map Inode.id).foldl max 0) + 1
-  let model := { machine with
-    persistence := ModelTables.Tables.ofPersistence persistence
+  -- E-A74: an import installs an image, the run goes on (observer, counters, faults, cut, ids).
+  let model := { Fixtures.install persistence machine with
     nextInode := next
-    acknowledged := Hist.ofList acknowledged }
+    lockCreated := false
+    acknowledged := machine.acknowledged.pushMany acknowledged }
   return success { state with model := some model } "import" (.object [
     ("nodes", .int (arrayAt frame.header "nodes").length)])
 
-/-- Runs the export acquisition; a reached failure is cleaned up (export slots only) and
-returned with the truthful machine. -/
-private def acquireExport (machine : ModelIO.Machine) (paths : List String) :
-    Except Trap (ModelIO.Machine × Option RuntimeError) :=
-  match ModelIO.run (ModelWriter.exportAcquisition machine paths) with
-  | .ok done => .ok (done, none)
-  | .error (.diagnostic name _) => .error (.capability name)
-  | .error (.usage _) => .error .usage
-  | .error (.operation fault failed) =>
-    match ModelIO.run (ModelIO.cleanup failed fault false) with
-    | .ok cleaned => .ok (cleaned, some fault)
-    | .error (.operation _ cleaned) => .ok (cleaned, some fault)
-    | .error (.diagnostic name _) => .error (.capability name)
-    | .error (.usage _) => .error .usage
+private def includesUnselected (header : Value) : Bool :=
+  Decidable.decide (member header "include_unselected" = some (.bool true))
 
-private def exportFixture (state : State) (root : SealedRoot) (header : Value) :
-    Except Trap Response := do
-  let schema := operationSchema "export" [optional "include_unselected" (atom .boolean),
-    optional "paged" (atom .boolean)]
-  if ¬ (← checked schema header) then return invalid state "export"
-  let includeUnselected := member header "include_unselected" = some (.bool true)
-  let expected := DevFixture.rootNodes root state.staged includeUnselected
-  let (nodes, state) ← match state.model with
-    | none => pure (expected, state)
-    | some machine =>
-      let actual := imageFixture machine.persistence.root machine.persistence.project.live
-      let inScope := if includeUnselected then actual else DevFixture.selectedNodes actual expected
-      -- E-A24b: bytes this run has not observed — outside the validated selected cache
-      -- (CURRENT + selected objects) and a LOCK it did not create — are acquired by modeled
-      -- reads at export start (imported LOCK, unselected orphans/temps).
-      let cached : Std.HashSet String := Std.HashSet.ofList
-        ((DevFixture.rootNodes root state.staged false).filterMap fun node =>
-          if node.kind == .regular && (node.path != "LOCK" || machine.lockCreated) then
-            some node.path else none)
-      let reads := inScope.filterMap fun node =>
-        if node.kind == .regular && !cached.contains node.path then some node.path else none
-      let (machine, fault) ← acquireExport machine reads
-      let state := { state with model := some machine }
-      if let some fault := fault then return failure state "export" fault
-      pure (inScope.map (fun node => match machine.exported.find? (·.1 == node.path) with
-        | some (_, bytes) => { node with bytes }
-        | none => node), state)
-  let acknowledged := (state.model.map ModelIO.MachineOf.acknowledged).getD state.acknowledged
-  ModelOps.exportResponse state header nodes acknowledged (DevRender.summary root.state) none
+private def exportSchema : Schema := operationSchema "export"
+  [optional "include_unselected" (atom .boolean), optional "paged" (atom .boolean)]
+
+/-- `header` = an export that covers `path`: asked by a host that finds there what no fixture can
+hold (E-A67b). -/
+def exportCovers (state : StateOf σ) (header : Value) (path : String) : Bool :=
+  Decidable.decide (Denotes exportSchema header) && (includesUnselected header ||
+    state.root.any fun root => (DevFixture.rootNodes root state.staged false).any (·.path == path))
+
+/-- The nodes that an export covers, in the order of its reads. -/
+private def exportScope (own : List FixtureNode) (machine : ModelIO.MachineOf σ)
+    (header : Value) : List FixtureNode :=
+  let actual := Fixtures.image machine own
+  if includesUnselected header then actual else DevFixture.selectedNodes actual own
+
+/-- An export's answer once its acquisition has ended: the scope, each file read for it with the
+bytes that read gave. A stopped or failed acquisition answers for itself. -/
+private def exportAnswer (response : ResponseOf σ) (root : SealedRoot) (nodes : List FixtureNode)
+    (header : Value) : Except Trap (ResponseOf σ) := do
+  if response.state.pending.isSome || present response.header "error" then return response
+  let some machine := response.state.model | throw (.capability "model_export_machine")
+  let nodes := nodes.map fun node => match machine.exported.find? (·.1 == node.path) with
+    | some (_, bytes) => { node with bytes }
+    | none => node
+  ModelOps.exportResponse response.state header nodes machine.acknowledged
+    (DevRender.summary root.state) none
+
+/-- The end of an export that had stopped: nothing ran beside it, so its scope is the one it started
+with. -/
+private def finishExport (response : ResponseOf σ) (header : Value) :
+    Except Trap (ResponseOf σ) := do
+  let (some root, some machine) := (response.state.root, response.state.model) |
+    throw (.capability "model_export_machine")
+  let own := DevFixture.rootNodes root response.state.staged false
+  exportAnswer response root (exportScope own machine header) header
+
+private def exportFixture (state : StateOf σ) (root : SealedRoot) (header : Value) :
+    Except Trap (ResponseOf σ) := do
+  if ¬ (← checked exportSchema header) then return invalid state "export"
+  let some machine := state.model |
+    return ← ModelOps.exportResponse state header
+      (DevFixture.rootNodes root state.staged (includesUnselected header)) state.acknowledged
+      (DevRender.summary root.state) none
+  let own := DevFixture.rootNodes root state.staged false
+  let nodes := exportScope own machine header
+  -- E-A24b: bytes this run has not observed — outside the validated selected cache (CURRENT +
+  -- selected objects) and a LOCK it did not create — are acquired by modeled reads at export
+  -- start (imported LOCK, unselected orphans/temps).
+  let cached : Std.HashSet String := Std.HashSet.ofList (own.filterMap fun node =>
+    if node.kind == .regular && (node.path != "LOCK" || machine.lockCreated) then
+      some node.path else none)
+  let reads := nodes.filterMap fun node =>
+    if node.kind == .regular && !cached.contains node.path then some node.path else none
+  -- E-A72: one operation like any other: it stops at a cut, continues, cleans up after a failure.
+  let response ← ModelOps.drive state (success state "export" (.object []))
+    (ModelWriter.exportAcquisition machine reads) header
+  exportAnswer response root nodes header
+
+/-- What follows a run that had stopped, once it ends: the rest of a close after one of its drains,
+an export's answer. -/
+def finishRun (pending : Deferred) (response : ResponseOf σ) : Except Trap (ResponseOf σ) := do
+  if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
+    closeStore response.state pending.request
+  else if textAt pending.request "op" = "export" then
+    finishExport response pending.request
+  else pure response
 
 /-- E-A24b + E-A25b section registry (export ∪ observation); kind membership is checked per
 transfer, so a valid name outside its kind is typed `invalid`, an unknown name rc2. -/
@@ -819,9 +860,9 @@ private def sectionNames : List String := ["nodes", "files", "data", "acknowledg
 /-- SW-N26b w1: a lazy observation page = `ObservePage.sourcePage` (the window from the frozen
 source, counted; materialized per page, bounded by the page limit, until the page plans stream it);
 the frontier advances as on the eager path. -/
-private def lazyPage (state : State) (transfer : DevTransfer.Transfer)
+private def lazyPage (state : StateOf σ) (transfer : DevTransfer.Transfer)
     (source : DevTransfer.ObsSource) (index : Nat) (sect : DevTransfer.Section) (position : Nat) :
-    Except Trap Response := do
+    Except Trap (ResponseOf σ) := do
   let some (count, reply, attachments) := ObservePage.sourcePage source transfer.id sect.name
       transfer.chunkBytes (transfer.totals.getD index 0) position
       (min DevTransfer.pageBytes transfer.limit) |
@@ -831,16 +872,16 @@ private def lazyPage (state : State) (transfer : DevTransfer.Transfer)
       sections := transfer.sections.set! index advanced } }, .value reply attachments⟩
 
 /-- A response as a frame plan. -/
-private def planOf (response : Response) : State × ObservePage.FramePlan :=
+private def planOf (response : ResponseOf σ) : StateOf σ × ObservePage.FramePlan :=
   (response.state, .reply response.reply)
 
 /-- SW-N26s c1 + c4: `lazyPage` as a plan: the same page from the frozen source, its rows read in
 batches of `batch` (`ObservePage.sourceBatchPlan`: every count tested on carried sums, the last
 fit kept), and the same frontier advance; `ObservePage.write` builds each item, id and digest when
 it writes it, and streams the parts (no item list, no copy). -/
-private def lazyPagePlan (batch : Nat) (state : State) (transfer : DevTransfer.Transfer)
+private def lazyPagePlan (batch : Nat) (state : StateOf σ) (transfer : DevTransfer.Transfer)
     (source : DevTransfer.ObsSource) (index : Nat) (sect : DevTransfer.Section) (position : Nat) :
-    Except Trap (State × ObservePage.FramePlan) := do
+    Except Trap (StateOf σ × ObservePage.FramePlan) := do
   let some bp := ObservePage.sourceBatchPlan source transfer.id sect.name transfer.chunkBytes
       (transfer.totals.getD index 0) position (min DevTransfer.pageBytes transfer.limit) batch |
     throw (.capability "observation_limit")
@@ -848,8 +889,8 @@ private def lazyPagePlan (batch : Nat) (state : State) (transfer : DevTransfer.T
   return ({ state with transfer := some { transfer with
       sections := transfer.sections.set! index advanced } }, .batch bp)
 
-private def diagnosticPage (state : State) (transfer : DevTransfer.Transfer) (header : Value) :
-    Except Trap Response := do
+private def diagnosticPage (state : StateOf σ) (transfer : DevTransfer.Transfer) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if textAt header "transfer_id" ≠ transfer.id then return invalid state "diagnostic-page"
   let name := textAt header "section"
   let some index := transfer.sections.findIdx? (fun sect => sect.name == name) |
@@ -870,9 +911,9 @@ private def diagnosticPage (state : State) (transfer : DevTransfer.Transfer) (he
 
 /-- SW-N26s c1: `diagnosticPage` on a lazy transfer as a plan: the same checks (a refusal stays a
 materialized reply), the page itself `lazyPagePlan`. -/
-private def diagnosticPagePlan (batch : Nat) (state : State) (transfer : DevTransfer.Transfer)
+private def diagnosticPagePlan (batch : Nat) (state : StateOf σ) (transfer : DevTransfer.Transfer)
     (source : DevTransfer.ObsSource) (header : Value) :
-    Except Trap (State × ObservePage.FramePlan) := do
+    Except Trap (StateOf σ × ObservePage.FramePlan) := do
   if textAt header "transfer_id" ≠ transfer.id then
     return planOf (invalid state "diagnostic-page")
   let name := textAt header "section"
@@ -883,8 +924,8 @@ private def diagnosticPagePlan (batch : Nat) (state : State) (transfer : DevTran
   if sect.frontier < position then return planOf (invalid state "diagnostic-page")
   lazyPagePlan batch state transfer source index sect position
 
-private def diagnosticRelease (state : State) (transfer : DevTransfer.Transfer)
-    (header : Value) : Except Trap Response := do
+private def diagnosticRelease (state : StateOf σ) (transfer : DevTransfer.Transfer)
+    (header : Value) : Except Trap (ResponseOf σ) := do
   if textAt header "transfer_id" ≠ transfer.id then return invalid state "diagnostic-release"
   let ack := member header "ack" = some (Value.bool true)
   if ack ∧ !DevTransfer.delivered transfer then
@@ -954,8 +995,8 @@ private def validateTransport (frame : DevProtocol.Frame) : Except Trap Schema :
           textAt fault "call" ∉ ["read", "write", "entropy"] then throw .usage
   return schema
 
-private def dispatchOperation (backend : Backend) (state : State) (frame : DevProtocol.Frame) :
-    Except Trap Response := do
+private def dispatchOperation (backend : Backend) (state : StateOf σ) (frame : DevProtocol.Frame) :
+    Except Trap (ResponseOf σ) := do
   let header := frame.header
   let operation := textAt header "op"
   let schema ← validateTransport frame
@@ -966,7 +1007,7 @@ private def dispatchOperation (backend : Backend) (state : State) (frame : DevPr
       return invalid state operation
     return failure state operation (.busy "model_paused")
   if state.pending.isSome ∧ operation = "export" then
-    return ← ModelOps.pausedExport state header
+    return ← Fixtures.pausedExport state header
   if operation = "counter" then
     if ¬ (← checked counterSchema header) then throw .usage
     match counter (numberAt header "old") (numberAt header "amount") with
@@ -975,20 +1016,18 @@ private def dispatchOperation (backend : Backend) (state : State) (frame : DevPr
   if operation = "configure" then return ← configure backend state header
   let some config := state.config | return invalid state operation
   if operation = "import" then return ← importFixture backend state config frame
-  if operation = "observe" then return ← observe backend state config header
+  if operation = "observe" then return ← Fixtures.observe backend state config header
   if operation = "cut" then
     match backend with
     | .model => return ← ModelOps.installCut state config header
     | _ => return invalid state operation
   if operation = "continue" then
     match backend with
-    | .model => return ← ModelOps.continueOperation state header (fun pending response => do
-        if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-          closeStore response.state pending.request else pure response)
+    | .model => return ← ModelOps.continueOperation state header finishRun
     | _ => return invalid state operation
   if operation = "crash" then
     match backend with
-    | .model => return ← ModelOps.crashOperation state frame
+    | .model => return ← Fixtures.crash state frame
     | _ => return invalid state operation
   if operation = "faults" then
     match backend with
@@ -1000,8 +1039,7 @@ private def dispatchOperation (backend : Backend) (state : State) (frame : DevPr
     if ¬ (← checked (operationSchema operation []) header) then return invalid state operation
     match backend with
     | .pure => return invalid state operation
-    | .model => return ← openStore state config header
-    | .native _ => throw (.capability "native_open")
+    | .model | .native _ => return ← openStore state config header
   if operation = "close" then return ← closeStore state header
   if ¬ state.opened then return failure state operation .closed
   let some root := state.root | return failure state operation .unavailable
@@ -1013,8 +1051,7 @@ private def dispatchOperation (backend : Backend) (state : State) (frame : DevPr
       return failure state operation .unavailable
   let directSupported : Bool := match backend with
     | .pure => ["apply", "batch"].contains operation
-    | .model => operation == "batch"
-    | .native _ => false
+    | .model | .native _ => operation == "batch"
   if directSupported && !state.queue.waiting.isEmpty then
     if ¬ (← checked schema header) then return invalid state operation
     return failure state operation (.busy "queue_pending")
@@ -1033,15 +1070,14 @@ private def dispatchOperation (backend : Backend) (state : State) (frame : DevPr
   | "batch" =>
     match backend with
     | .pure => batch state config root header
-    | .model => modelBatch state config root header
-    | .native _ => throw (.capability "native_batch")
+    | .model | .native _ => modelBatch state config root header
   | _ => throw (.capability operation)
 
 /-- E-A24b gate: while a transfer is live only its pages/release, the identical originating
 request, stateless codecs, close (aborts it first) and crash/continue at the right stop (which
 invalidate it) proceed; every other operation is busy(diagnostic_active) before effects. -/
-def dispatch (backend : Backend) (state : State) (frame : DevProtocol.Frame) :
-    Except Trap Response := do
+def dispatch (backend : Backend) (state : StateOf σ) (frame : DevProtocol.Frame) :
+    Except Trap (ResponseOf σ) := do
   let header := frame.header
   let operation := textAt header "op"
   if operation ∈ ["diagnostic-page", "diagnostic-release"] then
@@ -1074,7 +1110,7 @@ def dispatch (backend : Backend) (state : State) (frame : DevProtocol.Frame) :
 
 /-- SW-N26s c1: a lazy transfer's page route: a valid `diagnostic-page` frame (`dispatch`'s own
 checks, in its order) while the held transfer has a source. -/
-private def pageRoute (state : State) (frame : DevProtocol.Frame) :
+private def pageRoute (state : StateOf σ) (frame : DevProtocol.Frame) :
     Option (DevTransfer.Transfer × DevTransfer.ObsSource) :=
   if textAt frame.header "op" = "diagnostic-page" then
     match validateTransport frame with
@@ -1091,8 +1127,8 @@ private def pageRoute (state : State) (frame : DevProtocol.Frame) :
 at a time, the reply streamed from the frozen source by `ObservePage.write`); every other frame =
 `dispatch`'s response (`FvapiProof.Store.N26Dispatch`: on a held transfer the plan denotes
 `dispatch`'s reply, the same state, at every batch size). -/
-def dispatchStreamed (backend : Backend) (batch : Nat) (state : State)
-    (frame : DevProtocol.Frame) : Except Trap (State × ObservePage.FramePlan) :=
+def dispatchStreamed (backend : Backend) (batch : Nat) (state : StateOf σ)
+    (frame : DevProtocol.Frame) : Except Trap (StateOf σ × ObservePage.FramePlan) :=
   match pageRoute state frame with
   | some (transfer, source) => diagnosticPagePlan batch state transfer source frame.header
   | none => (dispatch backend state frame).map planOf
@@ -1102,7 +1138,7 @@ releasing a legal session state cell by cell (a model image keeps each stored by
 1,025 generations outlast a caller's fixed termination window) would make exit time grow with
 retained state. The read after the exit call keeps `state` live across it: a caller holding a dead
 `state` would otherwise release it before the call. -/
-@[noinline] private def finish (code : UInt8) (state : State) : IO UInt32 := do
+@[noinline] private def finish (code : UInt8) (state : StateOf σ) : IO UInt32 := do
   let _ : Unit ← IO.Process.exit code
   return state.transferNext.toUInt32
 
@@ -1110,8 +1146,8 @@ retained state. The read after the exit call keeps `state` live across it: a cal
 the next state returned; a trap returns the unchanged state before any write (the caller ends the
 session holding it: `finish`). Transfer ids are run-local and never reused, whatever state an
 operation restores. -/
-def serve (backend : Backend) (batch : Nat) (output : IO.FS.Stream) (state : State)
-    (frame : DevProtocol.Frame) : IO (Except (Trap × State) State) := do
+def serve (backend : Backend) (batch : Nat) (output : IO.FS.Stream) (state : StateOf σ)
+    (frame : DevProtocol.Frame) : IO (Except (Trap × StateOf σ) (StateOf σ)) := do
   match dispatchStreamed backend batch state frame with
   | .error trap => return .error (trap, state)
   | .ok (next, plan) =>
@@ -1119,31 +1155,39 @@ def serve (backend : Backend) (batch : Nat) (output : IO.FS.Stream) (state : Sta
     ObservePage.write output plan
     return .ok next
 
+/-- One frame of a session, its reply written: the next state, or a trap beside the state still
+held. -/
+abbrev Step (σ : Type) :=
+  IO.FS.Stream → StateOf σ → DevProtocol.Frame → IO (Except (Trap × StateOf σ) (StateOf σ))
+
+omit [ModelIO.World σ] [ModelOps.Host σ] [Fixtures σ] in
 /-- The session loop: frames until end of input, a framing error or a trap. `state`'s last use is
-the `serve` call (no arm after it reads the old state), so `serve` releases the old state before its
-write; a `let mut` loop would keep it alive across `serve` for the trap arms' loop tuple. EOF, a
+the `step` call (no arm after it reads the old state), so `serve` releases the old state before its
+write; a `let mut` loop would keep it alive across `step` for the trap arms' loop tuple. EOF, a
 decoded framing error and both dispatch traps call `finish` with the state still held when their
-diagnostic IO succeeds; IO exceptions unwind to `run`'s rc70 handler, outside this fast finish. -/
-private partial def loop (backend : Backend) (input output : IO.FS.Stream) (state : State) :
+diagnostic IO succeeds; IO exceptions unwind to `session`'s rc70 handler, outside this fast
+finish. -/
+private partial def loop (step : Step σ) (input output : IO.FS.Stream) (state : StateOf σ) :
     IO UInt32 := do
   match ← DevProtocol.readFrame input with
   | .error _ => IO.eprintln "store: invalid_frame"; finish 2 state
   | .ok none => finish 0 state
   | .ok (some frame) =>
-    -- One batch per page window (pageItems ≥ every window).
-    match ← serve backend DevTransfer.pageItems output state frame with
+    match ← step output state frame with
     | .error (.usage, held) => IO.eprintln "store: invalid_transport"; finish 2 held
     | .error (.capability name, held) =>
       IO.eprintln s!"store: unavailable {name}"; finish 70 held
-    | .ok next => loop backend input output next
+    | .ok next => loop step input output next
 
-private def runSession (backend : Backend) : IO UInt32 := do
-  loop backend (← IO.getStdin) (← IO.getStdout) {}
-
-def run (backend : Backend) : IO UInt32 := do
-  try runSession backend
+omit [ModelIO.World σ] [ModelOps.Host σ] [Fixtures σ] in
+def session (step : Step σ) (first : StateOf σ) : IO UInt32 := do
+  try loop step (← IO.getStdin) (← IO.getStdout) first
   catch _ =>
     try IO.eprintln "store: runtime_io" catch _ => pure ()
     return 70
+
+/-- The model + pure backends. One batch per page window (pageItems ≥ every window). -/
+def run (backend : Backend) : IO UInt32 :=
+  session (serve backend DevTransfer.pageItems) ({} : State)
 
 end Fvapi.Store.DevRuntime

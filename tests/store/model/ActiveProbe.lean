@@ -1,19 +1,22 @@
 import Fvapi.Store.ActiveWork
-import Fvapi.Store.DevRuntime
+import Fvapi.Store.Native
 
-/-! E-A40 probe (contract `docs/contracts/U4A-ea40.md` § 7 T1, T3): the shipped `DevRuntime.serve`
-loop, started like the driver (`dev store run --backend pure|model`). Before each writer frame it
-prints one `active` line on stderr with the envelope's parts, values alone (nothing of the analysis
-stays alive while `serve` runs). With FVAPI_PROBE_MADE=1 a batch or drain is followed by a `made`
-line with what the writer produced (after its reply is out); that keeps the state before the frame
-alive, so no peak is measured there. Without it every frame of the model backend is followed by a
-`medium` line: the bytes its simulated files hold. With FVAPI_PROBE_BARE=1 it prints nothing: the
-shipped loop + `refill` alone, whose instructions `flat-work.py` counts. `directory N..` holds the
-envelope's directory shapes against the production builder instead. -/
+/-! E-A40 probe (contract `docs/contracts/U4A-ea40.md` § 7 T1, T3): the shipped step of the driver's
+loop, started like the driver (`dev store run --backend pure|model|native --root PATH`). Before each
+writer frame it prints one `active` line on stderr with the envelope's parts, values alone (nothing
+of the analysis stays alive while the step runs). With FVAPI_PROBE_MADE=1 a batch or drain is
+followed by a `made` line with what the writer produced (after its reply is out); that keeps the
+state before the frame alive, so no peak is measured there. Without it every frame of the model
+backend is followed by a `medium` line: the bytes its simulated files hold. With
+FVAPI_PROBE_BARE=1 it prints nothing: the shipped loop + `refill` alone, whose instructions
+`flat-work.py` counts. `directory N..` holds the envelope's directory shapes against the production
+builder instead. -/
 
 open Fvapi.Store Fvapi.Json
 
 namespace ActiveProbe
+
+variable {σ : Type}
 
 /-- One frame's analysis: the commands it runs, their load, its envelope, its input charge A | F
 (a drain: the sum its tickets hold). A drain besides: the load of its commands analyzed over the
@@ -37,10 +40,16 @@ def linear (limits : Limits) (root : SealedRoot) (staged : Nat) (tickets : List 
     if ActiveWork.fits limits root staged (QueueState.mk (tickets.take (index + 1)) []).load then
       index + 1 else best) (min 1 tickets.length))
 
+/-- The tickets a drain runs. -/
+def selection [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ)
+    (config : DevConfig.Config) (root : SealedRoot) : List PendingTicket :=
+  DevRuntime.ModelOps.Host.fitting state config
+    (drainSelection config.limits root state.staged.objectCount state.queue)
+
 /-- The driver's analysis of a writer frame with the active bound lifted (the selection apart), so a
 refused frame prints its envelope too. -/
-def analyze (state : DevRuntime.State) (config : DevConfig.Config) (root : SealedRoot)
-    (header : Value) : Option Frame := do
+def analyze [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (config : DevConfig.Config)
+    (root : SealedRoot) (header : Value) : Option Frame := do
   let limits := { config.limits with batchRetainedBytes := maxNumber }
   let room := maxNumber - ActiveWork.perFrame
   let staged := state.staged.objectCount
@@ -76,7 +85,7 @@ def analyze (state : DevRuntime.State) (config : DevConfig.Config) (root : Seale
              cells := some (ticket.held - DevBudget.heldValue command) }
   | "drain" =>
     let longest := linear config.limits root staged (drainPrefix config.limits state.queue)
-    queued (drainSelection config.limits root staged state.queue) longest
+    queued (selection state config root) longest
   -- Every pass of a close at once: a bound of their sum.
   | "close" => queued state.queue.waiting none
   | _ => none
@@ -93,7 +102,7 @@ def parts (load : ActiveWork.Load) : String :=
     load.entries, load.postings, load.itemBytes, load.unmet, load.audit]
 
 /-- Staged bytes the commands' closures name that no installed object backs. -/
-def owned (state : DevRuntime.State) (root : SealedRoot) (commands : List Value) : Nat :=
+def owned (state : DevRuntime.StateOf σ) (root : SealedRoot) (commands : List Value) : Nat :=
   (commands.filterMap fun command =>
     (ActiveWork.reachOf ActiveWork.Reach.cost maxNumber false root.live.contains
       state.staged.observe (references command)).map (·.owned)).sum
@@ -101,7 +110,8 @@ def owned (state : DevRuntime.State) (root : SealedRoot) (commands : List Value)
 def writers : List String := ["apply", "batch", "enqueue", "drain", "close"]
 
 /-- `input` = the bytes the frame's commands + the staged sources they own hold before it runs. -/
-@[noinline] def measure (state : DevRuntime.State) (header : Value) : IO String := do
+@[noinline] def measure [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ)
+    (header : Value) : IO String := do
   let operation := textAt header "op"
   unless writers.contains operation do return ""
   let some config := state.config | return ""
@@ -135,20 +145,20 @@ def writers : List String := ["apply", "batch", "enqueue", "drain", "close"]
 @[noinline] def medium (state : DevRuntime.State) : IO Unit := do
   let some machine := state.model | return
   let bytes := machine.persistence.project.live.inodes.foldl (fun total node =>
-    total + node.bytes.length) 0
+    total + node.bytes.size) 0
   IO.eprintln s!"medium {ActiveWork.perByte * bytes}"
 
 /-- The commands a batch or drain runs. -/
-def framed (state : DevRuntime.State) (header : Value) : List Value :=
+def framed [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (header : Value) :
+    List Value :=
   if textAt header "op" = "batch" then arrayAt header "commands" else
   match state.config, state.root with
-  | some config, some root => (drainSelection config.limits root state.staged.objectCount
-      state.queue).map PendingTicket.command
+  | some config, some root => (selection state config root).map PendingTicket.command
   | _, _ => []
 
 /-- What the guard behind the writer walks: each command's closure over all the frame left. Keys +
 edges of all of them, the largest cost of one. -/
-def reached (after : DevRuntime.State) (commands : List Value) : List Nat :=
+def reached (after : DevRuntime.StateOf σ) (commands : List Value) : List Nat :=
   let reaches := commands.filterMap fun command =>
     ActiveWork.reachOf ActiveWork.Reach.cost maxNumber false (fun _ => true) after.staged.observe
       (references command)
@@ -156,12 +166,11 @@ def reached (after : DevRuntime.State) (commands : List Value) : List Nat :=
     (reaches.map ActiveWork.Reach.cost).foldl max 0]
 
 /-- The load of a batch or drain. -/
-def ran (state : DevRuntime.State) (header : Value) : ActiveWork.Load :=
+def ran [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (header : Value) :
+    ActiveWork.Load :=
   match state.config, state.root with
   | some config, some root =>
-    if textAt header "op" = "drain" then
-      (QueueState.mk
-        (drainSelection config.limits root state.staged.objectCount state.queue) []).load
+    if textAt header "op" = "drain" then (QueueState.mk (selection state config root) []).load
     else
       let commands := arrayAt header "commands"
       (ActiveWork.loadsOf maxNumber root (ActiveWork.auditView state.staged commands)
@@ -170,7 +179,8 @@ def ran (state : DevRuntime.State) (header : Value) : ActiveWork.Load :=
 
 /-- A checkpoint of each index by a command that edits it `edits` times, certified behind this
 frame, beside the same one priced after it: the closest pair of costs. -/
-def later (before after : DevRuntime.State) (header : Value) : Option (Nat × Nat) := do
+def later [DevRuntime.ModelOps.Host σ] (before after : DevRuntime.StateOf σ) (header : Value) :
+    Option (Nat × Nat) := do
   let config ← before.config
   let old ← before.root
   let new ← after.root
@@ -196,7 +206,8 @@ def later (before after : DevRuntime.State) (header : Value) : Option (Nat × Na
 
 /-- Per kind of the records a frame added to the live set (a directory node by its stream): their
 number, bytes, longest one, references. -/
-@[noinline] def produced (before after : DevRuntime.State) (header : Value) : IO String := do
+@[noinline] def produced [DevRuntime.ModelOps.Host σ] (before after : DevRuntime.StateOf σ)
+    (header : Value) : IO String := do
   let operation := textAt header "op"
   let commands := framed before header
   let reach := if 64 < commands.length then "" else s!",\"reached\":{reached after commands}"
@@ -208,7 +219,7 @@ number, bytes, longest one, references. -/
   for key in new.fresh do
     if before.staged.holds key then continue
     let .bytes bytes := after.staged.observe key | continue
-    let .ok value := Fvapi.Json.decode bytes.toByteArray | continue
+    let .ok value := Fvapi.Json.decode bytes | continue
     let payload := field value "payload"
     let kind := textAt value "kind"
     let name := if kind = "history-node" then
@@ -217,7 +228,7 @@ number, bytes, longest one, references. -/
       | some kind => (payloadEdges kind payload).length
       | none => 0
     let (count, total, longest, links) := (made.lookup name).getD (0, 0, 0, 0)
-    made := (name, count + 1, total + bytes.length, max longest bytes.length, links + edges) ::
+    made := (name, count + 1, total + bytes.size, max longest bytes.size, links + edges) ::
       made.filter (·.1 != name)
   let kinds := made.map fun (name, count, total, longest, links) =>
     s!"\"{name}\":{[count, total, longest, links]}"
@@ -256,14 +267,20 @@ def directory (blocks : Nat) : IO Bool := do
     spine={(spine.length, spine.sum)}{if good then "" else " FAIL"}"
   return good
 
-def finish (result : Except (DevRuntime.Trap × DevRuntime.State) DevRuntime.State) :
-    IO DevRuntime.State := do
+def finish (result : Except (DevRuntime.Trap × DevRuntime.StateOf σ) (DevRuntime.StateOf σ)) :
+    IO (DevRuntime.StateOf σ) := do
   match result with
-  | .error _ => IO.eprintln "probe: trap"; IO.Process.exit 70
+  | .error (trap, _) =>
+    IO.eprintln <| "probe: trap " ++ match trap with
+      | .usage => "usage"
+      | .capability name => name
+    IO.Process.exit 70
   | .ok next => return next
 
-partial def loop (backend : DevRuntime.Backend) (made bare : Bool) (input output : IO.FS.Stream)
-    (state : DevRuntime.State) : IO UInt32 := do
+/-- `last` = what is printed after a frame's reply. -/
+partial def loop [DevRuntime.ModelOps.Host σ] (step : DevRuntime.Step σ)
+    (last : DevRuntime.StateOf σ → IO Unit) (made bare : Bool) (input output : IO.FS.Stream)
+    (state : DevRuntime.StateOf σ) : IO UInt32 := do
   match ← DevProtocol.readFrame input with
   | .error _ => IO.eprintln "probe: invalid_frame"; IO.Process.exit 2
   | .ok none => IO.Process.exit 0
@@ -273,20 +290,19 @@ partial def loop (backend : DevRuntime.Backend) (made bare : Bool) (input output
     if operation = "refill" then
       let ids := (arrayAt frame.header "ids").filterMap (·.asStr?.map Entropy.candidate)
       let config := state.config.map ({ · with ids })
-      return ← loop backend made bare input output { state with config }
+      return ← loop step last made bare input output { state with config }
     if bare then
-      return ← loop backend made bare input output
-        (← finish (← DevRuntime.serve backend DevTransfer.pageItems output state frame))
+      return ← loop step last made bare input output (← finish (← step output state frame))
     let line ← measure state frame.header
     unless line.isEmpty do IO.eprintln s!"active {line}"
     if made && ["batch", "drain"].contains operation then
-      let next ← finish (← DevRuntime.serve backend DevTransfer.pageItems output state frame)
+      let next ← finish (← step output state frame)
       IO.eprintln s!"made {← produced state next frame.header}"
-      loop backend made bare input output next
+      loop step last made bare input output next
     else
-      let next ← finish (← DevRuntime.serve backend DevTransfer.pageItems output state frame)
-      unless made do medium next
-      loop backend made bare input output next
+      let next ← finish (← step output state frame)
+      unless made do last next
+      loop step last made bare input output next
 
 end ActiveProbe
 
@@ -297,10 +313,21 @@ def main (args : List String) : IO UInt32 := do
   let backend : Option DevRuntime.Backend := match args with
     | ["dev", "store", "run", "--backend", "pure"] => some .pure
     | ["dev", "store", "run", "--backend", "model"] => some .model
+    | ["dev", "store", "run", "--backend", "native", "--root", root] =>
+      (Fvapi.Sys.Files.RootPath.ofString? root).map .native
     | _ => none
   let some backend := backend | do
-    IO.eprintln "usage: fvapi-store-active-probe dev store run --backend pure|model | directory N.."
+    IO.eprintln "usage: fvapi-store-active-probe dev store run --backend pure|model|native --root \
+      PATH | directory N.."
     return 2
   let made := (← IO.getEnv "FVAPI_PROBE_MADE") == some "1"
   let bare := (← IO.getEnv "FVAPI_PROBE_BARE") == some "1"
-  ActiveProbe.loop backend made bare (← IO.getStdin) (← IO.getStdout) {}
+  let (input, output) := (← IO.getStdin, ← IO.getStdout)
+  match backend with
+  | .native root =>
+    letI := DevRuntime.Native.host { root }
+    ActiveProbe.loop (DevRuntime.Native.serve root (← DevRuntime.Native.system)) (fun _ => pure ())
+      made bare input output {}
+  | backend =>
+    ActiveProbe.loop (DevRuntime.serve backend DevTransfer.pageItems) ActiveProbe.medium made bare
+      input output ({} : DevRuntime.State)

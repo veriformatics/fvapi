@@ -49,8 +49,7 @@ private def batchMode (founder store clock headerPath dir : String) : IO UInt32 
   let names := ((← System.FilePath.readDir dir).map (·.fileName)).qsort (· < ·)
   let mut data := root.data
   for name in names do
-    let bytes := (← IO.FS.readBinFile (dir ++ "/" ++ name)).toList
-    data ← stage data ((name.splitOn ".").getD 1 "") bytes
+    data ← stage data ((name.splitOn ".").getD 1 "") (← IO.FS.readBinFile (dir ++ "/" ++ name))
   let header ← readValue headerPath
   let commands := commandsOf header
   let keys := inputKeys data commands

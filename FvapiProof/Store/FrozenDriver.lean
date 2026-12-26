@@ -14,6 +14,7 @@ open private Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.applySchema
   Fvapi.Store.DevRuntime.openStore Fvapi.Store.DevRuntime.enqueue
   Fvapi.Store.DevRuntime.readOperation Fvapi.Store.DevRuntime.ticketOperation
   Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportFixture
+  Fvapi.Store.DevRuntime.finishExport
   Fvapi.Store.DevRuntime.diagnosticPage Fvapi.Store.DevRuntime.diagnosticRelease
   Fvapi.Store.DevRuntime.pageRoute Fvapi.Store.DevRuntime.diagnosticPagePlan
   Fvapi.Store.DevRuntime.planOf
@@ -27,7 +28,8 @@ or sidecar. What differs from the shipped text = the three decisions below, the 
 wrappers that reach them (suffix `Frozen`), line breaks, and `applyFrozen` = `applyWith` at its one
 checker with the list parser in place of the overlay's; everything else is the shipped helper
 itself, the seal included (its own frozen form: `FvapiProof.Store.FrozenRun`). The summary `apply`
-reports = E-A62 (`docs/contracts/U4-tables.md`), in both texts. Equality with the
+reports = E-A62, close's end = E-A73, a stopped export's = E-A72 (`docs/contracts/U4-tables.md`), in
+both texts. Equality with the
 shipped driver on every state a session reaches: `FvapiProof.Store.FrozenDriverExact`. -/
 namespace FvapiProof.Store.FrozenDriver
 
@@ -66,6 +68,7 @@ abbrev readOperation := @Fvapi.Store.DevRuntime.readOperation
 abbrev ticketOperation := @Fvapi.Store.DevRuntime.ticketOperation
 abbrev stage := @Fvapi.Store.DevRuntime.stage
 abbrev exportFixture := @Fvapi.Store.DevRuntime.exportFixture
+abbrev finishExport := @Fvapi.Store.DevRuntime.finishExport
 abbrev diagnosticPage := @Fvapi.Store.DevRuntime.diagnosticPage
 abbrev diagnosticRelease := @Fvapi.Store.DevRuntime.diagnosticRelease
 abbrev pageRoute := @Fvapi.Store.DevRuntime.pageRoute
@@ -76,8 +79,8 @@ macro "shared_names" : tactic => `(tactic| dsimp only [
   checked, applySchema, invalid, overBudget, failure, commandParser, observe, renderOutcome,
   success, replyFits, clock, stoppedOutcomes, batchSchema, evaluatedBatch, settleDrain,
   operationSchema, validateTransport, counterSchema, configure, importFixture, initStore,
-  openStore, enqueue, readOperation, ticketOperation, stage, exportFixture, diagnosticPage,
-  diagnosticRelease, pageRoute, diagnosticPagePlan, planOf])
+  openStore, enqueue, readOperation, ticketOperation, stage, exportFixture, finishExport,
+  diagnosticPage, diagnosticRelease, pageRoute, diagnosticPagePlan, planOf])
 
 /-! ### The frozen decisions, over the driver's own arguments -/
 
@@ -265,12 +268,20 @@ def closeStoreFrozen (state : State) (header : Value) : Except Trap Response := 
   if ¬ state.opened then return failure state "close" .closed
   let (settled, paused) ← closeQueueFrozen (state.queue.waiting.length + 1) state
   if let some reply := paused then return ⟨settled, reply⟩
-  let settled := { settled with reads := {} }
+  -- E-A73: pins, cursors + terminal diagnostics go with the instance, however its teardown ends.
+  let settled := { settled with reads := {}, queue := {} }
   let target := success { settled with opened := false, queue := {}, pending := none } "close"
     (.object [])
   match settled.model with
   | none => return target
   | some machine => ModelOps.drive settled target (ModelWriter.closing machine) header
+
+def finishRunFrozen (pending : Deferred) (response : Response) : Except Trap Response := do
+  if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
+    closeStoreFrozen response.state pending.request
+  else if textAt pending.request "op" = "export" then
+    finishExport response pending.request
+  else pure response
 
 def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProtocol.Frame) :
     Except Trap Response := do
@@ -300,9 +311,7 @@ def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProt
     | _ => return invalid state operation
   if operation = "continue" then
     match backend with
-    | .model => return ← ModelOps.continueOperation state header (fun pending response => do
-        if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-          closeStoreFrozen response.state pending.request else pure response)
+    | .model => return ← ModelOps.continueOperation state header finishRunFrozen
     | _ => return invalid state operation
   if operation = "crash" then
     match backend with
@@ -318,8 +327,7 @@ def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProt
     if ¬ (← checked (operationSchema operation []) header) then return invalid state operation
     match backend with
     | .pure => return invalid state operation
-    | .model => return ← openStore state config header
-    | .native _ => throw (.capability "native_open")
+    | .model | .native _ => return ← openStore state config header
   if operation = "close" then return ← closeStoreFrozen state header
   if ¬ state.opened then return failure state operation .closed
   let some root := state.root | return failure state operation .unavailable
@@ -331,8 +339,7 @@ def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProt
       return failure state operation .unavailable
   let directSupported : Bool := match backend with
     | .pure => ["apply", "batch"].contains operation
-    | .model => operation == "batch"
-    | .native _ => false
+    | .model | .native _ => operation == "batch"
   if directSupported && !state.queue.waiting.isEmpty then
     if ¬ (← checked schema header) then return invalid state operation
     return failure state operation (.busy "queue_pending")
@@ -351,8 +358,7 @@ def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProt
   | "batch" =>
     match backend with
     | .pure => batchFrozen state config root header
-    | .model => modelBatchFrozen state config root header
-    | .native _ => throw (.capability "native_batch")
+    | .model | .native _ => modelBatchFrozen state config root header
   | _ => throw (.capability operation)
 
 def dispatchFrozen (backend : Backend) (state : State) (frame : DevProtocol.Frame) :

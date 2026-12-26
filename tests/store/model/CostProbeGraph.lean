@@ -35,7 +35,7 @@ private def row (label : String) (observed : Nat) (model : Option Charge := none
     out.putStr s!"cost-probe-graph: {label} heartbeats={observed}{modelled}\n"
     out.flush
 
-private def blob (i : Nat) : Bytes := (toString i).toUTF8.data.toList
+private def blob (i : Nat) : Bytes := (toString i).toUTF8
 
 private def staged (n : Nat) : IO CandidateData := do
   let mut data : CandidateData := {}
@@ -390,14 +390,14 @@ private def putMode (dirs : List System.FilePath) (sizes : List Nat) : IO UInt32
       let exactCount := (@exactNodes (Bool × String) ⟨addressCompare⟩ key mirror).2.1
       let model := putRecordCharge twinNodes data kind payload
       let exactObjects := (putRecordCharge exactCount data kind payload).objects
-      let bound := putRecordBound kind bytes.length data.objectCount
+      let bound := putRecordBound kind bytes.size data.objectCount
       let decodeObjects := (decodeRecordCharge payloadAdmissibleCharge kind bytes).objects
       let fires (planted : Nat) : Nat := if observed > planted then 1 else 0
       -- The insert path exists on the accepted path alone (a rejected payload never inserts).
       let inserted := match data.putRecord sha256 kind payload with
         | .ok _ => true
         | .error _ => false
-      let label := s!"put.{kindName kind}.{name}.n{n} encoded={bytes.length} " ++
+      let label := s!"put.{kindName kind}.{name}.n{n} encoded={bytes.size} " ++
         s!"bound={bound.objects}/{bound.others}/{bound.bytes} exactObjects={exactObjects} " ++
         s!"nodes={twinNodes}/{exactCount} decode={decodeObjects}"
       row label observed (some model)
@@ -408,7 +408,7 @@ private def putMode (dirs : List System.FilePath) (sizes : List Nat) : IO UInt32
         exact := t.exact + (if observed == exactObjects then 1 else 0)
         unsound := t.unsound + (if observed > model.objects then 1 else 0)
         uncovered := t.uncovered + (if model.objects > bound.objects then 1 else 0)
-        plantList := t.plantList + fires (model.objects - bytes.length)
+        plantList := t.plantList + fires (model.objects - bytes.size)
         plantDecode := t.plantDecode + fires (model.objects - decodeObjects)
         decodeVacuous := t.decodeVacuous + (if decodeObjects == 0 then 1 else 0)
         vacuousOutside := t.vacuousOutside +

@@ -200,7 +200,7 @@ private def nodeRef (caller : String) (stream : Stream) (range : Range)
     ("stream", streamValue stream), ("level", .int level), ("first", .int range.first),
     ("last", .int range.last), ("count", .int range.count), ("blocks", .int blocks),
     ("children", .arr children)])
-  ⟨sha256 bytes, bytes.length⟩
+  ⟨sha256 bytes, bytes.size⟩
 
 private def leaf (caller : String) (stream : Stream) (blocks : List Block) : Directory :=
   let range := summary (blocks.map Block.range)

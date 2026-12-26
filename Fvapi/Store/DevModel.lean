@@ -12,14 +12,17 @@ namespace Fvapi.Store.DevRuntime.ModelOps
 open Fvapi.Json
 open Fvapi.Store.ObserveSize (objSize memberSize arrSize)
 
-private def ok (state : State) (operation : String) (result : Value) : Response :=
+variable {σ : Type}
+
+private def ok (state : StateOf σ) (operation : String) (result : Value) : ResponseOf σ :=
   ⟨state, .value (DevRender.ok operation result) []⟩
-private def error (state : State) (operation : String) (failure : RuntimeError) : Response :=
+private def error (state : StateOf σ) (operation : String) (failure : RuntimeError) :
+    ResponseOf σ :=
   ⟨state, .value (DevRender.error operation failure) []⟩
-private def invalid (state : State) (operation : String) : Response :=
+private def invalid (state : StateOf σ) (operation : String) : ResponseOf σ :=
   error state operation (.semantic .invalid)
 
-private def spentConfig (saved : SavedState) (machine : ModelIO.Machine) :
+private def spentConfig (saved : SavedState) (machine : ModelIO.MachineOf σ) :
     Option DevConfig.Config := saved.config.map fun config =>
   { config with
     temporaries := machine.temporaries
@@ -29,7 +32,8 @@ private def spentConfig (saved : SavedState) (machine : ModelIO.Machine) :
 
 /-- The stopped operation's metadata without its accepted list (SW-N25: a compact stop builds
 counts + scalars alone; the full form adds the accepted tickets). -/
-private def pendingCore (pending : Deferred) (machine : ModelIO.Machine) : List (String × Value) :=
+private def pendingCore (pending : Deferred) (machine : ModelIO.MachineOf σ) :
+    List (String × Value) :=
   let completing := machine.stopped.any fun (_, point) => point.hook == "completion.released"
   let unkeyed := if completing then machine.unkeyedIndex else none
   let ticket := if completing && unkeyed.isNone then
@@ -46,16 +50,16 @@ private def pendingCore (pending : Deferred) (machine : ModelIO.Machine) : List 
     optionalValue "ticket" Value.str ticket ++
     optionalValue "command_index" (fun n => .int n) index
 
-private def pendingValue (pending : Deferred) (machine : ModelIO.Machine) : Value :=
+private def pendingValue (pending : Deferred) (machine : ModelIO.MachineOf σ) : Value :=
   ObserveReply.pendingObject (pendingCore pending machine) pending.accepted
 
 private def handoffPending (pending : Deferred) (machine : ModelIO.Machine) : PendingOperation :=
   let value := pendingValue pending machine
   ⟨textAt pending.request "op", (member value "ticket").bind Value.asStr?,
     ((member value "command_index").bind Value.asInt?).map Int.toNat,
-    pending.accepted, (Fvapi.Json.print pending.request).data.toList⟩
+    pending.accepted, Fvapi.Json.print pending.request⟩
 
-def acquiredTarget (pending : Deferred) (machine : ModelIO.Machine) :
+def acquiredTarget (pending : Deferred) (machine : ModelIO.MachineOf σ) :
     Except RuntimeError Deferred := do
   if textAt pending.request "op" ∉ ["init", "open", "recover"] then return pending
   let pending := { pending with target := { pending.target with
@@ -78,7 +82,8 @@ def acquiredTarget (pending : Deferred) (machine : ModelIO.Machine) :
 
 /-- The state a real pause leaves for `continue`: the paused operation + its frozen machine
 (what `pausedReply` reports and E-A41's forecast continues from). -/
-def pausedState (state : State) (pending : Deferred) (machine : ModelIO.Machine) : State :=
+def pausedState (state : StateOf σ) (pending : Deferred) (machine : ModelIO.MachineOf σ) :
+    StateOf σ :=
   let saved := { (saveState state) with
     config := spentConfig pending.target machine
     root := if machine.installed then pending.target.root else state.root
@@ -204,7 +209,7 @@ def pausedReply (state : State) (pending : Deferred) (machine : ModelIO.Machine)
 
 /-- A run ending in a persistence failure: its normal header (stopped outcomes over the
 evaluated header = E-A41's H) + the drain's settled queue, from the root the failure leaves. -/
-def failedHeader (pending : Deferred) (machine : ModelIO.Machine) (failure : RuntimeError)
+def failedHeader (pending : Deferred) (machine : ModelIO.MachineOf σ) (failure : RuntimeError)
     (root : Option SealedRoot) (queue : QueueState) : Except Trap (Value × QueueState) := do
   let operation := textAt pending.header "op"
   if operation ∉ ["batch", "drain"] then return (DevRender.error operation failure, queue)
@@ -228,11 +233,15 @@ def failedHeader (pending : Deferred) (machine : ModelIO.Machine) (failure : Run
       ("settled", .arr settled), ("snapshot", DevRender.summary root.state)]), queue)
 
 /-- The failure reply: `failedHeader` over the root the failure leaves; the driver poisoned, an
-operation other than batch/drain closed. -/
-def failedReply (state : State) (pending : Deferred) (machine : ModelIO.Machine)
-    (failure : RuntimeError) : Except Trap Response := do
+operation other than batch/drain closed. A failed export is no failure of the store (E-A72). -/
+def failedReply (state : StateOf σ) (pending : Deferred) (machine : ModelIO.MachineOf σ)
+    (failure : RuntimeError) : Except Trap (ResponseOf σ) := do
   let root := if machine.installed then pending.target.root else state.root
   let (header, queue) ← failedHeader pending machine failure root state.queue
+  if textAt pending.header "op" = "export" then return ⟨{ state with
+    config := spentConfig pending.target machine
+    model := some machine
+    pending := none }, .value header []⟩
   return ⟨{ state with
     config := spentConfig pending.target machine
     model := some machine
@@ -244,8 +253,8 @@ def failedReply (state : State) (pending : Deferred) (machine : ModelIO.Machine)
     opened := state.opened && ["batch", "drain"].contains (textAt pending.header "op") },
     .value header []⟩
 
-def advanceEvaluation (pending : Deferred) (machine : ModelIO.Machine) :
-    Except Trap (Deferred × ModelIO.Machine × Bool) := do
+def advanceEvaluation (pending : Deferred) (machine : ModelIO.MachineOf σ) :
+    Except Trap (Deferred × ModelIO.MachineOf σ × Bool) := do
   let some evaluation := pending.evaluation | return (pending, machine, false)
   let program ← if evaluation.issued then
       match evaluation.program with
@@ -273,13 +282,17 @@ def advanceEvaluation (pending : Deferred) (machine : ModelIO.Machine) :
         publication.tickets publication.unkeyed
       return (pending, machine, true)
 
-/-- One segment of the real evaluator: its final response, or the real pause (machine stopped at
-its cut) that `pausedReply` reports and `continue` resumes. -/
-inductive Segment where
-  | final (response : Response)
-  | paused (pending : Deferred) (machine : ModelIO.Machine)
+/-- One segment of the real evaluator: its final response, or a pause: the machine stopped at its
+cut (`pausedReply` reports it, `continue` resumes it), or before a call a kernel answers. -/
+inductive SegmentOf (σ : Type) where
+  | final (response : ResponseOf σ)
+  | paused (pending : Deferred) (machine : ModelIO.MachineOf σ)
 
-def runSegment : Nat → State → Deferred → ModelIO.Machine → Except Trap Segment
+abbrev Segment := SegmentOf ModelTables.Tables
+
+variable [ModelIO.World σ]
+
+def runSegment : Nat → StateOf σ → Deferred → ModelIO.MachineOf σ → Except Trap (SegmentOf σ)
   | 0, _, _, _ => .error (.capability "model_cleanup_progress")
   | remaining + 1, state, pending, machine =>
     match ModelIO.run machine with
@@ -287,9 +300,11 @@ def runSegment : Nat → State → Deferred → ModelIO.Machine → Except Trap 
     | .error (.usage _) => .error .usage
     | .error (.operation failure machine) =>
       if machine.cleanupCompleted then (failedReply state pending machine failure).map .final
+      -- E-A73: a drain inside close cleans up as a drain; close's own teardown comes after it.
       else runSegment remaining state pending (ModelIO.cleanup machine failure
-        (["init", "open", "recover", "close"].contains (textAt pending.request "op")))
+        (["init", "open", "recover", "close"].contains (textAt pending.header "op")))
     | .ok machine =>
+      if ModelIO.waits machine then .ok (.paused pending machine) else
       match acquiredTarget pending machine with
       | .error failure => runSegment remaining state pending (ModelIO.cleanup machine failure true)
       | .ok pending =>
@@ -307,25 +322,14 @@ def segmentFuel (pending : Deferred) : Nat :=
   18 * max 1 (max (arrayAt pending.request "commands").length pending.tickets.length) + 10
 
 /-- A segment of `pending`'s run. The forecast flag stays outside it: only `resume` reads it. -/
-def segment (state : State) (pending : Deferred) (machine : ModelIO.Machine) :
-    Except Trap Segment :=
+def segment (state : StateOf σ) (pending : Deferred) (machine : ModelIO.MachineOf σ) :
+    Except Trap (SegmentOf σ) :=
   runSegment (segmentFuel pending) state { pending with noNormalHeader := false } machine
-
-/-- The live evaluator: one segment, answered as its final response or its real pause. -/
-def resume (state : State) (pending : Deferred) (machine : ModelIO.Machine) :
-    Except Trap Response :=
-  match segment state pending machine with
-  | .error trap => .error trap
-  | .ok (.paused paused machine) =>
-    pausedReply state { paused with noNormalHeader := pending.noNormalHeader } machine
-  | .ok (.final response) =>
-    -- E-A50: a normal header on the proved no-normal-header path = forecast-soundness defect.
-    if pending.noNormalHeader then .error (.capability "model_forecast_unsound") else .ok response
 
 /-- E-A41/E-A50 forecast basis: the real evaluator continued at each pause exactly as `continue`
 resumes it (`pausedState`, stop cleared, fresh segment fuel), building no paused reply ⇒ no
 observation, transfer or stop identity escapes. `none` = more pauses than `pauses`. -/
-def continuedRun : Nat → State → Deferred → ModelIO.Machine → Except Trap (Option Value)
+def continuedRun : Nat → StateOf σ → Deferred → ModelIO.MachineOf σ → Except Trap (Option Value)
   | 0, _, _, _ => .ok none
   | pauses + 1, state, pending, machine =>
     match segment state pending machine with
@@ -334,8 +338,98 @@ def continuedRun : Nat → State → Deferred → ModelIO.Machine → Except Tra
     | .ok (.paused pending machine) => continuedRun pauses (pausedState state pending machine)
         pending { machine with stopped := none }
 
-def drive (state : State) (target : Response) (machine : ModelIO.Machine) (request : Value)
-    (tickets : List String := []) : Except Trap Response :=
+def evaluationStart (state : StateOf σ) (program : EntropyDemand (Except Trap Evaluated))
+    (purpose : ModelIO.EntropyPurpose) (request : Value) (operation : String)
+    (tickets : List String) (noNormalHeader : Bool) :
+    Except Trap (Deferred × ModelIO.MachineOf σ) := do
+  let some config := state.config | throw (.capability "model_demand_configuration")
+  let some machine := state.model | throw (.capability "model_demand_machine")
+  let pending : Deferred := ⟨saveState state, DevRender.ok operation (.object []), request,
+    tickets, state.queue.waiting, some { purpose, program }, noNormalHeader⟩
+  return (pending, { (ModelWriter.evaluation machine) with
+    ids := config.ids
+    cursors := config.cursors
+    temporaries := config.temporaries
+    instances := config.instances })
+
+/-- E-A41/E-A50 forecast run: `driveEvaluation`'s operation continued at every pause (a cut
+fires once ⇒ at most two segments); the final normal header, if the run reaches one. -/
+def continuedEvaluation (state : StateOf σ) (program : EntropyDemand (Except Trap Evaluated))
+    (purpose : ModelIO.EntropyPurpose) (request : Value) (operation : String)
+    (tickets : List String := []) : Except Trap (Option Value) := do
+  let (pending, machine) ← evaluationStart state program purpose request operation tickets false
+  continuedRun 2 state pending machine
+
+/-- A normal header's exact reply-arena bytes (E-A14b H): its complete canonical frame header;
+an unframeable header counts past the 16 MiB cap. -/
+def _root_.Fvapi.Store.DevRuntime.headerBytes (header : Value) : Nat :=
+  match DevProtocol.completeHeader header with
+  | .ok header => (Fvapi.Json.print header).size
+  | .error _ => 16777217
+
+/-- E-A41/E-A50 prediction: a normal continued header of exact size, or a driver-diagnostic
+continuation (V06/V09) that has no normal header. -/
+inductive _root_.Fvapi.Store.DevRuntime.Forecast where
+  | normal (bytes : Nat)
+  | noNormalHeader
+
+/-- The real evaluator continued through its pauses (`continuedEvaluation`), reduced to
+its prediction: no state, result or trap of that run reaches the live run. noNormalHeader = a
+driver-usage continuation or a run diagnostic the real run reaches by its own limits
+(`ModelIO.runDiagnostics`); any other trap (internal defect, fuel) propagates, never a terminal
+prediction (E-A50). -/
+def _root_.Fvapi.Store.DevRuntime.forecast (state : StateOf σ)
+    (program : EntropyDemand (Except Trap Evaluated)) (request : Value) (operation : String)
+    (tickets : List String := []) : Except Trap Forecast :=
+  match continuedEvaluation state program .ids request operation tickets with
+  | .error .usage => .ok .noNormalHeader
+  | .error (.capability name) =>
+    if ModelIO.runDiagnostics.contains name then .ok .noNormalHeader
+    else .error (.capability name)
+  | .ok (some header) => .ok (.normal (headerBytes header))
+  | .ok none => .error (.capability "model_forecast_stopped")
+
+/-- What the driver asks of its world beside the policy's questions. -/
+class Host (σ : Type) where
+  /-- A run's first machine. -/
+  fresh : DevConfig.Config → ModelIO.MachineOf σ
+  /-- The store's destination exists, as far as this world can tell without a call. -/
+  occupied : ModelIO.MachineOf σ → Bool
+  /-- A paused run's answer. Simulated: V16's stopped frame; native: the state alone, for the loop
+  that performs the awaited call. -/
+  paused : StateOf σ → Deferred → ModelIO.MachineOf σ → Except Trap (ResponseOf σ)
+  /-- The reply that a batch or drain prefix ends with, sized before its first live demand (E-A41,
+  E-A50; native: E-A41b's ceiling). -/
+  predict : StateOf σ → EntropyDemand (Except Trap Evaluated) → Value → String → List String →
+    Except Trap Forecast
+  /-- The leading `tickets` one drain tries, picked before anything of them is evaluated: all, where
+  `predict` runs them anyway. -/
+  fitting : StateOf σ → DevConfig.Config → List PendingTicket → List PendingTicket :=
+    fun _ _ tickets => tickets
+
+instance : Host ModelTables.Tables where
+  fresh config := ModelIO.fresh config.observationEvents config.observationBytes
+    config.observationWindows config.temporaries
+  occupied machine := (machine.persistence.binding 0 "store").isSome
+  paused := pausedReply
+  predict state program request operation tickets :=
+    forecast state program request operation tickets
+
+variable [Host σ]
+
+/-- The live evaluator: one segment, answered as its final response or its real pause. -/
+def resume (state : StateOf σ) (pending : Deferred) (machine : ModelIO.MachineOf σ) :
+    Except Trap (ResponseOf σ) :=
+  match segment state pending machine with
+  | .error trap => .error trap
+  | .ok (.paused paused machine) =>
+    Host.paused state { paused with noNormalHeader := pending.noNormalHeader } machine
+  | .ok (.final response) =>
+    -- E-A50: a normal header on the proved no-normal-header path = forecast-soundness defect.
+    if pending.noNormalHeader then .error (.capability "model_forecast_unsound") else .ok response
+
+def drive (state : StateOf σ) (target : ResponseOf σ) (machine : ModelIO.MachineOf σ)
+    (request : Value) (tickets : List String := []) : Except Trap (ResponseOf σ) :=
   let pending : Deferred := ⟨saveState target.state, target.header, request, tickets,
     state.queue.waiting, none, false⟩
   let machine := match target.state.config with
@@ -348,34 +442,13 @@ def drive (state : State) (target : Response) (machine : ModelIO.Machine) (reque
       { machine with program := .getInstance :: machine.program } else machine
   resume state pending machine
 
-def evaluationStart (state : State) (program : EntropyDemand (Except Trap Evaluated))
+def driveEvaluation (state : StateOf σ) (program : EntropyDemand (Except Trap Evaluated))
     (purpose : ModelIO.EntropyPurpose) (request : Value) (operation : String)
-    (tickets : List String) (noNormalHeader : Bool) :
-    Except Trap (Deferred × ModelIO.Machine) := do
-  let some config := state.config | throw (.capability "model_demand_configuration")
-  let some machine := state.model | throw (.capability "model_demand_machine")
-  let pending : Deferred := ⟨saveState state, DevRender.ok operation (.object []), request,
-    tickets, state.queue.waiting, some { purpose, program }, noNormalHeader⟩
-  return (pending, { (ModelWriter.evaluation machine) with
-    ids := config.ids
-    cursors := config.cursors
-    temporaries := config.temporaries
-    instances := config.instances })
-
-def driveEvaluation (state : State) (program : EntropyDemand (Except Trap Evaluated))
-    (purpose : ModelIO.EntropyPurpose) (request : Value) (operation : String)
-    (tickets : List String := []) (noNormalHeader : Bool := false) : Except Trap Response := do
+    (tickets : List String := []) (noNormalHeader : Bool := false) :
+    Except Trap (ResponseOf σ) := do
   let (pending, machine) ←
     evaluationStart state program purpose request operation tickets noNormalHeader
   resume state pending machine
-
-/-- E-A41/E-A50 forecast run: `driveEvaluation`'s operation continued at every pause (a cut
-fires once ⇒ at most two segments); the final normal header, if the run reaches one. -/
-def continuedEvaluation (state : State) (program : EntropyDemand (Except Trap Evaluated))
-    (purpose : ModelIO.EntropyPurpose) (request : Value) (operation : String)
-    (tickets : List String := []) : Except Trap (Option Value) := do
-  let (pending, machine) ← evaluationStart state program purpose request operation tickets false
-  continuedRun 2 state pending machine
 
 private def noBlobs : Field := required "blobs" (.array 0 0 .object)
 private def stopSchema (operation : String) : Schema := .record [
@@ -404,8 +477,8 @@ def faultSchema : Schema := .record [required "op" (literal "faults"),
       .record [required "short" (atom .number)],
       .record [required "zero" (atom .boolean)]])])), noBlobs]
 
-def installFaults (state : State) (config : DevConfig.Config) (header : Value) :
-    Except Trap Response := do
+def installFaults (state : StateOf σ) (config : DevConfig.Config) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if ¬ DevCommand.transportShape faultSchema header ∨ ¬ Denotes faultSchema header then throw .usage
   let script ← (arrayAt header "script").mapM fun value => do
     let result := field value "result"
@@ -418,8 +491,7 @@ def installFaults (state : State) (config : DevConfig.Config) (header : Value) :
     pure (ModelFaults.Fault.mk (textAt value "call")
       ((member value "role").bind Value.asStr?) (numberAt value "occurrence") failure)
   if ¬ ModelFaults.valid script then throw .usage
-  let machine := state.model.getD (ModelIO.fresh config.observationEvents config.observationBytes
-    config.observationWindows config.temporaries)
+  let machine := state.model.getD (Host.fresh config)
   let model := { machine with faults := { script } }
   return ok { state with model := some model } "faults"
     (.object [("installed", .int script.length)])
@@ -429,20 +501,19 @@ def cutSchema : Schema := .record [required "op" (literal "cut"),
     ["before." ++ call, "after." ++ call])), required "occurrence" (atom .positive),
   optional "role" (enumeration roles), noBlobs]
 
-def installCut (state : State) (config : DevConfig.Config) (header : Value) :
-    Except Trap Response := do
+def installCut (state : StateOf σ) (config : DevConfig.Config) (header : Value) :
+    Except Trap (ResponseOf σ) := do
   if ¬ DevCommand.transportShape cutSchema header then throw .usage
   if ¬ Denotes cutSchema header then return invalid state "cut"
-  let machine := state.model.getD (ModelIO.fresh config.observationEvents config.observationBytes
-    config.observationWindows config.temporaries)
+  let machine := state.model.getD (Host.fresh config)
   let cut : ModelIO.Cut := ⟨textAt header "hook", numberAt header "occurrence",
     (member header "role").bind Value.asStr?⟩
   return ok { state with model := some { machine with cut := some cut } } "cut"
     (.object [("installed", .bool true)])
 
-def continueOperation (state : State) (header : Value)
-    (finish : Deferred → Response → Except Trap Response := fun _ response => .ok response) :
-    Except Trap Response := do
+def continueOperation (state : StateOf σ) (header : Value)
+    (finish : Deferred → ResponseOf σ → Except Trap (ResponseOf σ) :=
+      fun _ response => .ok response) : Except Trap (ResponseOf σ) := do
   if ¬ DevCommand.transportShape (stopSchema "continue") header then throw .usage
   if ¬ Denotes (stopSchema "continue") header then return invalid state "continue"
   let some pending := state.pending | return invalid state "continue"
@@ -485,9 +556,9 @@ def crashOperation (state : State) (frame : DevProtocol.Frame) : Except Trap Res
 
 /-- E-A24b: the inline `{fixture,snapshot}` reply only when it fits one frame and paging was
 not requested; otherwise export_start freezes the transfer (fresh run-local id, no entropy). -/
-def exportResponse (state : State) (header : Value) (nodes : List FixtureNode)
+def exportResponse (state : StateOf σ) (header : Value) (nodes : List FixtureNode)
     (acknowledgments : Hist Acknowledgment) (snapshot : Value) (stopId : Option Nat) :
-    Except Trap Response := do
+    Except Trap (ResponseOf σ) := do
   let paged := member header "paged" = some (Value.bool true)
   -- One attachment per regular node: past 1,024 the inline reply cannot fit, so the paged path
   -- skips encoding the whole image (≈262k nodes for a 131k-audit store).

@@ -5,11 +5,11 @@ namespace StoreGraphSmoke
 
 open Fvapi.Json Fvapi.Store
 
-private def blobRef (bytes : Bytes) : BlobRef := ⟨sha256 bytes, bytes.length⟩
+private def blobRef (bytes : Bytes) : BlobRef := ⟨sha256 bytes, bytes.size⟩
 
 private def recordRef (kind : Kind) (payload : Value) : AnyRecordRef :=
   let bytes := encodeRecord kind payload
-  ⟨kind, sha256 bytes, bytes.length⟩
+  ⟨kind, sha256 bytes, bytes.size⟩
 
 private def cacheOf (records : List (AnyRecordRef × Value)) (blobs : List Bytes) : ReadCache :=
   let objects := records.map (fun (ref, payload) =>
@@ -28,10 +28,10 @@ private def expect (name : String) (good : Bool) : IO Unit := do
 
 private def historyChecks : IO Unit := do
   let store := "00000000000000000000000000000000"
-  let empty := blobRef []
+  let empty := blobRef .empty
   let content := jsonObject [("caller_id", .str "founder"), ("route", .str "request"),
     ("body_mode", .str "json"), ("captures", blobValue empty), ("query", blobValue empty),
-    ("body", blobValue (blobRef [0, 0xff, 10]))]
+    ("body", blobValue (blobRef ⟨#[0, 0xff, 10]⟩))]
   let contentRef := recordRef .requestContent content
   let audit := jsonObject [("caller_id", .str "founder"), ("principal", .str "founder"),
     ("credential_id", .str "key-1"), ("scope", blobValue empty), ("policy", blobValue empty),
@@ -62,7 +62,7 @@ private def historyChecks : IO Unit := do
   let head := fun ref count blocks level => jsonObject [
     ("count", .int count), ("blocks", .int blocks), ("root", refValue ref), ("level", .int level)]
   let base := [(contentRef, content), (auditRef, audit), (segmentRef, segment 1), (leafRef, leaf)]
-  let world := worldOf base [[], [0, 0xff, 10]]
+  let world := worldOf base [.empty, ⟨#[0, 0xff, 10]⟩]
   match historyItems? state world (head leafRef 1 1 0) .authority with
   | none => throw (IO.userError "store-graph: valid history rejected")
   | some items => expect "history exact items" (decide (items = [item]))
@@ -83,46 +83,47 @@ private def historyChecks : IO Unit := do
   expect "opaque retained content" (crossRecord sha256 state world .requestRecord audit)
   let foreignContent := jsonObject [("caller_id", .str "foreign"), ("route", .str "request"),
     ("body_mode", .str "json"), ("captures", blobValue empty), ("query", blobValue empty),
-    ("body", blobValue (blobRef [0, 0xff, 10]))]
+    ("body", blobValue (blobRef ⟨#[0, 0xff, 10]⟩))]
   let foreignRef := recordRef .requestContent foreignContent
   let foreignAudit := jsonObject [("caller_id", .str "founder"), ("principal", .str "founder"),
     ("credential_id", .str "key-1"), ("scope", blobValue empty), ("policy", blobValue empty),
     ("route", .str "request"), ("received_ms", .int 0), ("status", .int 202),
     ("outcome", .str "replay"), ("retention", .str "retained"), ("content", refValue foreignRef)]
   expect "foreign content rejected" (!(crossRecord sha256 state
-    (worldOf [(foreignRef, foreignContent)] [[], [0, 0xff, 10]]) .requestRecord foreignAudit))
+    (worldOf [(foreignRef, foreignContent)] [.empty, ⟨#[0, 0xff, 10]⟩]) .requestRecord
+      foreignAudit))
   let gap := node [edgeValue ⟨1, 1, 1⟩ 1 segmentRef, edgeValue ⟨1, 1, 1⟩ 1 segmentRef]
     1 2 2 2 0
   let gapRef := recordRef .historyNode gap
   expect "duplicate range rejected" (historyItems? state
-    (worldOf (base ++ [(gapRef, gap)]) [[], [0, 0xff, 10]])
+    (worldOf (base ++ [(gapRef, gap)]) [.empty, ⟨#[0, 0xff, 10]⟩])
     (head gapRef 2 2 0) .authority).isNone
   let inflated := node [edgeValue ⟨1, 1, 1⟩ 1 leafRef] 1 1 1 1 1
   let inflatedRef := recordRef .historyNode inflated
   expect "inflated root rejected" (historyItems? state
-    (worldOf (base ++ [(inflatedRef, inflated)]) [[], [0, 0xff, 10]])
+    (worldOf (base ++ [(inflatedRef, inflated)]) [.empty, ⟨#[0, 0xff, 10]⟩])
     (head inflatedRef 1 1 1) .authority).isNone
 
 private def profileChecks : IO Unit := do
-  let build : Bytes := [1]
-  let runtime : Bytes := [2]
-  let executable : Bytes := [3]
-  let source : Bytes := [4]
-  let alternate : Bytes := [5]
+  let build : Bytes := ⟨#[1]⟩
+  let runtime : Bytes := ⟨#[2]⟩
+  let executable : Bytes := ⟨#[3]⟩
+  let source : Bytes := ⟨#[4]⟩
+  let alternate : Bytes := ⟨#[5]⟩
   let names : List Value := [.str "A", .str "B"]
   let rawBase := jsonObject [("version", .int 2),
     ("runtime", jsonObject [("sha256", .str (blobRef runtime).digest.hex)]),
     ("comparator", jsonObject [("sha256", .str (blobRef executable).digest.hex),
       ("source_sha256", .str (blobRef source).digest.hex), ("targets", .arr names)]),
     ("kernels", .arr [])]
-  let profileId := "sha256:" ++ (sha256 (Fvapi.Json.print rawBase).data.toList).hex
+  let profileId := "sha256:" ++ (sha256 (Fvapi.Json.print rawBase)).hex
   let raw := match rawBase with
     | .obj fields => jsonObject (fields ++ [("id", .str profileId)])
     | _ => .null
-  let profileBytes := (Fvapi.Json.print raw).data.toList
+  let profileBytes := (Fvapi.Json.print raw)
   let targetBytes := (Fvapi.Json.print (jsonObject [
     ("format", .str "fvapi.comparator-targets.v1"), ("version", .int 1),
-    ("targets", .arr names)])).data.toList
+    ("targets", .arr names)]))
   let execution := jsonObject [
     ("format", .str "fvapi.execution-identity.v1"), ("version", .int 1),
     ("profile_id", .str profileId),
@@ -131,7 +132,7 @@ private def profileChecks : IO Unit := do
     ("comparator", jsonObject [("label", .str "comparator"),
       ("executable", blobValue (blobRef executable)), ("source", blobValue (blobRef source)),
       ("targets", .arr names)])]
-  let executionBytes := (Fvapi.Json.print execution).data.toList
+  let executionBytes := (Fvapi.Json.print execution)
   let descriptor := fun binary => jsonObject [
     ("caller_id", .str "founder"), ("profile_id", .str profileId),
     ("profile", typedBlob "fvapi.verification-profile" profileBytes),
@@ -151,8 +152,8 @@ private def profileChecks : IO Unit := do
   expect "substituted build rejected" (profileRaw? sha256 world (descriptor alternate)).isNone
 
 private def constructionChecks : IO Unit := do
-  let challenge : Bytes := [1, 2, 3]
-  let source : Bytes := [4, 5, 6]
+  let challenge : Bytes := ⟨#[1, 2, 3]⟩
+  let source : Bytes := ⟨#[4, 5, 6]⟩
   let payload := jsonObject [
     ("caller_id", .str "founder"), ("format", .str "fvapi.challenge-test.v1"),
     ("version", .int 1), ("challenge", blobValue (blobRef challenge)),
@@ -192,7 +193,7 @@ private def constructionChecks : IO Unit := do
   expect "construction missing dependency" (!(constructionValid sha256 input proposal incomplete))
   expect "construction missing meaning" (!(constructionValid sha256 input
     { proposal with descriptors := Hist.ofList [] } cache))
-  let orphan : CacheEntry := ⟨⟨.record, sha256 [0xff]⟩, [0xff], .gray⟩
+  let orphan : CacheEntry := ⟨⟨.record, sha256 ⟨#[0xff]⟩⟩, ⟨#[0xff]⟩, .gray⟩
   expect "orphan distinct" (decide (orphan.key ≠ objectKey (.record ref)))
   expect "construction ignores orphan" (constructionValid sha256 input proposal (cache ++ [orphan]))
   let larger := { ref with bytes := ref.bytes + 1 }
@@ -205,8 +206,8 @@ private def constructionChecks : IO Unit := do
   expect "construction asserted length" (!(constructionValid sha256 largeInput largeProposal cache))
 
 private def deliveryBindingChecks : IO Unit := do
-  let archive := blobValue (blobRef [20])
-  let certificate := blobValue (blobRef [21])
+  let archive := blobValue (blobRef ⟨#[20]⟩)
+  let certificate := blobValue (blobRef ⟨#[21]⟩)
   let identity : EntryId := ⟨"synthetic.entry", 1⟩
   let terms := "provisional: internal evaluation only"
   let entry : Entry := ⟨identity, jsonObject [("archive", archive), ("terms", .str terms)]⟩
@@ -217,7 +218,7 @@ private def deliveryBindingChecks : IO Unit := do
     counters := {}
     entries := Hist.ofList [entry]
   }
-  let answerRef : AnyRecordRef := ⟨.answer, sha256 [22], 1⟩
+  let answerRef : AnyRecordRef := ⟨.answer, sha256 ⟨#[22]⟩, 1⟩
   let answer := jsonObject [("result", jsonObject [
     ("entry", entryValue identity), ("verification", jsonObject [
       ("status", .str "kernel_certificate"), ("certificate", certificate)])])]
@@ -231,15 +232,15 @@ private def deliveryBindingChecks : IO Unit := do
   expect "certificate required" (!(deliveryBinding state world (receipt [archive] true)))
   expect "archive first" (!(deliveryBinding state world (receipt [certificate, archive] true)))
   expect "certificate identity" (!(deliveryBinding state world
-    (receipt [archive, blobValue (blobRef [23])] true)))
+    (receipt [archive, blobValue (blobRef ⟨#[23]⟩)] true)))
   let address : AddressMap := fun _ => answerRef
   let typed : Answer := ⟨"founder", "00000000000000000000000000000000", 1, 0,
-    ⟨state.store, 0, 0, 0, 0⟩, .check identity "synthetic.spec" (blobRef [24]) (blobRef [25])
-      true true (.certificate (blobRef [21]))⟩
+    ⟨state.store, 0, 0, 0, 0⟩, .check identity "synthetic.spec" (blobRef ⟨#[24]⟩) (blobRef ⟨#[25]⟩)
+      true true (.certificate (blobRef ⟨#[21]⟩))⟩
   expect "paired certificate"
     (deliveryAnswer state address (receipt [archive, certificate] true) typed)
   expect "paired wrong certificate" (!(deliveryAnswer state address
-    (receipt [archive, blobValue (blobRef [23])] true) typed))
+    (receipt [archive, blobValue (blobRef ⟨#[23]⟩)] true) typed))
   let keys : Keys := ⟨some "synthetic.spec", none, none⟩
   let hit := { typed with result := .lookup keys (some identity) }
   let miss := { typed with result := .lookup keys none }
@@ -254,7 +255,7 @@ private def deliveryBindingChecks : IO Unit := do
     deliveries := Hist.ofList [(1, receipt [archive, certificate] true)] }
   expect "paired delivery authority" (deliveryEventsExact paired address)
   let wrong := { paired with
-    deliveries := Hist.ofList [(1, receipt [archive, blobValue (blobRef [23])] true)] }
+    deliveries := Hist.ofList [(1, receipt [archive, blobValue (blobRef ⟨#[23]⟩)] true)] }
   expect "wrong paired authority" (!(deliveryEventsExact wrong address))
 
 def run : IO Unit := do

@@ -38,7 +38,9 @@ private def current (mode : NamespaceMode) (root : SealedRoot) (initial : Bool) 
   .file ⟨"CURRENT", root.current, "current_temp", mode,
     .current ⟨root.reference.digest, root.reference.bytes⟩ root.state.generation initial⟩
 
-private def start (machine : Machine) (program : List Instruction) : Machine :=
+variable {σ : Type}
+
+private def start (machine : MachineOf σ) (program : List Instruction) : MachineOf σ :=
   { machine with
     program := program
     stopped := none
@@ -62,10 +64,11 @@ private def start (machine : Machine) (program : List Instruction) : Machine :=
     retries := 0 }
 
 /-- Semantic allocation precedes the publication program but shares its operation lifetime. -/
-def evaluation (machine : Machine) : Machine := start machine []
+def evaluation (machine : MachineOf σ) : MachineOf σ := start machine []
 
 /-- File jobs allocate their temporaries only when their program point executes. -/
-def initialization (machine : Machine) (mode : NamespaceMode) (root : SealedRoot) : Machine :=
+def initialization (machine : MachineOf σ) (mode : NamespaceMode) (root : SealedRoot) :
+    MachineOf σ :=
   let program := calls [.openDirectory "$parent" "parent" "root_parent",
       .stat "parent" .directory, .mkdir "$root" "root" true] ++
     [.phase "init.root_created"] ++ calls [.openDirectory "$root" "root" "root",
@@ -77,7 +80,7 @@ def initialization (machine : Machine) (mode : NamespaceMode) (root : SealedRoot
     generation mode root ++ [current mode root true]
   start machine program
 
-def opening (machine : Machine) (limits : Limits) : Machine :=
+def opening (machine : MachineOf σ) (limits : Limits) : MachineOf σ :=
   let program := calls [.openDirectory "$parent" "parent" "root_parent",
       .stat "parent" .directory, .openDirectory "$root" "root" "root",
       .stat "root" .directory, .openRead "LOCK" "lock" "lock", .stat "lock" .regular,
@@ -86,8 +89,8 @@ def opening (machine : Machine) (limits : Limits) : Machine :=
       calls [.close "current"] ++ [.startupNext]
   { (start machine program) with acquisition := some { limits } }
 
-def publication (machine : Machine) (mode : NamespaceMode) (before after : SealedRoot)
-    (tickets : List String) (unkeyed : List Nat := []) : Machine :=
+def publication (machine : MachineOf σ) (mode : NamespaceMode) (before after : SealedRoot)
+    (tickets : List String) (unkeyed : List Nat := []) : MachineOf σ :=
   let publication := if before.state.counters.operation = after.state.counters.operation then []
     else dependencies mode after ++ [.phase "dependencies.durable"] ++
       generation mode after ++ [current mode after false]
@@ -99,7 +102,7 @@ def publication (machine : Machine) (mode : NamespaceMode) (before after : Seale
 /-- E-A24b export start: each scoped regular file outside the validated selected cache is read
 once through the modeled syscalls (fault script + cuts apply); slots `file`/`shard` ⇒
 `ModelIO.cleanup` closes them after a failure while the instance's own descriptions stay. -/
-def exportAcquisition (machine : Machine) (paths : List String) : Machine :=
+def exportAcquisition (machine : MachineOf σ) (paths : List String) : MachineOf σ :=
   let program := paths.flatMap fun path =>
     let parts := path.splitOn "/"
     let name := parts.getLast?.getD path
@@ -114,7 +117,7 @@ def exportAcquisition (machine : Machine) (paths : List String) : Machine :=
         .stat "shard" .directory] ++ read ++ calls [.close "shard"]
   start { machine with exported := [] } program
 
-def closing (machine : Machine) : Machine :=
+def closing (machine : MachineOf σ) : MachineOf σ :=
   let descriptions := machine.descriptions.filter fun item => !item.closed
   let ordinary := descriptions.filter fun item =>
     item.role ∉ ["lock", "root", "root_parent"]

@@ -23,18 +23,18 @@ theorem emitBoundPageDemand_run (limits : Limits) (reads : ReadState) (bound : B
     (position limit budget now : Nat) (tape : List Entropy) :
     (Fvapi.Store.emitBoundPageDemand limits reads bound position limit budget now).run tape =
       ofTrace (Fvapi.Store.emitBoundPage limits reads bound position limit budget now tape) := by
-  simp only [Fvapi.Store.emitBoundPageDemand, Fvapi.Store.emitBoundPage]
+  simp only [Fvapi.Store.emitBoundPageDemand, Fvapi.Store.emitBoundPage, BoundCollection.page]
   by_cases g : limit = 0 ∨ 1000 < limit ∨ budget = 0 ∨ maxNumber < budget ∨
       bound.items.length < position
   · simp only [g, ↓reduceIte]
     rfl
-  · simp only [g, ↓reduceIte]
+  · simp only [g, ↓reduceIte, BoundCollection.retained]
     generalize 512 + (Fvapi.Json.print bound.context.filters).size +
       (Fvapi.Json.print (Fvapi.Json.Value.arr bound.items)).size = retained
-    generalize bound.pinned = pinned
     split
     · rfl
     · rename_i next _
+      simp only [ReadState.room]
       by_cases hv : bound.context.Valid
       · simp only [hv, not_true_eq_false, ↓reduceIte]
         by_cases hexp : maxNumber < now + limits.cursorLifetime
@@ -42,7 +42,7 @@ theorem emitBoundPageDemand_run (limits : Limits) (reads : ReadState) (bound : B
           rfl
         · simp only [hexp, ↓reduceIte]
           cases hres : reserve limits reads.usage
-              { cursorCount := 1, cursorBytes := retained, pinnedBytes := pinned } with
+              { cursorCount := 1, cursorBytes := retained, pinnedBytes := bound.pinned } with
           | error resource => rfl
           | ok used =>
             dsimp only
@@ -52,7 +52,7 @@ theorem emitBoundPageDemand_run (limits : Limits) (reads : ReadState) (bound : B
               rfl
             · simp only [hnext, ↓reduceIte]
               cases hres' : reserve limits (cursorUsage reads.cursors)
-                  { cursorCount := 1, cursorBytes := retained, pinnedBytes := pinned } with
+                  { cursorCount := 1, cursorBytes := retained, pinnedBytes := bound.pinned } with
               | error resource => rfl
               | ok used' =>
                 dsimp only
@@ -66,8 +66,9 @@ theorem emitBoundPageDemand_run (limits : Limits) (reads : ReadState) (bound : B
                 | ok handle =>
                   dsimp only
                   rw [bind_pure]
+                  simp only [ReadState.install]
                   cases hinst : installCursor reads.cursors ⟨handle, bound.context, next,
-                    now + limits.cursorLifetime, retained, pinned⟩ with
+                    now + limits.cursorLifetime, retained, bound.pinned⟩ with
                   | error e =>
                     simp only [hinst, Except.mapError, Bind.bind, Except.bind]
                     rfl
@@ -84,13 +85,28 @@ theorem continuePageDemand_run (limits : Limits) (reads : ReadState)
         now).run tape =
       ofTrace (continuePageTrace limits reads instanceId handle caller collection filter pin limit
         budget now tape) := by
-  simp only [continuePageDemand, continuePageTrace]
-  split <;> try rfl
-  split <;> try rfl
-  split <;> try rfl
-  split <;> try rfl
-  split <;> try rfl
-  exact emitBoundPageDemand_run limits reads _ _ limit budget now tape
+  simp only [continuePageDemand, continuePageTrace, ReadState.resume]
+  cases purposeOfCollection collection with
+  | none => rfl
+  | some purpose =>
+    cases reads.cursors.find? (fun cursor => cursor.handle == handle) with
+    | none => rfl
+    | some found =>
+      dsimp only
+      cases reads.collections.find? (fun bound =>
+          bound.context.collectionId == found.context.collectionId) with
+      | none => rfl
+      | some bound =>
+        dsimp only
+        by_cases g : bound.context.instanceId ≠ instanceId ∨ bound.context.caller ≠ caller ∨
+            bound.context.purpose ≠ purpose ∨ bound.context.filters ≠ filter ∨
+            pin.any (fun source => source != bound.sourcePin)
+        · simp only [g, ↓reduceIte]
+          rfl
+        · simp only [g, ↓reduceIte]
+          cases cursor reads.cursors now handle bound.context with
+          | invalid => rfl
+          | valid position => exact emitBoundPageDemand_run limits reads _ _ limit budget now tape
 
 /-- A first page's cursor tail: the bound page, then the new collection id recorded. -/
 theorem first_tail (limits : Limits) (reads : ReadState) (bound : BoundCollection)

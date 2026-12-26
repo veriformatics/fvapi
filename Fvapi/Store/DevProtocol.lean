@@ -38,7 +38,8 @@ private def readExactly (input : IO.FS.Stream) (count : Nat) : IO (Except String
     let next ← input.read (min (count - bytes.size) 65536).toUSize
     if next.isEmpty then return .error "short_body"
     bytes := bytes ++ next
-  return .ok bytes
+  -- A staged blob keeps this buffer; appending leaves up to twice its bytes.
+  return .ok (bytes.extract 0 bytes.size)
 
 private def lineText (bytes : ByteArray) : Except String String :=
   match String.fromUTF8? bytes with
@@ -74,7 +75,7 @@ private def readAttachments (input : IO.FS.Stream) (metas : List Value) :
     if id ≠ textAt info "id" ∨ size ≠ numberAt info "bytes" then
       return .error "attachment_binding"
     let .ok data ← readExactly input size | return .error "short_attachment"
-    if sha256 data.data.toList ≠ ⟨textAt info "sha256"⟩ then
+    if sha256 data ≠ ⟨textAt info "sha256"⟩ then
       return .error "attachment_digest"
     attachments := ⟨id, data⟩ :: attachments
   return .ok attachments.reverse

@@ -195,12 +195,12 @@ end
 @[simp] theorem world_roundtrip_prod (v : Fvapi.Store.World) :
     Convert.worldBack (Convert.world v) = v := by
   cases v
-  simp [Convert.world, Convert.worldBack]
+  simp [Convert.world, Convert.worldBack, Function.comp_def]
 
 @[simp] theorem world_roundtrip_spec (v : FvapiSpec.Store.World) :
     Convert.world (Convert.worldBack v) = v := by
   cases v
-  simp [Convert.world, Convert.worldBack]
+  simp [Convert.world, Convert.worldBack, Function.comp_def]
 
 /-- The adapter changes only its five named format/read fields. -/
 theorem bind_formats_preserves (base : FvapiSpec.Store.PureSurface) :

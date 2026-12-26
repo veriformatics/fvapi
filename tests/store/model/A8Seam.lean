@@ -94,14 +94,14 @@ private def N : Option AnyRecordRef := some (ref .challenge 3 2)
 
 /-- A digest per length: enough for a closure of three objects of different sizes. -/
 private def hash : Hash := fun bytes =>
-  let digits := toString bytes.length
+  let digits := toString bytes.size
   ⟨zeros (64 - digits.length) ++ digits⟩
 
 /-- A challenge record over two blobs (all of it, or without the second blob) + its reference. -/
 private def challenge (whole : Bool) : Except ReadError (CandidateData × AnyRecordRef) := do
-  let (one, source) ← CandidateData.putBlob {} hash [1]
-  let artifact : BlobRef := ⟨hash [1, 2], 2⟩
-  let two ← if whole then Prod.fst <$> one.putBlob hash [1, 2] else pure one
+  let (one, source) ← CandidateData.putBlob {} hash ⟨#[1]⟩
+  let artifact : BlobRef := ⟨hash ⟨#[1, 2]⟩, 2⟩
+  let two ← if whole then Prod.fst <$> one.putBlob hash ⟨#[1, 2]⟩ else pure one
   two.putRecord hash .challenge (jsonObject [("caller_id", .str "c"),
     ("format", .str "synthetic.challenge.v1"), ("version", .int 1),
     ("challenge", blobValue artifact), ("expected_source", blobValue source),

@@ -29,7 +29,7 @@ private def row (label : String) (observed : Nat) (model : Charge) (bound : Opti
   out.putStr s!"cost-probe-dfs: {label} heartbeats={observed} model={charge}{b}\n"
   out.flush
 
-private def blob (i : Nat) : Bytes := (toString (i + 1000)).toUTF8.data.toList
+private def blob (i : Nat) : Bytes := (toString (i + 1000)).toUTF8
 
 private def stage (n : Nat) : IO (CandidateData × List ObjectRef) := do
   let mut data : CandidateData := {}
@@ -47,7 +47,7 @@ private def visited : Except ReadError ReadCache × List ObjectKey → Nat
   | (.error _, reads) => 1000000 + reads.length
 
 private def tag : SourceRead → Nat
-  | .missing => 0 | .wrongNode => 1 | .io .. => 2 | .bytes b => 3 + b.length
+  | .missing => 0 | .wrongNode => 1 | .io .. => 2 | .bytes b => 3 + b.size
 
 private def readTag : Except ReadError ObjectValue → Nat
   | .ok _ => 1
@@ -62,8 +62,8 @@ def main (args : List String) : IO UInt32 := do
     row s!"stringData.{label}" (← window s String.toList List.length) (stringData s)
   for n in [0, 1, 2, 3, 6, 7, 64, 1000] do
     let bytes := List.replicate n (7 : UInt8)
-    row s!"toByteArray.{n}" (← window bytes List.toByteArray ByteArray.size) (toByteArrayCharge n)
-    row s!"sha256.{n}" (← window bytes sha256 (fun d => d.hex.length)) (sha256Charge n)
+    row s!"toByteArray.{n}" (← window bytes List.toByteArray ByteArray.size) (bufferCharge n)
+    row s!"sha256.{n}" (← window bytes.toByteArray sha256 (fun d => d.hex.length)) sha256Charge
   let (data, refs) ← stage 4
   let observed := data.observe
   match refs with

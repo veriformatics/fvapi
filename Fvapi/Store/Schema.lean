@@ -1,13 +1,12 @@
 import Std
 import Fvapi.Json.Print
 import Fvapi.Wire.Equality
+import Fvapi.Store.Packed
 
 /-! Strict storage schema + typed addresses; Payloads-v1 P00–P04. -/
 namespace Fvapi.Store
 
 open Fvapi.Json
-
-abbrev Bytes := List UInt8
 
 /-- `@[noinline]`: one initialized constant; an inlined big literal is re-parsed
 (`lean_cstr_to_nat`, GMP temporaries) at every use, e.g. per revision in the overflow check

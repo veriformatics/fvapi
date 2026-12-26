@@ -11,14 +11,49 @@ namespace FvapiProof.Store.N22Machine
 open Fvapi.Store Fvapi.Store.ModelTables Fvapi.Store.ModelIO
 
 open private Fvapi.Store.ModelIO.resolve Fvapi.Store.ModelIO.pathParent Fvapi.Store.ModelIO.pathNode
-  Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.consumeSource Fvapi.Store.ModelIO.description
+  Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.consumeSource Fvapi.Store.ModelIO.named
   Fvapi.Store.ModelIO.callRole Fvapi.Store.ModelIO.operands Fvapi.Store.ModelIO.openDescription
-  Fvapi.Store.ModelIO.retireDescription Fvapi.Store.ModelIO.fillEntropy Fvapi.Store.ModelIO.perform
+  Fvapi.Store.ModelIO.fillEntropy Fvapi.Store.ModelIO.perform
   Fvapi.Store.ModelIO.occurrence Fvapi.Store.ModelIO.emit Fvapi.Store.ModelIO.updateCount
   Fvapi.Store.ModelIO.requested Fvapi.Store.ModelIO.errnoOf Fvapi.Store.ModelIO.closeFailed
   Fvapi.Store.ModelIO.callFailure Fvapi.Store.ModelIO.executeStart Fvapi.Store.ModelIO.executeResult
-  Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.callName Fvapi.Store.ModelIO.randomPurpose
-  from Fvapi.Store.ModelIO
+  Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.randomPurpose
+  Fvapi.Store.ModelIO.factsOf Fvapi.Store.ModelIO.wholeRead Fvapi.Store.ModelIO.reusedFile
+  Fvapi.Store.ModelIO.stepped Fvapi.Store.ModelIO.selectRoot
+  Fvapi.Store.ModelIO.callProgress from Fvapi.Store.ModelIO
+
+/-! A model world's answers = the interpreter's own functions (contract U4B N1). -/
+section Worlds
+
+variable {σ : Type} [ModelStore σ] (m : MachineOf σ)
+
+theorem world_external : World.external σ = false := rfl
+theorem world_observed : World.observed m = true := rfl
+theorem world_answer (call : Call) (injected : Option ModelFaults.Result) :
+    World.answer m call injected = Fvapi.Store.ModelIO.executeResult m call injected := rfl
+theorem world_operands (call : Call) :
+    World.operands m call = Fvapi.Store.ModelIO.operands m call := rfl
+theorem world_requested (call : Call) :
+    World.requested m call = Fvapi.Store.ModelIO.requested m call := rfl
+theorem world_errnoOf (call : Call) (failure : RuntimeError) :
+    World.errnoOf m call failure = Fvapi.Store.ModelIO.errnoOf m call failure := rfl
+theorem world_facts (found : Description) :
+    World.facts m found = Fvapi.Store.ModelIO.factsOf m found := rfl
+theorem world_reused (path : String) :
+    World.reused m path = Fvapi.Store.ModelIO.reusedFile m path := rfl
+theorem world_seen (path : String) : World.seen m path =
+    Decidable.decide (ModelStore.source (ModelStore.root m.persistence) m.persistence path ≠
+      SourceRead.missing) := rfl
+theorem world_selectRoot (p : σ) (initial : Bool) (generation : RecordRef .generation)
+    (number : Nat) : World.selectRoot p initial generation number =
+      Fvapi.Store.ModelIO.selectRoot p initial generation number := rfl
+theorem world_sealRoot (p : σ) :
+    World.sealRoot p = Fvapi.Store.ModelIO.stepped p .sealRoot := rfl
+theorem world_hash : World.hash σ = sha256 := rfl
+theorem world_windowCount (p : σ) : World.windowCount p = ModelStore.windowCount p := rfl
+theorem world_liveBytes (p : σ) : World.liveBytes p = ModelStore.liveBytes p := rfl
+
+end Worlds
 
 /-- The machine with its persistence replaced by `f` of it; every other field kept. -/
 def mapM {σ τ : Type} (f : σ → τ) (m : MachineOf σ) : MachineOf τ :=
@@ -152,7 +187,7 @@ theorem windowCount_π : ModelStore.windowCount (π t) = ModelStore.windowCount 
 
 /-- `run`'s fuel source: the SW-N24 cache = the frozen live byte sum. -/
 theorem liveBytes_π : ModelStore.liveBytes (π t) = ModelStore.liveBytes t := by
-  show (t.core.project.live.inodes.map fun inode => inode.bytes.length).sum = t.sizes.bytes
+  show (t.core.project.live.inodes.map fun inode => inode.bytes.size).sum = t.sizes.bytes
   rw [t.exact.bytes]
   exact (FvapiProof.Store.N22Exact.Core.liveBytes_exact (t := t.core)).symm
 
@@ -173,6 +208,9 @@ theorem selector_π : ModelStore.selector (π t) = ModelStore.selector t := rfl
 theorem withLock_π (lock : Nat) : ModelStore.withLock (π t) lock = π (ModelStore.withLock t lock) :=
   rfl
 
+theorem withRoot_π (root : Nat) : ModelStore.withRoot (π t) root = π (ModelStore.withRoot t root) :=
+  rfl
+
 end Methods
 
 theorem resolve_π (t : Tables) (root : Nat) (path : String) :
@@ -183,12 +221,12 @@ theorem resolve_π (t : Tables) (root : Nat) (path : String) :
 theorem pathParent_π (t : Tables) (path : String) :
     Fvapi.Store.ModelIO.pathParent (π t) path = Fvapi.Store.ModelIO.pathParent t path := by
   unfold Fvapi.Store.ModelIO.pathParent
-  simp only [resolve_π]
+  simp only [resolve_π, root_π]
 
 theorem pathNode_π (t : Tables) (path : String) :
     Fvapi.Store.ModelIO.pathNode (π t) path = Fvapi.Store.ModelIO.pathNode t path := by
   unfold Fvapi.Store.ModelIO.pathNode
-  simp only [inode_π, binding_π, resolve_π, inode_fun_π]
+  simp only [inode_π, binding_π, resolve_π, inode_fun_π, root_π]
 
 theorem transition_π (m : MachineOf Tables) (op : PersistenceOp) :
     Fvapi.Store.ModelIO.transition (mapM π m) op =
@@ -253,11 +291,18 @@ theorem fillEntropy_π (event : Entropy) (short : Option Nat) :
       · simp only [hx, not_false_eq_true, ↓reduceIte, Except.map]
     | unavailable => rfl
 
+theorem named_π (call : Call) :
+    Fvapi.Store.ModelIO.named (mapM π m) call = Fvapi.Store.ModelIO.named m call := by
+  unfold Fvapi.Store.ModelIO.named
+  simp only [show (mapM π m).persistence = π m.persistence from rfl, pathNode_π, root_π,
+    requested_π, show Fvapi.Store.ModelIO.pathParent (π m.persistence) =
+      Fvapi.Store.ModelIO.pathParent m.persistence from funext (pathParent_π m.persistence)]
+  rfl
+
 theorem operands_π (call : Call) :
     Fvapi.Store.ModelIO.operands (mapM π m) call = Fvapi.Store.ModelIO.operands m call := by
   unfold Fvapi.Store.ModelIO.operands
-  simp only [show (mapM π m).persistence = π m.persistence from rfl, pathParent_π, pathNode_π,
-    description_π]
+  rw [named_π]
   rfl
 
 theorem errnoOf_π (call : Call) (failure : RuntimeError) :
@@ -293,11 +338,12 @@ section Emit
 
 variable (m : MachineOf Tables)
 
-theorem emit_π (hook role : String) (event : Fvapi.Json.Value) :
+theorem emit_π (hook role : String) (event : Unit → Fvapi.Json.Value) :
     Fvapi.Store.ModelIO.emit (mapM π m) hook role event =
       mapR π (Fvapi.Store.ModelIO.emit m hook role event) := by
   unfold Fvapi.Store.ModelIO.emit
-  simp only [show (mapM π m).persistence = π m.persistence from rfl, windowCount_π, occurrence_π]
+  simp only [world_observed, Bool.not_true, Bool.false_eq_true, ↓reduceIte, world_windowCount,
+    show (mapM π m).persistence = π m.persistence from rfl, windowCount_π, occurrence_π]
   dsimp only [mapM]
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
     apply_ite (mapR π)]
@@ -384,8 +430,8 @@ theorem perform_π (call : Call) (short : Option Nat) :
       mapM_openedRoot, mapM_eventLimit, mapM_byteLimit, mapM_windowLimit,
       inode_π, binding_π, root_π, selector_π, description_π, map_bind_except,
       transition_π, bind_map_except, fillEntropy_π, openDescription_π, retireDescription_π,
-      withLock_π, map_ite_except, throw, throwThe, MonadExceptOf.throw, error_bind_except,
-      pure_bind_except, map_error_except, map_pure_except] <;>
+      withLock_π, withRoot_π, map_ite_except, throw, throwThe, MonadExceptOf.throw,
+      error_bind_except, pure_bind_except, map_error_except, map_pure_except] <;>
     close_π
 
 theorem mapR_ok {σ τ : Type} (f : σ → τ) (x : MachineOf σ) :
@@ -464,11 +510,49 @@ theorem executeResult_π (call : Call) (injected : Option ModelFaults.Result) :
     | zero => exact perform_π m call (some 0)
     | eintr n => rfl
 
+theorem factsOf_π (found : Description) :
+    Fvapi.Store.ModelIO.factsOf (mapM π m) found = Fvapi.Store.ModelIO.factsOf m found := by
+  unfold Fvapi.Store.ModelIO.factsOf
+  rw [show (mapM π m).persistence = π m.persistence from rfl, inode_π]
+
+theorem wholeRead_π (found : Description) :
+    Fvapi.Store.ModelIO.wholeRead (mapM π m) found = Fvapi.Store.ModelIO.wholeRead m found := by
+  unfold Fvapi.Store.ModelIO.wholeRead
+  rw [world_facts, world_facts, factsOf_π]
+
+theorem reusedFile_π (path : String) :
+    Fvapi.Store.ModelIO.reusedFile (mapM π m) path =
+      match Fvapi.Store.ModelIO.reusedFile m path with
+      | .ok found => .ok found
+      | .error e => .error (mapF π e) := by
+  unfold Fvapi.Store.ModelIO.reusedFile
+  simp only [mapM_persistence, pathNode_π, mapM_descriptions, mapM_readBuffers]
+  cases Fvapi.Store.ModelIO.pathNode m.persistence path with
+  | none => rfl
+  | some inode =>
+    dsimp only
+    split <;> rfl
+
+theorem stepped_π (t : Tables) (op : PersistenceOp) :
+    Fvapi.Store.ModelIO.stepped (π t) op = (Fvapi.Store.ModelIO.stepped t op).map π := by
+  unfold Fvapi.Store.ModelIO.stepped
+  rw [step_π]
+  cases ModelStore.step t op <;> rfl
+
+theorem selectRoot_π (t : Tables) (initial : Bool) (generation : RecordRef .generation)
+    (number : Nat) : Fvapi.Store.ModelIO.selectRoot (π t) initial generation number =
+      (Fvapi.Store.ModelIO.selectRoot t initial generation number).map π := by
+  unfold Fvapi.Store.ModelIO.selectRoot
+  rw [root_π, binding_π]
+  cases ModelStore.binding t (ModelStore.root t) "CURRENT" with
+  | none => rfl
+  | some inode => exact stepped_π t _
+
 theorem callFailure_π (call : Call) (callId count : Nat) (role : String) (failure : RuntimeError) :
     Fvapi.Store.ModelIO.callFailure (mapM π m) call callId count role failure =
       mapM π (Fvapi.Store.ModelIO.callFailure m call callId count role failure) := by
   unfold Fvapi.Store.ModelIO.callFailure
-  simp only [errnoOf_π, updateCount_π, closeFailed_π]
+  simp only [world_errnoOf, errnoOf_π, updateCount_π, closeFailed_π]
   generalize Fvapi.Store.ModelIO.closeFailed (Fvapi.Store.ModelIO.updateCount m
     (Fvapi.Store.ModelIO.callName call) role (some false)) call = X
   simp only [mapM_persistence, mapM_descriptions, mapM_readBuffers, mapM_nextInode,
@@ -482,6 +566,61 @@ theorem callFailure_π (call : Call) (callId count : Nat) (role : String) (failu
     mapM_currentAttempted, mapM_installed, mapM_acquisition, mapM_openedRoot, mapM_eventLimit,
     mapM_byteLimit, mapM_windowLimit, Id.run, apply_ite (mapM π)]
   close_M
+
+theorem issue_π (call : Call) (role : String) :
+    ModelIO.issue (mapM π m) call role = match ModelIO.issue m call role with
+      | .ok (before, injected) => .ok (mapM π before, injected)
+      | .error e => .error (mapF π e) := by
+  unfold ModelIO.issue
+  rw [updateCount_π, executeStart_π]
+  cases Fvapi.Store.ModelIO.executeStart (Fvapi.Store.ModelIO.updateCount m
+      (Fvapi.Store.ModelIO.callName call) role none) call with
+  | error e => rfl
+  | ok before =>
+    simp only [mapR_ok, bind, Except.bind, world_observed, Bool.not_true, Bool.false_eq_true,
+      ↓reduceIte, world_requested, requested_π, mapM_counts, mapM_faults, mapM_entropyActive]
+    generalize ModelFaults.select _ _ _ _ _ _ = selected
+    cases selected with
+    | error e => rfl
+    | ok selected =>
+      obtain ⟨faults, injected⟩ := selected
+      dsimp only [pure, Except.pure]
+      split
+      · cases injected with
+        | none => rfl
+        | some r =>
+          cases r with
+          | short length =>
+            simp only [throw, throwThe, MonadExceptOf.throw]
+            split
+            · next h => exact (ite_eq_left h).trans rfl
+            · next h => exact (ite_eq_right h).trans rfl
+          | errno e => rfl
+          | zero => rfl
+          | eintr n => rfl
+      · rfl
+
+theorem callProgress_π (call : Call) (callId count : Nat) (role : String) (value : Nat) :
+    Fvapi.Store.ModelIO.callProgress (mapM π m) call callId count role value =
+      mapM π (Fvapi.Store.ModelIO.callProgress m call callId count role value) := by
+  unfold Fvapi.Store.ModelIO.callProgress
+  cases call <;>
+    simp only [Fvapi.Store.ModelIO.randomPurpose, Option.isSome_none, Option.isSome_some,
+      Bool.false_eq_true, ↓reduceIte, Id.run, mapM_program, mapM_entropyOffset,
+      mapM_entropyActive, mapM_collectingEntropy, pure, apply_ite (mapM π)] <;>
+    close_M
+
+theorem settle_π (call : Call) (callId count : Nat) (role : String)
+    (result : Except RuntimeError (MachineOf Tables × Nat)) :
+    ModelIO.settle (mapM π m) call callId count role (result.map fun r => (mapM π r.1, r.2)) =
+      mapM π (ModelIO.settle m call callId count role result) := by
+  unfold ModelIO.settle
+  cases result with
+  | error failure => exact callFailure_π m call callId count role failure
+  | ok r =>
+    obtain ⟨after, value⟩ := r
+    simp only [Except.map, updateCount_π]
+    exact callProgress_π _ call callId count role value
 
 syntax "close_A" : tactic
 macro_rules
@@ -522,16 +661,33 @@ theorem action_π (instruction : Instruction) :
       mapM_activeJob, mapM_primaryError, mapM_secondaryError, mapM_cleanupCompleted, mapM_locked,
       mapM_currentAttempted, mapM_installed, mapM_acquisition, mapM_openedRoot, mapM_eventLimit,
       mapM_byteLimit, mapM_windowLimit, mk_π, emit_π, description_π, occurrence_π, callRole_π,
-      operands_π, executeStart_π, executeResult_π, callFailure_π, updateCount_π, requested_π,
-      source_π, inode_π, pathNode_π, binding_π, root_π, transition_π,
-      mapR_bind, bind_mapR, mapR_error, mapR_pure, mapF_operation,
+      world_operands, operands_π, wholeRead_π, world_facts, factsOf_π, world_reused, world_seen,
+      source_π, root_π,
+      world_selectRoot, selectRoot_π, world_sealRoot, stepped_π, world_hash, world_observed,
+      Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, mapR_error, mapR_pure, mapF_operation,
       throw, throwThe, MonadExceptOf.throw, error_bind_except, pure_bind_except] <;>
     first | close_A | skip
   case execute call callId count role =>
-    cases call <;> (try dsimp only) <;>
-      simp (config := { maxSteps := 2000000 }) only [Fvapi.Store.ModelIO.randomPurpose,
-        Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;>
-      close_A
+    rw [issue_π]
+    cases ModelIO.issue m call role with
+    | error e => rfl
+    | ok r =>
+      obtain ⟨before, injected⟩ := r
+      show Except.ok (ModelIO.settle (mapM π before) call callId count role
+        (Fvapi.Store.ModelIO.executeResult (mapM π before) call injected)) = _
+      rw [executeResult_π, settle_π]
+      rfl
+  case equalBytes path bytes =>
+    rw [reusedFile_π]
+    cases Fvapi.Store.ModelIO.reusedFile m path with
+    | error e => rfl
+    | ok r =>
+      obtain ⟨reader, node⟩ := r
+      dsimp only [bind, Except.bind]
+      split
+      · next h => exact (ite_eq_left h).trans rfl
+      · next h => exact (ite_eq_right h).trans rfl
 
 end Emit
 
@@ -539,20 +695,14 @@ theorem runSteps_π : ∀ (fuel : Nat) (m : MachineOf Tables),
     ModelIO.runSteps fuel (mapM π m) = mapR π (ModelIO.runSteps fuel m)
   | 0, m => by
     unfold ModelIO.runSteps
-    simp only [mapM_program, mapM_stopped, mapR_ite]
-    split
-    · rename_i h
-      simp only [h, ↓reduceIte]
-      rfl
-    · rename_i h
-      simp only [h, ↓reduceIte]
-      rfl
+    simp only [mapM_program, mapM_stopped, waits_model, Bool.false_eq_true, or_false, mapR_ite]
+    split <;> rfl
   | fuel + 1, m => by
     unfold ModelIO.runSteps
     by_cases hs : m.stopped.isSome = true
-    · simp only [mapM_stopped, hs, ↓reduceIte]
+    · simp only [mapM_stopped, hs, waits_model, Bool.or_false, ↓reduceIte]
       rfl
-    · simp only [mapM_stopped, hs, Bool.false_eq_true, ↓reduceIte]
+    · simp only [mapM_stopped, hs, waits_model, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
       cases hp : m.program with
       | nil =>
         simp only [mapM_program, hp]
@@ -572,7 +722,8 @@ theorem runSteps_π : ∀ (fuel : Nat) (m : MachineOf Tables),
 machine included — projects to the list run's result on the projected machine. -/
 theorem run_π (m : MachineOf Tables) : ModelIO.run (mapM π m) = mapR π (ModelIO.run m) := by
   unfold ModelIO.run
-  simp only [mapM_program, mapM_temporaries, mapM_persistence, liveBytes_π]
+  simp only [world_external, Bool.false_eq_true, ↓reduceIte, mapM_program, mapM_temporaries,
+    mapM_persistence, world_liveBytes, liveBytes_π]
   exact runSteps_π _ m
 
 theorem cleanup_π (m : MachineOf Tables) (primary : RuntimeError) (all : Bool) :

@@ -30,8 +30,8 @@ theorem sum_map_bytes {α : Type} (G : α → Charge) : ∀ l : List α,
   | a :: l => by
     rw [List.map_cons, sum_cons', add_bytes, sum_map_bytes G l, List.map_cons, List.sum_cons]
 
-theorem sourceHeld_bytes (m : Nat) : (sourceHeld m).bytes = 24 * m + 244 := by
-  simp only [sourceHeld, add_bytes, times_bytes, cell, treeNode, pair, ctor, stringObj]
+theorem sourceHeld_bytes (m : Nat) : (sourceHeld m).bytes = m + 268 := by
+  simp only [sourceHeld, add_bytes, libc, treeNode, pair, ctor, stringObj]
   omega
 
 theorem refCharge_bytes : refCharge.bytes = 128 := rfl
@@ -59,7 +59,7 @@ theorem keyHeld_unowned (R owned : Std.HashSet ObjectKey) (D : ObjectObservation
 theorem keyHeld_stored (R owned : Std.HashSet ObjectKey) (D : ObjectObservations)
     (absent : ObjectKey → Charge) (k : ObjectKey) (b : Bytes) (hr : R.contains k = false)
     (hD : D k = .bytes b) (ho : k.space = .blob → owned.contains k = true) :
-    keyHeld R owned D absent k = sourceHeld b.length := by
+    keyHeld R owned D absent k = sourceHeld b.size := by
   by_cases hb : k.space = .blob
   · simp [keyHeld, hr, hD, hb, ho hb]
   · simp [keyHeld, hr, hD, hb]
@@ -176,7 +176,7 @@ theorem keyHeld_le (R R' : Std.HashSet ObjectKey)
         by_cases cond : (k.space == .blob && !ownedF.contains k) = true
         · simp [cond]
         · simp only [cond, Bool.false_eq_true, ↓reduceIte]
-          have hlD : DevBudget.storedLength D k = b.length := by
+          have hlD : DevBudget.storedLength D k = b.size := by
             simp [DevBudget.storedLength, hD]
           rcases hk with hV | hV | hV
           · have hb : k.space = .blob := present.resolve_left (by rw [hV]; simp)

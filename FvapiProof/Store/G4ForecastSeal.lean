@@ -237,7 +237,7 @@ inductive SegmentServes (fuel₀ : Nat) (p₀ : DevRuntime.Deferred) (m₀ : Mod
       SegmentServes fuel₀ p₀ m₀ served₀ (fuel + 1) p m served →
       ModelIO.run m = .error (.operation e m') → m'.cleanupCompleted = false →
       SegmentServes fuel₀ p₀ m₀ served₀ fuel p (ModelIO.cleanup m' e
-        (["init", "open", "recover", "close"].contains (textAt p.request "op"))) served
+        (["init", "open", "recover", "close"].contains (textAt p.header "op"))) served
   | unacquired {fuel : Nat} {p : DevRuntime.Deferred} {m m' : ModelIO.Machine}
       {e : RuntimeError} {served : List Entropy} :
       SegmentServes fuel₀ p₀ m₀ served₀ (fuel + 1) p m served → ModelIO.run m = .ok m' →
@@ -439,7 +439,7 @@ theorem runSegment_paused {fuel₀ : Nat} {p₀ : DevRuntime.Deferred} {m₀ : M
           simp only [done, Bool.false_eq_true, ↓reduceIte] at ran
           exact ih (.failed serves runIs done) ran
     | ok m1 =>
-      simp only [runIs] at ran
+      simp only [runIs, ModelIO.waits_model, Bool.false_eq_true, ↓reduceIte] at ran
       cases acquired : DevRuntime.ModelOps.acquiredTarget p m1 with
       | error failure =>
         simp only [acquired] at ran

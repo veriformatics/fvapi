@@ -54,7 +54,8 @@ def commandInserts : Nat := 64
 def frameMaps : Nat := 24
 /-- Directory nodes one operation can add for good: one a level of each of the four streams. -/
 def newNodes : Nat := 4 * 6
-/-- Printed bytes, at full number widths, of a record without its caller's text. -/
+/-- Printed bytes, at full number widths, of a record without its caller's text; an answer's whole
+basis lies here: its command may leave its position to the store (E-A80b). -/
 def skeleton : Nat := 640
 /-- Printed bytes of the longest authority event: a 128-byte caller, an admission's four references,
 every number at full width. -/
@@ -135,7 +136,7 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
         match reference with
         | .blob _ =>
           let length : Option Nat := match view key with
-            | .bytes bytes => if bytes.length = size then some size else none
+            | .bytes bytes => if bytes.size = size then some size else none
             | .missing => some (if future then size else 0)
             | _ => none
           match length with
@@ -152,7 +153,7 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
             if future then none
             else walk cost room future resident view fuel rest failed { reach with absent := true }
           | .bytes bytes =>
-            let length := bytes.length
+            let length := bytes.size
             let reach := { reach with
               record := Nat.max reach.record length
               owned := reach.owned + owned length }
@@ -536,7 +537,7 @@ def dueOf (basis : Basis) (room : Nat) (own : Load) (kind : IndexKind) : Option 
   if view.tailCount + events ≤ limits.tailOperations ∧
       view.tailBytes + eventBytes * events ≤ limits.tailBytes then some {} else
   let header := (encodeRecord .indexChunk (.object [("caller_id", .str state.founder),
-    ("index", .str (indexName kind)), ("items", .arr [])])).length
+    ("index", .str (indexName kind)), ("items", .arr [])])).size
   (partsOf room header basis.root.data.address (basis.root.chunks.get kind)).map fun parts =>
     let edits := before.edits kind + own.edits kind
     let bytes := before.itemBytes + own.itemBytes

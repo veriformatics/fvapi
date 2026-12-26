@@ -20,13 +20,13 @@ private def expect (name : String) (actual expected : Except ReadError Value) : 
 private def run : IO Unit := do
   let genesis := Fixtures.genesis
   let envelope := makeEnvelope .generation genesis
-  let decideEnvelope := fun value => decodeRecord .generation (Fvapi.Json.print value).data.toList
+  let decideEnvelope := fun value => decodeRecord .generation (Fvapi.Json.print value)
   expect "genesis" (decodeRecord .generation Fixtures.genesisBytes) (.ok genesis)
   expect "current" (decodeCurrent Fixtures.currentBytes)
     (.ok (Fixtures.current Fixtures.genesisReference))
-  expect "noncanonical" (decodeRecord .generation (Fixtures.genesisBytes ++ [10]))
+  expect "noncanonical" (decodeRecord .generation (Fixtures.genesisBytes ++ ⟨#[10]⟩))
     (.error (.corrupt .genericEnvelope))
-  expect "malformed" (decodeRecord .generation [0xff]) (.error (.corrupt .genericEnvelope))
+  expect "malformed" (decodeRecord .generation ⟨#[0xff]⟩) (.error (.corrupt .genericEnvelope))
   expect "format" (decideEnvelope (replace envelope "format" (.str "fvapi.store.future")))
     (.error (.unsupported (.format "fvapi.store.future")))
   expect "kind" (decideEnvelope (replace envelope "kind" (.str "future-kind")))
@@ -54,10 +54,10 @@ private def run : IO Unit := do
     (decideEnvelope (replace envelope "payload" (replace genesis "extra" .null)))
     (.error (.corrupt .payload))
   expect "current-extra" (decodeCurrent (Fvapi.Json.print
-    (replace (Fixtures.current Fixtures.genesisReference) "store_id" (.str "x"))).data.toList)
+    (replace (Fixtures.current Fixtures.genesisReference) "store_id" (.str "x"))))
     (.error (.corrupt .current))
   expect "current-format" (decodeCurrent (Fvapi.Json.print
-    (replace (Fixtures.current Fixtures.genesisReference) "format" (.str "future"))).data.toList)
+    (replace (Fixtures.current Fixtures.genesisReference) "format" (.str "future"))))
     (.error (.corrupt .current))
   for (name, bytes, digest) in [
       ("genesis", Fixtures.genesisBytes, Fixtures.genesisAddress),
@@ -65,7 +65,7 @@ private def run : IO Unit := do
       ("binary", Fixtures.binaryBlob, Fixtures.binaryAddress)] do
     unless decide (sha256 bytes = digest) do
       throw (IO.userError s!"store-formats: {name} SHA-256")
-  unless Fixtures.genesisBytes.length == 1125 && Fixtures.currentBytes.length == 170 do
+  unless Fixtures.genesisBytes.size == 1125 && Fixtures.currentBytes.size == 170 do
     throw (IO.userError "store-formats: fixture lengths")
   let ref := ObjectRef.blob ⟨Fixtures.binaryAddress, 3⟩
   match readObject sha256 ref (.bytes Fixtures.binaryBlob) with
@@ -73,14 +73,14 @@ private def run : IO Unit := do
     unless decide (bytes = Fixtures.binaryBlob) do
       throw (IO.userError "store-formats: raw blob changed")
   | _ => throw (IO.userError "store-formats: binary blob JSON-decoded")
-  let empty := ObjectRef.blob ⟨sha256 [], 0⟩
-  match readObject sha256 empty (.bytes []) with
-  | .ok (.blob []) => pure ()
+  let empty := ObjectRef.blob ⟨sha256 .empty, 0⟩
+  match readObject sha256 empty (.bytes .empty) with
+  | .ok (.blob .empty) => pure ()
   | _ => throw (IO.userError "store-formats: empty raw blob rejected")
-  match readObject sha256 ref (.bytes [0, 0, 0]) with
+  match readObject sha256 ref (.bytes ⟨#[0, 0, 0]⟩) with
   | .error (.corrupt .digest) => pure ()
   | _ => throw (IO.userError "store-formats: same-size tamper accepted")
-  match readObject sha256 ref (.bytes [0]) with
+  match readObject sha256 ref (.bytes ⟨#[0]⟩) with
   | .error (.corrupt .length) => pure ()
   | _ => throw (IO.userError "store-formats: wrong-size precedence")
   match readObject sha256 ref (.io "read" 5 (some ("close", 9))) with
@@ -108,6 +108,6 @@ def main (args : List String) : IO UInt32 := do
       | "current" => pure Fixtures.currentBytes
       | "binary" => pure Fixtures.binaryBlob
       | _ => throw (IO.userError "store-formats: unknown fixture")
-    (← IO.getStdout).write bytes.toByteArray
+    (← IO.getStdout).write bytes
     return 0
   | _ => return 2

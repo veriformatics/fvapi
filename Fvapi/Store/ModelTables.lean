@@ -45,7 +45,7 @@ structure Core where
 def NameMap.lookup (m : NameMap) (name : String) : Option Nat := head? m[name]?
 
 /-- A live inode bucket's byte length (every entry; SW-N24 caches it per key). -/
-def bucketBytes (l : List (Inode × Nat)) : Nat := (l.map (·.1.bytes.length)).sum
+def bucketBytes (l : List (Inode × Nat)) : Nat := (l.map (·.1.bytes.size)).sum
 
 /-- A bucket's entry count, absent = 0 (one lookup; no OLD payload read). -/
 def bucketLength {β : Type} (m : TreeMap Nat (List (β × Nat)) compare) (k : Nat) : Nat :=
@@ -175,7 +175,7 @@ def windowCount (t : Core) : Nat :=
   keyedTotal (fun _ (l : List (FileSlot × Nat)) => l.length) t.files +
     keyedTotal (fun _ (l : List (DirSlot × Nat)) => l.length) t.directories
 
-/-- `(live.inodes.map (·.bytes.length)).sum` of the frozen value (the reference the SW-N24 cache
+/-- `(live.inodes.map (·.bytes.size)).sum` of the frozen value (the reference the SW-N24 cache
 equals; `Tables.liveBytes` reads the cache). -/
 def liveBytes (t : Core) : Nat := keyedTotal (fun _ l => bucketBytes l) t.inodes
 
@@ -847,8 +847,8 @@ theorem ofCore_exact (t : Core) : (ofCore t).Exact t :=
 /-- One successful step from the touched key alone (`Core.step` writes singletons). -/
 def step (s : Sizes) (t : Core) : PersistenceOp → Sizes
   | .mutate node | .create node =>
-    { lengths := s.lengths.insert node.id node.bytes.length
-      bytes := s.bytes - (s.lengths[node.id]?).getD 0 + node.bytes.length
+    { lengths := s.lengths.insert node.id node.bytes.size
+      bytes := s.bytes - (s.lengths[node.id]?).getD 0 + node.bytes.size
       files := s.files - bucketLength t.files node.id + 1
       directories := s.directories }
   | .syncFile inode => { s with files := s.files - bucketLength t.files inode + 1 }
@@ -870,8 +870,8 @@ private theorem put_count {β : Type} {c : Nat} {m : TreeMap Nat (List (β × Na
 
 private theorem put_node {s : Sizes} {t : Core} (e : s.Exact t) (node : Inode) (slot : FileSlot)
     (c : Nat) :
-    ({ lengths := s.lengths.insert node.id node.bytes.length
-       bytes := s.bytes - (s.lengths[node.id]?).getD 0 + node.bytes.length
+    ({ lengths := s.lengths.insert node.id node.bytes.size
+       bytes := s.bytes - (s.lengths[node.id]?).getD 0 + node.bytes.size
        files := s.files - bucketLength t.files node.id + 1
        directories := s.directories } : Sizes).Exact
       { t with
@@ -901,6 +901,10 @@ private theorem put_dir {s : Sizes} {t t' : Core} (e : s.Exact t) (d : Nat)
 /-- The caches ignore the lock. -/
 theorem Exact.withLock {s : Sizes} {t : Core} (e : s.Exact t) (lock : Nat) :
     s.Exact { t with lock } := ⟨e.lengths, e.bytes, e.files, e.directories⟩
+
+/-- The caches ignore which directory is the root. -/
+theorem Exact.withRoot {s : Sizes} {t : Core} (e : s.Exact t) (root : Nat) :
+    s.Exact { t with root } := ⟨e.lengths, e.bytes, e.files, e.directories⟩
 
 private theorem same {s : Sizes} {t t' : Core} (e : s.Exact t) (inodes : t'.inodes = t.inodes)
     (files : t'.files = t.files) (dirs : t'.directories = t.directories) : s.Exact t' :=
@@ -1034,6 +1038,10 @@ def step (t : Tables) (op : PersistenceOp) : Except Error Tables :=
 def withLock (t : Tables) (lock : Nat) : Tables :=
   ⟨{ t.core with lock }, ⟨t.wf.inodes, t.wf.ids, t.wf.names, t.wf.namesBelow, t.wf.roots,
     t.wf.files, t.wf.directories, t.wf.versions⟩, t.sizes, t.exact.withLock lock⟩
+
+def withRoot (t : Tables) (root : Nat) : Tables :=
+  ⟨{ t.core with root }, ⟨t.wf.inodes, t.wf.ids, t.wf.names, t.wf.namesBelow, t.wf.roots,
+    t.wf.files, t.wf.directories, t.wf.versions⟩, t.sizes, t.exact.withRoot root⟩
 
 /-- The frozen value (charged diagnostics: observe, capture, crash, export enumeration). -/
 def project (t : Tables) : Persistence := t.core.project

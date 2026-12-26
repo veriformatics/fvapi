@@ -416,83 +416,130 @@ end Settlement
 section Read
 
 open Fvapi.Store.ModelIO (compared)
+open FvapiProof.Bytes (size_toList toList_inj toList_extract toList_drop toList_drop_end)
 
-theorem compared_taken (job : Bytes) : ∀ (count : Nat) (file left : Bytes),
-    compared job count file left =
-      if (file.take count).isPrefixOf left then left.drop (file.take count).length else 0 :: job
-  | 0, file, left => by simp [compared]
-  | count + 1, [], left => by simp [compared]
-  | count + 1, byte :: file, [] => by simp [compared]
-  | count + 1, byte :: file, next :: left => by
-    by_cases same : byte = next
-    · subst same
-      simp [compared, compared_taken job count file left]
-    · simp [compared, same]
+/-- A run compared in place = its bytes are a prefix of the other's rest. -/
+theorem sameRun_prefix (first second : Bytes) : ∀ (count i j : Nat), j + count ≤ second.size →
+    sameRun first i second j count =
+      ((second.data.toList.drop j).take count).isPrefixOf (first.data.toList.drop i)
+  | 0, _, _, _ => by simp [sameRun]
+  | count + 1, i, j, within => by
+    have inside : j < second.size := by omega
+    rw [toList_drop second j inside, List.take_succ_cons]
+    by_cases held : i < first.size
+    · rw [toList_drop first i held, sameRun]
+      simp only [held, inside, and_self, ↓reduceDIte, List.isPrefixOf]
+      by_cases same : first[i] = second[j]
+      · simp only [same, beq_self_eq_true, ↓reduceIte, Bool.true_and]
+        exact sameRun_prefix first second count (i + 1) (j + 1) (by omega)
+      · have back : ¬ second[j] = first[i] := fun h => same h.symm
+        simp [same, back]
+    · rw [toList_drop_end first i (by omega), sameRun]
+      simp [held]
 
-/-- A reused file's buffer after reads of these lengths; `file` = its rest before the first. -/
-def afterReads (job : Bytes) : List Nat → Bytes → Bytes → Bytes
+theorem compared_taken (job file : Bytes) (start count : Nat) (left : Bytes) :
+    compared job file start count left =
+      if ((file.data.toList.drop start).take count).isPrefixOf left.data.toList then
+        left.extract ((file.data.toList.drop start).take count).length left.size
+      else job.push 0 := by
+  have length : ((file.data.toList.drop start).take count).length =
+      min count (file.size - start) := by
+    rw [List.length_take, List.length_drop, ← size_toList]
+  unfold compared
+  dsimp only
+  rw [length]
+  by_cases past : file.size ≤ start
+  · have none_ : min count (file.size - start) = 0 := by omega
+    rw [none_, toList_drop_end file start past]
+    simp [sameRun]
+  · have taken : (file.data.toList.drop start).take (min count (file.size - start)) =
+        (file.data.toList.drop start).take count := by
+      rw [List.take_eq_take_iff, List.length_drop, ← size_toList]
+      omega
+    rw [sameRun_prefix left file _ 0 start (by omega), List.drop_zero, taken]
+
+/-- A reused file's buffer after reads of these lengths, the first from `start`. -/
+def afterReads (job file : Bytes) : List Nat → Nat → Bytes → Bytes
   | [], _, left => left
-  | count :: rest, file, left =>
-    afterReads job rest (file.drop count)
-      (if job.length < left.length then left else compared job count file left)
+  | count :: rest, start, left =>
+    afterReads job file rest (start + count)
+      (if job.size < left.size then left else compared job file start count left)
 
-theorem afterReads_differs (job : Bytes) : ∀ (reads : List Nat) (file left : Bytes),
-    job.length < left.length → afterReads job reads file left = left
+theorem afterReads_differs (job file : Bytes) : ∀ (reads : List Nat) (start : Nat) (left : Bytes),
+    job.size < left.size → afterReads job file reads start left = left
   | [], _, _, _ => rfl
-  | count :: rest, file, left, longer => by
+  | count :: rest, start, left, longer => by
     rw [afterReads, ite_eq_left longer]
-    exact afterReads_differs job rest _ left longer
+    exact afterReads_differs job file rest _ left longer
 
 /-- Whatever pieces the reads give, a file leaves its buffer empty exactly when the bytes read =
 the job's, an end reported early (V14 `zero`) included. `equalBytes` demands besides that the reads
 reached the file's size (S06): then the bytes read = the whole file. -/
-theorem afterReads_verdict (job : Bytes) : ∀ (reads : List Nat) (file left : Bytes),
-    left.length ≤ job.length →
-      (afterReads job reads file left = [] ↔ file.take reads.sum = left)
-  | [], file, left, _ => by
+theorem afterReads_verdict (job file : Bytes) : ∀ (reads : List Nat) (start : Nat) (left : Bytes),
+    left.size ≤ job.size →
+      (afterReads job file reads start left = .empty ↔
+        (file.data.toList.drop start).take reads.sum = left.data.toList)
+  | [], start, left, _ => by
     rw [List.sum_nil, List.take_zero]
-    exact ⟨Eq.symm, Eq.symm⟩
-  | count :: rest, file, left, within => by
+    exact ⟨fun same => (congrArg (fun held : Bytes => held.data.toList)
+      (show left = .empty from same)).symm, fun same => toList_inj.mp same.symm⟩
+  | count :: rest, start, left, within => by
     rw [List.sum_cons, List.take_add, afterReads, ite_eq_right (by omega), compared_taken]
-    by_cases agrees : (file.take count).isPrefixOf left = true
+    by_cases agrees :
+        ((file.data.toList.drop start).take count).isPrefixOf left.data.toList = true
     · rw [ite_eq_left agrees]
       obtain ⟨tail, split⟩ := List.isPrefixOf_iff_prefix.mp agrees
-      have remains : left.drop (file.take count).length = tail := by
-        rw [← split, List.drop_left]
-      have shorter : tail.length ≤ job.length := by
-        rw [← split, List.length_append] at within
+      have remains : (left.extract ((file.data.toList.drop start).take count).length
+          left.size).data.toList = tail := by
+        rw [toList_extract, size_toList, List.take_length, ← split, List.drop_left]
+      have shorter : (left.extract ((file.data.toList.drop start).take count).length
+          left.size).size ≤ job.size := by
+        rw [size_toList, remains]
+        rw [size_toList left, ← split, List.length_append] at within
         omega
-      rw [remains, afterReads_verdict job rest (file.drop count) tail shorter]
+      rw [afterReads_verdict job file rest (start + count) _ shorter, remains, List.drop_drop]
       constructor
       · intro same
         rw [same, split]
       · intro same
         exact List.append_cancel_left (same.trans split.symm)
-    · rw [ite_eq_right agrees, afterReads_differs job rest _ _ (by simp)]
-      refine ⟨nofun, fun same => absurd ?_ agrees⟩
-      exact List.isPrefixOf_iff_prefix.mpr ⟨_, same⟩
+    · rw [ite_eq_right agrees,
+        afterReads_differs job file rest _ _ (by rw [ByteArray.size_push]; omega)]
+      refine ⟨fun same => ?_, fun same => absurd ?_ agrees⟩
+      · have size := congrArg ByteArray.size same
+        rw [ByteArray.size_push] at size
+        exact absurd size (Nat.succ_ne_zero _)
+      · exact List.isPrefixOf_iff_prefix.mpr ⟨_, same⟩
 
-/-- The write list before E-A40: every write a `take` of the job's rest. -/
+/-- The write list before E-A40: every write a copied run of the job's rest. -/
 def chunksFrozen : Nat → Bytes → List ModelIO.Instruction
   | 0, _ => []
-  | _ + 1, [] => []
-  | fuel + 1, bytes => .before (.write "file" (bytes.take 1073741824)) ::
-      chunksFrozen fuel (bytes.drop 1073741824)
+  | fuel + 1, bytes =>
+    if bytes.size = 0 then [] else
+      .before (.write "file" (bytes.extract 0 1073741824)) ::
+        chunksFrozen fuel (bytes.extract 1073741824 bytes.size)
 
 /-- A job is written by the same calls: one that fits a write is handed over whole. -/
 theorem chunks_eq : ∀ (fuel : Nat) (bytes : Bytes),
     Fvapi.Store.ModelIO.chunks fuel bytes = chunksFrozen fuel bytes
   | 0, _ => rfl
-  | _ + 1, [] => rfl
-  | fuel + 1, byte :: rest => by
+  | fuel + 1, bytes => by
     rw [Fvapi.Store.ModelIO.chunks, chunksFrozen]
-    split
-    · next short =>
-      rw [List.take_of_length_le short, List.drop_of_length_le short]
-      cases fuel <;> rfl
-    · rw [chunks_eq fuel]
-    · nofun
-    · nofun
+    by_cases none_ : bytes.size = 0
+    · rw [ite_eq_left none_, ite_eq_left none_]
+    · rw [ite_eq_right none_, ite_eq_right none_]
+      by_cases short : bytes.size ≤ 1073741824
+      · have whole : bytes.extract 0 1073741824 = bytes := by
+          rw [show 1073741824 = max 1073741824 bytes.size by omega,
+            ByteArray.extract_zero_max_size]
+        have rest : (bytes.extract 1073741824 bytes.size).size = 0 := by
+          rw [ByteArray.size_extract]
+          omega
+        rw [ite_eq_left short, whole]
+        cases fuel with
+        | zero => rfl
+        | succ fuel => rw [chunksFrozen, ite_eq_left rest]
+      · rw [ite_eq_right short, chunks_eq fuel]
 
 end Read
 

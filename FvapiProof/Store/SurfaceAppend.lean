@@ -37,10 +37,10 @@ private theorem hexListFacts (bytes : List UInt8) :
     exact ⟨by omega, head.2, ih.2⟩
 
 theorem sha256Shape (shape : Sha256Output32) (bytes : Fvapi.Store.Bytes)
-    (bounded : bytes.length ≤ Fvapi.Store.maxNumber) :
+    (bounded : bytes.size ≤ Fvapi.Store.maxNumber) :
     Fvapi.Store.Hex 64 (Fvapi.Store.sha256 bytes).hex := by
-  let output := Fvapi.Hash.sha256 bytes.toByteArray
-  have size : output.size = 32 := shape bytes.toByteArray (by simpa using bounded)
+  let output := Fvapi.Hash.sha256 bytes
+  have size : output.size = 32 := shape bytes bounded
   have chars := FvapiProof.Hash.hex_exact output
   have facts := hexListFacts output.data.toList
   have encoded := congrArg ByteArray.size (String.utf8Encode_toList (b := Fvapi.Hash.hex output))
@@ -61,18 +61,18 @@ theorem serializedHistoryBound (payload : Value)
     (schema : FvapiSpec.Store.Denotes
       (FvapiSpec.Store.envelopeSchema (FvapiSpec.Store.payloadSchema .historyNode))
       (Fvapi.Store.makeEnvelope .historyNode payload)) :
-    (Fvapi.Store.encodeRecord .historyNode payload).length ≤ Fvapi.Store.maxNumber := by
+    (Fvapi.Store.encodeRecord .historyNode payload).size ≤ Fvapi.Store.maxNumber := by
   have allowed : generationSchema
       (FvapiSpec.Store.envelopeSchema (FvapiSpec.Store.payloadSchema .historyNode)) = true := by
     decide
   have bound := schema_length_bound _ _ allowed schema
   have cap : FvapiSpec.Store.recordBound .historyNode ≤ Fvapi.Store.maxNumber := by decide
-  rw [Fvapi.Store.encodeRecord, FvapiProof.Json.print_exact]
+  rw [Fvapi.Store.encodeRecord, FvapiProof.Bytes.size_toList, FvapiProof.Json.print_exact]
   exact Nat.le_trans bound cap
 
 theorem serializedHistoryPositive (payload : Value) :
-    0 < (Fvapi.Store.encodeRecord .historyNode payload).length := by
-  rw [Fvapi.Store.encodeRecord, FvapiProof.Json.print_exact]
+    0 < (Fvapi.Store.encodeRecord .historyNode payload).size := by
+  rw [Fvapi.Store.encodeRecord, FvapiProof.Bytes.size_toList, FvapiProof.Json.print_exact]
   simp [Fvapi.Store.makeEnvelope, Value.object, FvapiSpec.Json.canonical]
 
 theorem nativeStreamValue (stream : Fvapi.Store.Stream) :
@@ -145,8 +145,8 @@ theorem nodeReferenceValid (shape : Sha256Output32) (caller : String)
   have bounded := serializedHistoryBound payload schema
   change Fvapi.Store.Hex 64
     (Fvapi.Store.sha256 (Fvapi.Store.encodeRecord .historyNode payload)).hex ∧
-    1 ≤ (Fvapi.Store.encodeRecord .historyNode payload).length ∧
-    (Fvapi.Store.encodeRecord .historyNode payload).length ≤ Fvapi.Store.maxNumber
+    1 ≤ (Fvapi.Store.encodeRecord .historyNode payload).size ∧
+    (Fvapi.Store.encodeRecord .historyNode payload).size ≤ Fvapi.Store.maxNumber
   exact ⟨sha256Shape shape _ bounded, serializedHistoryPositive payload, bounded⟩
 
 theorem edgeSchemaDenotes (range : Fvapi.Store.Range) (blocks : Nat)

@@ -35,7 +35,7 @@ theorem decodePayload_kind {e : Kind} {v p : Fvapi.Json.Value} (h : decodePayloa
 
 theorem decodeRecord_kind {e : Kind} {bytes : Bytes} {p : Fvapi.Json.Value}
     (h : decodeRecord e bytes = .ok p) :
-    ∃ v, Fvapi.Json.decode bytes.toByteArray = .ok v ∧ kindOfName (textAt v "kind") = some e := by
+    ∃ v, Fvapi.Json.decode bytes = .ok v ∧ kindOfName (textAt v "kind") = some e := by
   unfold decodeRecord at h
   split at h
   · cases h

@@ -117,7 +117,7 @@ def build (shape : String) (n : Nat) : Except String Env := do
   let size := 4
   let width := if shape == "a" then 1 else 10
   let node (id i : Nat) : Inode :=
-    ⟨id, 1, .regular, List.replicate width (UInt8.ofNat (i % 251 + 1))⟩
+    ⟨id, 1, .regular, ⟨Array.replicate width (UInt8.ofNat (i % 251 + 1))⟩⟩
   let mut t := ModelTables.Tables.ofPersistence ModelIO.freshParent
   t ← stepE t (.createDirectory 5)
   for name in (if shape == "a" then ["n0"] else ["n0", "n1", "n2"]) do
@@ -187,7 +187,7 @@ def mark : ObserveRows.Row → String
   | .event _ => "e"
   | .image _ _ => "i"
   | .window _ key slot => s!"w{key}{if slot.stable.isSome then "s" else ""}"
-  | .pending _ _ _ img => s!"p{img.bytes.length}"
+  | .pending _ _ _ img => s!"p{img.bytes.size}"
   | .dirWindow d _ => s!"dw{d}"
   | .dirStable d name _ j => s!"ds{d}{name}{j}"
   | .version d _ v => s!"v{d}.{ObservePages.nameCount v}"
@@ -195,8 +195,11 @@ def mark : ObserveRows.Row → String
   | .binding parent name _ => s!"b{parent}{name}"
   | .ack _ => "a"
   | .accepted _ _ => "t"
-  | .file _ inode => s!"f{inode.bytes.length}"
+  | .file _ inode => s!"f{inode.bytes.size}"
   | .data _ offset _ part => s!"d{offset}/{part.2}"
+
+/-- A borrowed part as comparable data: its buffer, start + length. -/
+def partKey (part : DevTransfer.Part) : Bytes × Nat × Nat := (part.1.source, part.1.start, part.2)
 
 /-- Outside the regions: the rows' items = the frozen window's (`ObservePages.sectionWindow`) and,
 for `data`, the rows' parts = the frozen parts (`ObservePages.dataParts`). -/
@@ -204,8 +207,8 @@ def identical (e : Env) (name : String) (p k : Nat) (rs : List ObserveRows.Row) 
   rs.map ObserveRows.Row.build ==
       ObservePages.sectionWindow (some e.machine) e.acks e.accepted e.size e.regions name p k &&
     (name != "data" ||
-      rs.filterMap ObserveRows.Row.part? ==
-        ObservePages.dataParts (some e.machine) e.size e.regions p k)
+      (rs.filterMap ObserveRows.Row.part?).map partKey ==
+        (ObservePages.dataParts (some e.machine) e.size e.regions p k).map partKey)
 
 /-- The control regions, each called twice; their report line. -/
 def controls (e : Env) : IO String := do

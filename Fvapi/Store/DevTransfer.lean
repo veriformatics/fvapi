@@ -11,9 +11,9 @@ frontier. An eager transfer's pages read its frozen arrays (`fitPage`); a lazy t
 windows of its frozen source (`ObservePages` / `ObserveRows`); neither re-materializes the source
 image. -/
 
-/-- A data part = the suffix of a frozen source list at the part's offset + its length: the
-bytes materialize only in the page that carries the part (no whole-image copy, E-A25b). -/
-abbrev Part := List UInt8 × Nat
+/-- A data part = the frozen source buffer from the part's offset on + its length: the bytes
+materialize only in the page that carries the part (no whole-image copy, E-A25b). -/
+abbrev Part := Tail × Nat
 
 /-- One immutable section; `parts` (data section alone) is index-aligned with `items`. -/
 structure Section where
@@ -63,28 +63,22 @@ def hex32 (number : Nat) : String :=
   Fvapi.Hash.hex bytes.toByteArray
 
 /-- Fixed-size parts covering `[0, length)` exactly (a zero-byte file = one zero-byte part);
-each part shares a suffix of `bytes`, so chunking copies no byte. -/
-def chunks (bytes : List UInt8) (length size : Nat) : Array (Nat × Part) := Id.run do
-  if length = 0 ∨ size = 0 then return #[(0, (bytes, length))]
+each part borrows `bytes`, so chunking copies no byte. -/
+def chunks (bytes : Bytes) (length size : Nat) : Array (Nat × Part) := Id.run do
+  if length = 0 ∨ size = 0 then return #[(0, (⟨bytes, 0⟩, length))]
   let mut out := #[]
-  let mut rest := bytes
+  let mut rest : Tail := ⟨bytes, 0⟩
   for index in [0:(length + size - 1) / size] do
     let offset := index * size
     out := out.push (offset, (rest, min size (length - offset)))
     rest := rest.drop size
   return out
 
-/-- The part's first `part.2` bytes (a per-byte Range loop dominated paging). -/
-def partBytes (part : Part) : ByteArray :=
-  go part.1 part.2 (ByteArray.emptyWithCapacity part.2)
-where
-  go : List UInt8 → Nat → ByteArray → ByteArray
-    | _, 0, out => out
-    | [], _, out => out
-    | byte :: rest, count + 1, out => go rest count (out.push byte)
+/-- The part's first `part.2` bytes. -/
+def partBytes (part : Part) : ByteArray := part.1.take part.2
 
 /-- data section over `(id, bytes, length)` files in files order: items + aligned parts. -/
-def dataSection (files : Array (String × List UInt8 × Nat)) (size : Nat) :
+def dataSection (files : Array (String × Bytes × Nat)) (size : Nat) :
     Array Value × Array Part := Id.run do
   let mut items : Array Value := #[]
   let mut parts : Array Part := #[]
@@ -95,7 +89,7 @@ def dataSection (files : Array (String × List UInt8 × Nat)) (size : Nat) :
         ("data", .str (hex32 parts.size))])
   return (items, parts)
 
-def fileItems (files : Array (String × List UInt8 × Nat)) : Array Value :=
+def fileItems (files : Array (String × Bytes × Nat)) : Array Value :=
   files.map fun (id, bytes, length) => Value.object [("id", .str id), ("bytes", .int length),
     ("sha256", .str (sha256 bytes).hex)]
 
@@ -114,17 +108,17 @@ def acknowledgmentItems (acknowledgments : Hist Acknowledgment) : Array Value :=
 def exportSections (nodes : List FixtureNode) (acknowledgments : Hist Acknowledgment)
     (size : Nat := chunkBytes) : Array Section := Id.run do
   let mut nodeItems : Array Value := #[]
-  let mut files : Array (String × List UInt8 × Nat) := #[]
+  let mut files : Array (String × Bytes × Nat) := #[]
   for node in sortNodes nodes do
     let base := [("path", Value.str node.path)]
     match node.kind with
     | .directory => nodeItems := nodeItems.push (.object (base ++ [("kind", .str "directory")]))
     | .symlink =>
       nodeItems := nodeItems.push (.object (base ++ [("kind", .str "symlink"),
-        ("target", .str (String.fromUTF8! node.bytes.toByteArray))]))
+        ("target", .str (String.fromUTF8! node.bytes))]))
     | .regular =>
       let id := hex32 (files.size + 1)
-      files := files.push (id, node.bytes, node.bytes.length)
+      files := files.push (id, node.bytes, node.bytes.size)
       nodeItems := nodeItems.push (.object (base ++ [("kind", .str "regular"),
         ("file", .str id)]))
   let (dataItems, parts) := dataSection files size
@@ -157,22 +151,22 @@ def pageAttachments (sect : Section) (position count : Nat) : List DevProtocol.A
   ((sect.parts.extract position (position + count)).toList.zipIdx).map fun (part, index) =>
     ⟨hex32 (position + index + 1), partBytes part⟩
 
-/-- Exact canonical frame cost of a page: completed header bytes + attachment bytes. -/
+/-- Exact canonical frame cost of a page: completed header bytes + attachment bytes, unprinted. -/
 def pageCost (header : Value) (attachments : List DevProtocol.Attachment) : Option (Nat × Nat) :=
   match DevProtocol.completeHeader header attachments with
   | .error _ => none
-  | .ok complete => some ((Fvapi.Json.print complete).size,
+  | .ok complete => some (printSize complete,
       (attachments.map fun attachment => attachment.data.size).sum)
 
 /-- Printed size of one outer blobs entry: fixed-width id + digest, so no hashing is needed. -/
 private def metaSize (id : String) (bytes : Nat) : Nat :=
-  (Fvapi.Json.print (.object [("id", .str id), ("bytes", .int bytes),
-    ("sha256", .str (String.ofList (List.replicate 64 '0')))])).size
+  printSize (.object [("id", .str id), ("bytes", .int bytes),
+    ("sha256", .str (String.ofList (List.replicate 64 '0')))])
 
 /-- Longest complete-item prefix within 1,024 items/attachments, header and header +
 attachments ≤ the transfer's limit (≤ 16 MiB); `none` when even one item cannot fit. Sizes
-accumulate per item (canonical arrays = brackets + items + commas), each item printed once;
-the chosen page is re-checked exactly before it is returned. -/
+accumulate per item (canonical arrays = brackets + items + commas), nothing is printed; the chosen
+page is re-checked exactly before it is returned. -/
 def fitPage (wrap : Value → Value) (transfer : Transfer) (sect : Section) (position : Nat) :
     Option (Nat × List DevProtocol.Attachment) := Id.run do
   let limit := min pageBytes transfer.limit
@@ -184,7 +178,7 @@ def fitPage (wrap : Value → Value) (transfer : Transfer) (sect : Section) (pos
   let mut best : Option Nat := none
   for index in List.range (min remaining pageItems) do
     let count := index + 1
-    itemBytes := itemBytes + (Fvapi.Json.print sect.items[position + index]!).size
+    itemBytes := itemBytes + printSize sect.items[position + index]!
     let attachments := if sect.parts.isEmpty then 0 else count
     if let some part := sect.parts[position + index]? then
       metaBytes := metaBytes + metaSize (hex32 (position + index + 1)) part.2

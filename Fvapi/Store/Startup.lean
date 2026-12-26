@@ -207,7 +207,7 @@ private def retainCache (hash : Hash) (cache : ReadCache) : Except ReadError Can
       let (data, ref) ← data.putBlob hash item.bytes
       if objectKey (.blob ref) = item.key then pure data else graph
     | .record =>
-      let .ok (.obj members) := Fvapi.Json.decode item.bytes.toByteArray | graph
+      let .ok (.obj members) := Fvapi.Json.decode item.bytes | graph
       let some kind := kindOfName (textAt (.obj members) "kind") | graph
       let (data, ref) ← data.putRecord hash kind (field (.obj members) "payload")
       if objectKey (.record ref) = item.key then pure data else graph) {}

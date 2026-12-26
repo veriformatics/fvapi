@@ -27,8 +27,8 @@ private def window {α β : Type} (x : α) (f : α → β) (consume : β → Nat
   return after - before
 
 private def contextFor (caller : String) : Context :=
-  let empty : BlobRef := ⟨sha256 [], 0⟩
-  let captures : BlobRef := ⟨sha256 "{}".toUTF8.data.toList, 2⟩
+  let empty : BlobRef := ⟨sha256 .empty, 0⟩
+  let captures : BlobRef := ⟨sha256 "{}".toUTF8, 2⟩
   let content := Value.object [("caller_id", .str caller), ("route", .str "request"),
     ("body_mode", .str (bodyMode "request")), ("captures", blobValue captures),
     ("query", blobValue empty), ("body", blobValue empty)]

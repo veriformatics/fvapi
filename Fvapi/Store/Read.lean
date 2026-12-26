@@ -84,6 +84,10 @@ def readPin (reads : ReadState) (id : String) : Except RuntimeError ReadPin :=
   | none => .error (.semantic .invalid)
   | some pin => .ok pin
 
+/-- `id`'s pin gone with its charge, nothing left to tell that it was there. -/
+def ReadState.drop (reads : ReadState) (id : String) : ReadState :=
+  { reads with pins := reads.pins.filter fun pin => pin.id != id }
+
 def releasePin (reads : ReadState) (id : String) : Except RuntimeError ReadState := do
   let _ ← readPin reads id
   return { reads with
@@ -181,7 +185,7 @@ private def matchCollection (root : SealedRoot) (data : CandidateData) (caller c
     | .error error => throw (.object error)
     | .ok (.blob bytes) => pure bytes
     | _ => throw (.semantic .invalid)
-  let value ← match Fvapi.Json.decode raw.toByteArray with
+  let value ← match Fvapi.Json.decode raw with
     | .ok value => pure value
     | .error _ => throw (.semantic .invalid)
   let some filterSchema := collectionFilterSchema collection | throw (.semantic .invalid)
@@ -189,7 +193,7 @@ private def matchCollection (root : SealedRoot) (data : CandidateData) (caller c
     required "version" (atom (.integer 1 1)), required "collection" (literal collection),
     required "caller_id" (atom .token), required "filter" filterSchema,
     required "members" (.array 0 maxNumber entrySchema)]
-  if ¬ Denotes schema value ∨ (Fvapi.Json.print value).data.toList ≠ raw ∨
+  if ¬ Denotes schema value ∨ Fvapi.Json.print value ≠ raw ∨
       textAt value "caller_id" ≠ caller ∨ field value "filter" ≠ filter then
     throw (.semantic .invalid)
   let members := (arrayAt value "members").map entryId
@@ -330,13 +334,15 @@ private def hexDigits : Nat → Nat → List Char
   | width + 1, n => hexDigits width (n / 16) ++
       [("0123456789abcdef".toList[n % 16]?).getD '0']
 
-private def fixedHex (n : Nat) : String := String.ofList (hexDigits 32 n)
+/-- `n` as an identifier of 32 digits. -/
+def fixedHex (n : Nat) : String := String.ofList (hexDigits 32 n)
 
 private def collectionName : Purpose → String
   | .catalog => "catalog" | .rows => "rows" | .answers => "answers"
   | .otherMatches => "other_matches" | .keyMatches => "key_matches" | .attempts => "attempts"
 
-private def cursorPageValue (bound : BoundCollection) (position : Nat)
+/-- A page of `bound` as its caller reads it. -/
+def cursorPageValue (bound : BoundCollection) (position : Nat)
     (items : List Value) (next : Option String) : Value := .object ([
   ("snapshot", snapshotSummary bound.root.state), ("instance_id", .str bound.context.instanceId),
   ("collection_id", .str bound.context.collectionId),
@@ -449,42 +455,95 @@ def continuePage (limits : Limits) (reads : ReadState)
   (continuePageTrace limits reads instanceId handle caller collection filter pin limit budget now
     entropy).mapError PageFailure.error
 
+/-! One page in the pieces an owner of the read state needs apart (contract
+`docs/contracts/U4B-native.md` R8): the work that grows with the collection asks nothing of the
+state; what asks the state is short + draws nothing. -/
+
+/-- The page at `position`. -/
+def BoundCollection.page (bound : BoundCollection) (position limit budget : Nat) :
+    Except RuntimeError Page :=
+  if limit = 0 ∨ 1000 < limit ∨ budget = 0 ∨ maxNumber < budget ∨
+      bound.items.length < position then .error (.semantic .invalid)
+  else .ok (Fvapi.Store.page bound.items position limit budget (fun items more =>
+    (Fvapi.Json.print (cursorPageValue bound position items
+      (if more then some (String.ofList (List.replicate 32 '0')) else none))).size))
+
+/-- What one cursor over the collection retains beside its pinned view. -/
+def BoundCollection.retained (bound : BoundCollection) : Nat :=
+  512 + (Fvapi.Json.print bound.context.filters).size +
+    (Fvapi.Json.print (.arr bound.items)).size
+
+/-- Every refusal of a cursor at `next` that its handle does not decide. -/
+def ReadState.room (limits : Limits) (reads : ReadState) (bound : BoundCollection)
+    (next now retained : Nat) : Except RuntimeError Unit :=
+  if ¬ bound.context.Valid then .error (.semantic .invalid)
+  else if maxNumber < now + limits.cursorLifetime then
+    .error (.semantic (.overflow "cursor_expiry"))
+  else
+    let add : Usage :=
+      { cursorCount := 1, cursorBytes := retained, pinnedBytes := bound.pinned }
+    match reserve limits reads.usage add with
+    | .error resource => .error (.busy (resourceName resource))
+    | .ok _ =>
+      if maxNumber < next then .error (.semantic .invalid)
+      else match reserve limits (cursorUsage reads.cursors) add with
+        | .error resource => .error (.busy (resourceName resource))
+        | .ok _ => .ok ()
+
+/-- The cursor `handle` at `next`, its collection kept with it. -/
+def ReadState.install (limits : Limits) (reads : ReadState) (bound : BoundCollection)
+    (next now retained : Nat) (handle : String) : Except RuntimeError ReadState :=
+  match installCursor reads.cursors
+      ⟨handle, bound.context, next, now + limits.cursorLifetime, retained, bound.pinned⟩ with
+  | .error error => .error (pinError error)
+  | .ok cursors => .ok { reads with
+      cursors
+      collections := if reads.collections.any (fun previous =>
+          previous.context.collectionId == bound.context.collectionId) then reads.collections
+        else reads.collections ++ [bound] }
+
 private def emitBoundPageDemand (limits : Limits) (reads : ReadState) (bound : BoundCollection)
     (position limit budget now : Nat) :
     EntropyDemand (Except RuntimeError (ReadState × Value)) := do
-  if limit = 0 ∨ 1000 < limit ∨ budget = 0 ∨ maxNumber < budget ∨
-      bound.items.length < position then return .error (.semantic .invalid)
-  let selected := page bound.items position limit budget (fun items more =>
-    (Fvapi.Json.print (cursorPageValue bound position items
-      (if more then some (String.ofList (List.replicate 32 '0')) else none))).size)
-  match selected.next with
-  | none => return .ok (reads, cursorPageValue bound position selected.items none)
-  | some next =>
-    if ¬ bound.context.Valid then return .error (.semantic .invalid)
-    if maxNumber < now + limits.cursorLifetime then
-      return .error (.semantic (.overflow "cursor_expiry"))
-    let retained := 512 + (Fvapi.Json.print bound.context.filters).size +
-      (Fvapi.Json.print (.arr bound.items)).size
-    let pinned := bound.pinned
-    let add : Usage := { cursorCount := 1, cursorBytes := retained, pinnedBytes := pinned }
-    if let .error resource := reserve limits reads.usage add then
-      return .error (.busy (resourceName resource))
-    if maxNumber < next then return .error (.semantic .invalid)
-    if let .error resource := reserve limits (cursorUsage reads.cursors) add then
-      return .error (.busy (resourceName resource))
-    let (allocation, _) ← allocateDemand (reads.cursors.map Cursor.handle) 8
-    let handle ← match allocation with
-      | .error error => return .error (.semantic (allocationError error))
-      | .ok handle => pure handle
-    let cursor := Cursor.mk handle bound.context next (now + limits.cursorLifetime) retained pinned
-    let cursors ← match installCursor reads.cursors cursor with
-      | .error error => return .error (pinError error)
-      | .ok cursors => pure cursors
-    let collections := if reads.collections.any (fun previous =>
-        previous.context.collectionId == bound.context.collectionId) then reads.collections
-      else reads.collections ++ [bound]
-    return .ok ({ reads with cursors, collections },
-      cursorPageValue bound position selected.items (some cursor.handle))
+  match bound.page position limit budget with
+  | .error error => return .error error
+  | .ok selected =>
+    match selected.next with
+    | none => return .ok (reads, cursorPageValue bound position selected.items none)
+    | some next =>
+      let retained := bound.retained
+      if let .error error := reads.room limits bound next now retained then return .error error
+      let (allocation, _) ← allocateDemand (reads.cursors.map Cursor.handle) 8
+      let handle ← match allocation with
+        | .error error => return .error (.semantic (allocationError error))
+        | .ok handle => pure handle
+      return (reads.install limits bound next now retained handle).map fun reads =>
+        (reads, cursorPageValue bound position selected.items (some handle))
+
+/-- The collection a first page of `items` opens over `pin`. -/
+def ReadPin.bound (pin : ReadPin) (caller : String) (purpose : Purpose) (filter : Value)
+    (items : List Value) (collectionId : Nat) : BoundCollection :=
+  let resource := if purpose = .attempts then
+    some (textAt filter "row", numberAt filter "revision") else none
+  ⟨⟨pin.root.state.store, pin.instanceId, fixedHex collectionId, pin.root.state.generation,
+    ⟨pin.root.reference.digest, pin.root.reference.bytes⟩, caller, purpose, PurposeRoute purpose,
+    filter, resource, 1⟩, pin.id, pin.root, items, pin.bytes⟩
+
+/-- The collection + the position that `handle` stands for. -/
+def ReadState.resume (reads : ReadState) (instanceId handle caller collection : String)
+    (filter : Value) (pin : Option String) (now : Nat) :
+    Except RuntimeError (BoundCollection × Nat) := do
+  let some purpose := purposeOfCollection collection | throw (.semantic .invalid)
+  let some found := reads.cursors.find? (fun cursor => cursor.handle == handle) |
+    throw (.semantic .invalid)
+  let some bound := reads.collections.find? (fun bound =>
+    bound.context.collectionId == found.context.collectionId) | throw (.semantic .invalid)
+  if bound.context.instanceId ≠ instanceId ∨ bound.context.caller ≠ caller ∨
+      bound.context.purpose ≠ purpose ∨ bound.context.filters ≠ filter ∨
+      pin.any (fun source => source != bound.sourcePin) then throw (.semantic .invalid)
+  match cursor reads.cursors now handle bound.context with
+  | .invalid => throw (.semantic .invalid)
+  | .valid position => return (bound, position)
 
 def firstPageDemand (limits : Limits) (reads : ReadState) (pin : ReadPin) (data : CandidateData)
     (caller collection : String) (filter : Value) (owner : Option BlobRef)
@@ -500,30 +559,16 @@ def firstPageDemand (limits : Limits) (reads : ReadState) (pin : ReadPin) (data 
   let collectionId ← match counter reads.lastCollection 1 with
     | .error _ => return .error (.semantic (.overflow "collection_id"))
     | .ok value => pure value
-  let resource := if purpose = .attempts then
-    some (textAt filter "row", numberAt filter "revision") else none
-  let context : CursorContext := ⟨pin.root.state.store, pin.instanceId,
-    fixedHex collectionId, pin.root.state.generation,
-    ⟨pin.root.reference.digest, pin.root.reference.bytes⟩, caller, purpose,
-    PurposeRoute purpose, filter, resource, 1⟩
-  let result ← emitBoundPageDemand limits reads ⟨context, pin.id, pin.root, items, pin.bytes⟩
-    0 limit budget now
+  let result ← emitBoundPageDemand limits reads
+    (pin.bound caller purpose filter items collectionId) 0 limit budget now
   return result.map fun (reads, value) => ({ reads with lastCollection := collectionId }, value)
 
 def continuePageDemand (limits : Limits) (reads : ReadState)
     (instanceId handle caller collection : String) (filter : Value) (pin : Option String)
     (limit budget now : Nat) : EntropyDemand (Except RuntimeError (ReadState × Value)) := do
-  let some purpose := purposeOfCollection collection | return .error (.semantic .invalid)
-  let some found := reads.cursors.find? (fun cursor => cursor.handle == handle) |
-    return .error (.semantic .invalid)
-  let some bound := reads.collections.find? (fun bound =>
-    bound.context.collectionId == found.context.collectionId) | return .error (.semantic .invalid)
-  if bound.context.instanceId ≠ instanceId ∨ bound.context.caller ≠ caller ∨
-      bound.context.purpose ≠ purpose ∨ bound.context.filters ≠ filter ∨
-      pin.any (fun source => source != bound.sourcePin) then return .error (.semantic .invalid)
-  match cursor reads.cursors now handle bound.context with
-  | .invalid => return .error (.semantic .invalid)
-  | .valid position => emitBoundPageDemand limits reads bound position limit budget now
+  match reads.resume instanceId handle caller collection filter pin now with
+  | .error error => return .error error
+  | .ok (bound, position) => emitBoundPageDemand limits reads bound position limit budget now
 
 /-- E-A8 membership is selected before acquiring/observing any source bytes: a pin's data holds
 exactly the selected objects (`bindPin`). -/

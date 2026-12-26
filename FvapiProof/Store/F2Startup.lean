@@ -273,9 +273,11 @@ theorem cache_world_ascend (cache : ReadCache) (ref : AnyRecordRef) (payload : F
       simp [selected, decoded] at found
       cases found
       have outcome : FvapiSpec.Store.EnvelopeOutcome
-          (FvapiSpec.Store.Formats.Convert.kind ref.kind) entry.bytes (.ok payload) :=
-        (FvapiProof.Store.Formats.decode_record_exact ref.kind entry.bytes (.ok payload)).mp
-          (by rw [decoded]; rfl)
+          (FvapiSpec.Store.Formats.Convert.kind ref.kind)
+          (FvapiSpec.StoreModel.toBytes entry.bytes) (.ok payload) :=
+        (FvapiProof.Store.Formats.decode_record_exact ref.kind
+          (FvapiSpec.StoreModel.toBytes entry.bytes) (.ok payload)).mp
+          (by rw [FvapiSpec.StoreModel.bytesRoundTrip, decoded]; rfl)
       cases outcome with
       | @ok v generic _ _ =>
         have ordered := generic.2.1.2.2.2
@@ -290,9 +292,11 @@ theorem current_root_kind {bytes : Bytes} {value : Fvapi.Json.Value} {root : Any
     (decoded : decodeCurrent bytes = .ok value)
     (chosen : objectRefOf (field value "generation") = some (.record root)) :
     root.kind = .generation := by
-  have outcome : FvapiSpec.Store.CurrentOutcome bytes (.ok value) :=
-    (FvapiProof.Store.Formats.decode_current_exact bytes (.ok value)).mp (by rw [decoded]; rfl)
-  obtain ⟨specRoot, fieldIs, -⟩ := FvapiProof.Store.Startup.current_generation (.bytes bytes)
+  have outcome : FvapiSpec.Store.CurrentOutcome (FvapiSpec.StoreModel.toBytes bytes) (.ok value) :=
+    (FvapiProof.Store.Formats.decode_current_exact (FvapiSpec.StoreModel.toBytes bytes)
+      (.ok value)).mp (by rw [FvapiSpec.StoreModel.bytesRoundTrip, decoded]; rfl)
+  obtain ⟨specRoot, fieldIs, -⟩ := FvapiProof.Store.Startup.current_generation
+    (.bytes (FvapiSpec.StoreModel.toBytes bytes))
     value (FvapiSpec.Store.CurrentRead.bytes outcome)
   have bridge := FvapiProof.Store.Formats.object_ref_of (field value "generation")
   rw [chosen, ← FvapiProof.Store.Formats.field_equal, fieldIs,

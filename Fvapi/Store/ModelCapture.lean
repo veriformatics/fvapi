@@ -6,13 +6,13 @@ namespace Fvapi.Store.ModelCapture
 open Fvapi.Json ModelIO DevTransfer
 
 /-- Files in first-use order: (transfer-local id, frozen bytes, length). -/
-private abbrev Files := Array (String × List UInt8 × Nat)
+private abbrev Files := Array (String × Bytes × Nat)
 
 /-- One file id per image occurrence (E-A24b makes interning optional): the files order is then
 first use across inodes → file_windows.stable → file_pending, as the inventory requires. -/
 private def image (files : Files) (inode : Inode) : Files × Value :=
   let id := hex32 (files.size + 1)
-  (files.push (id, inode.bytes, inode.bytes.length), .object [("inode", .int inode.id),
+  (files.push (id, inode.bytes, inode.bytes.size), .object [("inode", .int inode.id),
     ("device", .int inode.device), ("type", .str (ModelObserve.kindName inode.kind)),
     ("file", .str id)])
 

@@ -1,3 +1,4 @@
+import FvapiProof.Bytes
 import FvapiProof.Json.Stream
 import FvapiProof.Store.N26Page
 import FvapiProof.Store.N26Lazy
@@ -17,6 +18,7 @@ namespace FvapiProof.Store.N26Emit
 
 open Fvapi.Json Fvapi.Json.Stream FvapiProof.Json.Stream FvapiSpec.Json FvapiProof.Json
 open Fvapi.Store Fvapi.Store.ObserveEmit
+open FvapiProof.Bytes (listOf size_toList)
 
 /-! ## What a planned frame owes -/
 
@@ -224,8 +226,8 @@ def restP : Piece → List UInt8
   | .metas n ord rs => restF (.elems ((partsOf n ord rs).map metaOf))
   | .raw b => b.data.toList
   | .atts n ord rs =>
-    (partsOf n ord rs).flatMap fun a => (line a).data.toList ++ a.bytes.take a.length
-  | .body l n => l.take n
+    (partsOf n ord rs).flatMap fun a => (line a).data.toList ++ (listOf a.bytes).take a.length
+  | .body l n => (listOf l).take n
   | .objB lv ms bp => canonical (.obj (ms.map (substB lv bp)))
   | .membersB lv ms bp => restF (.members (ms.map (substB lv bp)))
   | .itemsB n q src => canonical (.arr ((srcRows src q n).map emit))
@@ -233,7 +235,7 @@ def restP : Piece → List UInt8
   | .blobsB n q ord src => canonical (.arr ((srcParts src q n ord).map metaOf))
   | .metasSrc n q ord first src => elemsFrom first ((srcParts src q n ord).map metaOf)
   | .attsSrc n q ord src =>
-    (srcParts src q n ord).flatMap fun a => (line a).data.toList ++ a.bytes.take a.length
+    (srcParts src q n ord).flatMap fun a => (line a).data.toList ++ (listOf a.bytes).take a.length
 
 /-- The bytes a piece stack still owes. -/
 def restAll (ps : List Piece) : List UInt8 := ps.flatMap restP
@@ -443,30 +445,10 @@ theorem measureAll_json : ∀ fs : List Frame, measureAll (fs.map Piece.json) = 
     show measure [f] + measureAll (fs.map Piece.json) = measure (f :: fs)
     rw [measureAll_json fs, measure_cons f fs]
 
-theorem takeBlock_spec : ∀ (l : List UInt8) (k : Nat) (out : ByteArray),
-    (takeBlock l k out).1.data.toList = out.data.toList ++ l.take k ∧
-      (takeBlock l k out).2 = l.drop k
-  | l, 0, out => by simp [takeBlock]
-  | [], k + 1, out => by simp [takeBlock]
-  | b :: l, k + 1, out => by
-    obtain ⟨h1, h2⟩ := takeBlock_spec l k (out.push b)
-    refine ⟨?_, ?_⟩
-    · show (takeBlock l k (out.push b)).1.data.toList = _
-      rw [h1, ByteArray.data_push, Array.toList_push]
-      simp
-    · show (takeBlock l k (out.push b)).2 = _
-      rw [h2]
-      rfl
-
-theorem nextBlock_spec (l : List UInt8) (n : Nat) :
-    (nextBlock l n).1.data.toList = l.take (min n DevProtocol.blockBytes) ∧
-      (nextBlock l n).2 = l.drop (min n DevProtocol.blockBytes) := by
-  have := takeBlock_spec l (min n DevProtocol.blockBytes)
-    (ByteArray.emptyWithCapacity DevProtocol.blockBytes)
-  exact ⟨by rw [nextBlock, this.1]; rfl, by rw [nextBlock, this.2]⟩
-
-theorem size_toList (b : ByteArray) : b.size = b.data.toList.length := by
-  rw [← ByteArray.size_data, Array.length_toList]
+theorem nextBlock_spec (l : Tail) (n : Nat) :
+    (nextBlock l n).1.data.toList = (listOf l).take (min n DevProtocol.blockBytes) ∧
+      listOf (nextBlock l n).2 = (listOf l).drop (min n DevProtocol.blockBytes) :=
+  ⟨FvapiProof.Bytes.take_toList _ _, FvapiProof.Bytes.listOf_drop _ _⟩
 
 /-- A block of `k ≤ n` requested bytes, then the rest's first `n` − (its size) = the first `n`. -/
 theorem take_block (l : List UInt8) (n k : Nat) (hk : k ≤ n) :
@@ -661,7 +643,7 @@ theorem step_spec : ∀ (ps : List Piece) (b : ByteArray) (ps' : List Piece),
       have he : partsOf n ord rs = sourcedOf ord part :: partsOf n' (ord + 1) rs' := by
         rw [partsOf_next, hn]
       refine ⟨?_, ?_⟩
-      · show (line (sourcedOf ord part)).data.toList ++ (part.1.take part.2 ++
+      · show (line (sourcedOf ord part)).data.toList ++ ((listOf part.1).take part.2 ++
           (restP (.atts n' (ord + 1) rs') ++ restAll ps)) = restP (.atts n ord rs) ++ restAll ps
         simp [restP, he, sourcedOf, List.append_assoc]
       · show part.2 + 1 + (measureP (.atts n' (ord + 1) rs') + measureAll ps) <
@@ -675,9 +657,9 @@ theorem step_spec : ∀ (ps : List Piece) (b : ByteArray) (ps' : List Piece),
     by_cases h0 : (nextBlock l n).1.size = 0
     · simp only [h0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      have hl : (l.take (min n DevProtocol.blockBytes)).length = 0 := by
+      have hl : ((listOf l).take (min n DevProtocol.blockBytes)).length = 0 := by
         rw [← hb, ← size_toList, h0]
-      have hn : l.take n = [] := by
+      have hn : (listOf l).take n = [] := by
         simp only [List.length_take] at hl
         rcases Nat.min_eq_zero_iff.mp hl with h1 | h1
         · have : n = 0 := by
@@ -686,19 +668,20 @@ theorem step_spec : ∀ (ps : List Piece) (b : ByteArray) (ps' : List Piece),
           rw [this, List.take_zero]
         · rw [List.length_eq_zero_iff.mp h1, List.take_nil]
       refine ⟨?_, ?_⟩
-      · show [] ++ restAll ps = l.take n ++ restAll ps
+      · show [] ++ restAll ps = (listOf l).take n ++ restAll ps
         rw [hn]
       · show measureAll ps < n + 1 + measureAll ps
         omega
     · simp only [h0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      have hs : (nextBlock l n).1.size = (l.take (min n DevProtocol.blockBytes)).length := by
+      have hs : (nextBlock l n).1.size =
+          ((listOf l).take (min n DevProtocol.blockBytes)).length := by
         rw [size_toList, hb]
       refine ⟨?_, ?_⟩
       · show (nextBlock l n).1.data.toList ++
-          ((nextBlock l n).2.take (n - (nextBlock l n).1.size) ++ restAll ps) =
-          l.take n ++ restAll ps
-        rw [hb, hr, hs, ← List.append_assoc, take_block l n _ hk]
+          ((listOf (nextBlock l n).2).take (n - (nextBlock l n).1.size) ++ restAll ps) =
+          (listOf l).take n ++ restAll ps
+        rw [hb, hr, hs, ← List.append_assoc, take_block (listOf l) n _ hk]
       · show n - (nextBlock l n).1.size + 1 + measureAll ps < n + 1 + measureAll ps
         have : (nextBlock l n).1.size ≤ n := by
           rw [hs, List.length_take]
@@ -972,13 +955,13 @@ theorem drainP_eq (ps : List Piece) : drainP ps = restAll ps :=
   drainP_lt (measureAll ps + 1) ps (Nat.lt_succ_self _)
 
 /-- The blocks `digestGo` folds. -/
-def blocks : List UInt8 → Nat → Nat → List ByteArray
+def blocks : Tail → Nat → Nat → List ByteArray
   | _, _, 0 => []
   | l, n, fuel + 1 =>
     if (nextBlock l n).1.size = 0 then []
     else (nextBlock l n).1 :: blocks (nextBlock l n).2 (n - (nextBlock l n).1.size) fuel
 
-theorem digestGo_blocks : ∀ (fuel : Nat) (s : Fvapi.Hash.Sha256.State) (l : List UInt8) (n : Nat),
+theorem digestGo_blocks : ∀ (fuel : Nat) (s : Fvapi.Hash.Sha256.State) (l : Tail) (n : Nat),
     digestGo s l n fuel = (blocks l n fuel).foldl Fvapi.Hash.Sha256.update s
   | 0, _, _, _ => rfl
   | fuel + 1, s, l, n => by
@@ -988,8 +971,8 @@ theorem digestGo_blocks : ∀ (fuel : Nat) (s : Fvapi.Hash.Sha256.State) (l : Li
     · rw [digestGo_blocks fuel]
       rfl
 
-theorem blocks_bytes : ∀ (fuel : Nat) (l : List UInt8) (n : Nat), n ≤ fuel →
-    (blocks l n fuel).flatMap (·.data.toList) = l.take n
+theorem blocks_bytes : ∀ (fuel : Nat) (l : Tail) (n : Nat), n ≤ fuel →
+    (blocks l n fuel).flatMap (·.data.toList) = (listOf l).take n
   | 0, l, n, h => by
     have : n = 0 := by omega
     rw [this, List.take_zero]
@@ -997,12 +980,14 @@ theorem blocks_bytes : ∀ (fuel : Nat) (l : List UInt8) (n : Nat), n ≤ fuel �
   | fuel + 1, l, n, h => by
     obtain ⟨hb, hr⟩ := nextBlock_spec l n
     have hk : min n DevProtocol.blockBytes ≤ n := Nat.min_le_left _ _
-    have hs : (nextBlock l n).1.size = (l.take (min n DevProtocol.blockBytes)).length := by
+    have hs : (nextBlock l n).1.size =
+        ((listOf l).take (min n DevProtocol.blockBytes)).length := by
       rw [size_toList, hb]
     simp only [blocks]
     by_cases h0 : (nextBlock l n).1.size = 0
     · simp only [h0, ↓reduceIte, List.flatMap_nil]
-      have hl : (l.take (min n DevProtocol.blockBytes)).length = 0 := by rw [← hs, h0]
+      have hl : ((listOf l).take (min n DevProtocol.blockBytes)).length = 0 := by
+        rw [← hs, h0]
       simp only [List.length_take] at hl
       rcases Nat.min_eq_zero_iff.mp hl with h1 | h1
       · have : n = 0 := by
@@ -1014,21 +999,11 @@ theorem blocks_bytes : ∀ (fuel : Nat) (l : List UInt8) (n : Nat), n ≤ fuel �
       have hle : (nextBlock l n).1.size ≤ n := by
         rw [hs, List.length_take]
         omega
-      rw [blocks_bytes fuel _ _ (by omega), hb, hr, hs, take_block l n _ hk]
+      rw [blocks_bytes fuel _ _ (by omega), hb, hr, hs, take_block (listOf l) n _ hk]
 
-theorem partBytes_go_data : ∀ (l : List UInt8) (n : Nat) (out : ByteArray),
-    (DevTransfer.partBytes.go l n out).data.toList = out.data.toList ++ l.take n
-  | _, 0, out => by simp [DevTransfer.partBytes.go]
-  | [], _ + 1, out => by simp [DevTransfer.partBytes.go]
-  | b :: l, n + 1, out => by
-    rw [DevTransfer.partBytes.go, partBytes_go_data l n (out.push b), ByteArray.data_push,
-      Array.toList_push]
-    simp
-
-theorem partBytes_data (l : List UInt8) (n : Nat) :
-    (DevTransfer.partBytes (l, n)).data.toList = l.take n := by
-  rw [DevTransfer.partBytes, partBytes_go_data]
-  rfl
+theorem partBytes_data (l : Tail) (n : Nat) :
+    (DevTransfer.partBytes (l, n)).data.toList = (listOf l).take n :=
+  FvapiProof.Bytes.take_toList _ _
 
 
 /-! ## Digests: the streamed SHA-256 = the frozen one-shot (E-A58 premise S, bounded chunks) -/
@@ -1043,7 +1018,7 @@ def StreamedSha : Prop :=
     Fvapi.Hash.Sha256.finish (chunks.foldl Fvapi.Hash.Sha256.update Fvapi.Hash.Sha256.init) =
       Fvapi.Hash.sha256 x
 
-theorem blocks_bounded : ∀ (fuel : Nat) (l : List UInt8) (n : Nat),
+theorem blocks_bounded : ∀ (fuel : Nat) (l : Tail) (n : Nat),
     ∀ c ∈ blocks l n fuel, c.size ≤ DevProtocol.blockBytes
   | 0, _, _, _, h => by simp [blocks] at h
   | fuel + 1, l, n, c, h => by
@@ -1056,15 +1031,15 @@ theorem blocks_bounded : ∀ (fuel : Nat) (l : List UInt8) (n : Nat),
       · exact blocks_bounded fuel _ _ c h'
 
 /-- A streamed digest of the first `n` bytes of `l` = the one-shot digest of those bytes. -/
-theorem digestList_eq (S : StreamedSha) (l : List UInt8) (n : Nat) (x : ByteArray)
-    (hx : x.data.toList = l.take n) (hn : x.size ≤ maxNumber) :
-    digestList l n = Fvapi.Hash.sha256 x := by
-  unfold digestList
+theorem digestRun_eq (S : StreamedSha) (l : Tail) (n : Nat) (x : ByteArray)
+    (hx : x.data.toList = (listOf l).take n) (hn : x.size ≤ maxNumber) :
+    digestRun l n = Fvapi.Hash.sha256 x := by
+  unfold digestRun
   rw [digestGo_blocks]
   exact S _ x hn (blocks_bounded n l n) (by rw [blocks_bytes n l n (Nat.le_refl _), hx])
 
-/-- A part's premise: its length within its source list and the wire's numbers. -/
-def PartOK (a : Sourced) : Prop := a.length ≤ a.bytes.length ∧ a.length ≤ maxNumber
+/-- A part's premise: its length within its source run and the wire's numbers. -/
+def PartOK (a : Sourced) : Prop := a.length ≤ (listOf a.bytes).length ∧ a.length ≤ maxNumber
 
 theorem print_canonical (v : Value) : (print v).data.toList = canonical v := by
   rw [← drain_print, drain_eq]
@@ -1075,12 +1050,13 @@ theorem attachment_size (a : Sourced) (h : PartOK a) : a.attachment.data.size = 
   rw [FvapiProof.Store.N26Page.partBytes_size]
   exact Nat.min_eq_left h.1
 
-theorem attachment_data (a : Sourced) : a.attachment.data.data.toList = a.bytes.take a.length :=
+theorem attachment_data (a : Sourced) :
+    a.attachment.data.data.toList = (listOf a.bytes).take a.length :=
   partBytes_data a.bytes a.length
 
 theorem digest_eq (S : StreamedSha) (a : Sourced) (h : PartOK a) :
     digest a = Fvapi.Hash.sha256 a.attachment.data :=
-  digestList_eq S a.bytes a.length _ (attachment_data a) (by rw [attachment_size a h]; exact h.2)
+  digestRun_eq S a.bytes a.length _ (attachment_data a) (by rw [attachment_size a h]; exact h.2)
 
 open private Fvapi.Store.DevProtocol.attachmentMeta from Fvapi.Store.DevProtocol
 
@@ -1110,15 +1086,14 @@ one-shot digest of its copy). -/
 theorem emit_eq (S : StreamedSha) (r : ObserveRows.Row) : emit r = r.build := by
   cases r with
   | file n inode =>
-    show (if inode.bytes.length ≤ maxNumber then
-        Value.object [("id", .str (DevTransfer.hex32 n)), ("bytes", .int inode.bytes.length),
-          ("sha256", .str (Fvapi.Hash.hex (digestList inode.bytes inode.bytes.length)))]
+    show (if inode.bytes.size ≤ maxNumber then
+        Value.object [("id", .str (DevTransfer.hex32 n)), ("bytes", .int inode.bytes.size),
+          ("sha256", .str (Fvapi.Hash.hex (digestRun ⟨inode.bytes, 0⟩ inode.bytes.size)))]
       else ObservePages.fileItem n inode) = ObservePages.fileItem n inode
-    by_cases h : inode.bytes.length ≤ maxNumber
+    by_cases h : inode.bytes.size ≤ maxNumber
     · simp only [h, ↓reduceIte]
-      rw [digestList_eq S inode.bytes inode.bytes.length inode.bytes.toByteArray
-        (by rw [List.take_length]; exact List.toList_data_toByteArray)
-        (by rw [List.size_toByteArray]; exact h)]
+      rw [digestRun_eq S ⟨inode.bytes, 0⟩ inode.bytes.size inode.bytes
+        (by rw [FvapiProof.Bytes.listOf_whole, size_toList, List.take_length]) h]
       rfl
     · simp only [h, ↓reduceIte]
   | _ => rfl
@@ -1355,7 +1330,7 @@ theorem pageFrame_size (S : StreamedSha) (shape : FvapiSpec.Store.Formats.Sha256
 theorem atts_bytes : ∀ (atts : List Sourced), (∀ a ∈ atts, PartOK a) →
     (atts.map Sourced.attachment).flatMap (fun a =>
         (s!"{a.id} {a.data.size}\n").toUTF8.data.toList ++ a.data.data.toList) =
-      atts.flatMap fun a => (line a).data.toList ++ a.bytes.take a.length
+      atts.flatMap fun a => (line a).data.toList ++ (listOf a.bytes).take a.length
   | [], _ => rfl
   | a :: as, h => by
     rw [List.map_cons, List.flatMap_cons, List.flatMap_cons,

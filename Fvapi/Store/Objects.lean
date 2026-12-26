@@ -89,7 +89,7 @@ def World.recordAt (w : World) (ref : Value) : Option Value :=
   match objectRefOf ref with | some (.record r) => w.records r | _ => none
 
 def Stored (hash : Hash) (w : World) (ref : ObjectRef) : Prop := ref.Valid ∧
-  ∃ bytes, w.bytes ref = some bytes ∧ bytes.length = ref.bytes ∧ hash bytes = ref.digest ∧
+  ∃ bytes, w.bytes ref = some bytes ∧ bytes.size = ref.bytes ∧ hash bytes = ref.digest ∧
     match ref with
     | .blob _ => True
     | .record r => ∃ p, w.records r = some p ∧ decodeRecord r.kind bytes = .ok p

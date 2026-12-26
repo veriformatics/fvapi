@@ -14,7 +14,7 @@ theorem listStore (p : Persistence) (id parent : Nat) (name : String) (op : Pers
       ModelStore.binding p parent name = p.live.binding parent name ∧
       ModelStore.step p op = step p op ∧
       ModelStore.windowCount p = p.files.length + p.directories.length ∧
-      ModelStore.liveBytes p = (p.live.inodes.map fun inode => inode.bytes.length).sum ∧
+      ModelStore.liveBytes p = (p.live.inodes.map fun inode => inode.bytes.size).sum ∧
       ModelStore.source root p path = sourceFromImage root p.live path ∧
       ModelStore.root p = p.root ∧ ModelStore.selector p = p.selector ∧
       ModelStore.withLock p lock = { p with lock } :=

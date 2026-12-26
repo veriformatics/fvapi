@@ -21,10 +21,10 @@ def imageItem (n : Nat) (inode : Inode) : Value :=
     ("type", .str (ModelObserve.kindName inode.kind)), ("file", .str (hex32 n))]
 
 /-- The frozen capture's `files` entry at ordinal `n`. -/
-def fileEntry (n : Nat) (inode : Inode) : String × List UInt8 × Nat :=
-  (hex32 n, inode.bytes, inode.bytes.length)
+def fileEntry (n : Nat) (inode : Inode) : String × Bytes × Nat :=
+  (hex32 n, inode.bytes, inode.bytes.size)
 
-theorem image_eq (files : Array (String × List UInt8 × Nat)) (inode : Inode) :
+theorem image_eq (files : Array (String × Bytes × Nat)) (inode : Inode) :
     Fvapi.Store.ModelCapture.image files inode =
       (files.push (fileEntry (files.size + 1) inode), imageItem (files.size + 1) inode) := rfl
 
@@ -54,7 +54,7 @@ theorem push_append {α : Type} (a : Array α) (x : α) (l : List α) :
   simp
 
 /-- File entries from ordinal `n`, one per image occurrence. -/
-def fileEntries : Nat → List Inode → List (String × List UInt8 × Nat)
+def fileEntries : Nat → List Inode → List (String × Bytes × Nat)
   | _, [] => []
   | n, a :: l => fileEntry n a :: fileEntries (n + 1) l
 
@@ -65,7 +65,7 @@ def imageItems : Nat → List Inode → List Value
 
 /-- The image loop with `ModelCapture.image` unfolded (`image_eq`) = the entries + items from the
 next ordinal. -/
-theorem images_foldl (l : List Inode) (files : Array (String × List UInt8 × Nat))
+theorem images_foldl (l : List Inode) (files : Array (String × Bytes × Nat))
     (out : Array Value) :
     l.foldl (fun b a => (b.fst.push (fileEntry (b.fst.size + 1) a),
       b.snd.push (imageItem (b.fst.size + 1) a))) (files, out) =
@@ -117,8 +117,8 @@ theorem foldl_quad {α β γ δ ε : Type} (f : α → β) (g : α → List γ) 
     refine Prod.ext rfl (Prod.ext ?_ (Prod.ext ?_ ?_)) <;> (apply Array.ext'; simp)
 
 /-- The frozen file-window loop's step (restated from `ModelCapture.sections`). -/
-def windowStep (b : Array (String × List UInt8 × Nat) × Array Value) (w : FileWindow) :
-    Array (String × List UInt8 × Nat) × Array Value :=
+def windowStep (b : Array (String × Bytes × Nat) × Array Value) (w : FileWindow) :
+    Array (String × Bytes × Nat) × Array Value :=
   match w.stable with
   | some inode => ((Fvapi.Store.ModelCapture.image b.fst inode).fst,
       b.snd.push (Value.object [("stable", (Fvapi.Store.ModelCapture.image b.fst inode).snd),
@@ -130,7 +130,7 @@ theorem fileEntries_length : ∀ (n : Nat) (l : List Inode), (fileEntries n l).l
   | _, [] => rfl
   | n, _ :: l => by simp [fileEntries, fileEntries_length (n + 1) l]
 
-theorem windowStep_foldl : ∀ (ws : List FileWindow) (files : Array (String × List UInt8 × Nat))
+theorem windowStep_foldl : ∀ (ws : List FileWindow) (files : Array (String × Bytes × Nat))
     (out : Array Value),
     ws.foldl windowStep (files, out) =
       (files ++ (fileEntries (files.size + 1) (stables ws)).toArray,
@@ -172,7 +172,7 @@ theorem fileEntries_append : ∀ (n : Nat) (l₁ l₂ : List Inode),
 /-- One window's pending loop (frozen, `image` unfolded) = its entries + items from the next
 ordinal. -/
 theorem pend_foldl (w : Nat) : ∀ (l : List (Inode × Nat))
-    (p : Array (String × List UInt8 × Nat) × Array Value),
+    (p : Array (String × Bytes × Nat) × Array Value),
     l.foldl (fun b a => (b.fst.push (fileEntry (b.fst.size + 1) a.fst),
       b.snd.push (Value.object [("inode", Value.int w), ("position", Value.int a.snd),
         ("image", imageItem (b.fst.size + 1) a.fst)]))) p =
@@ -194,7 +194,7 @@ def pendingItemsFrom : Nat → List FileWindow → List Value
     rowItems w.inode n w.pending.zipIdx ++ pendingItemsFrom (n + w.pending.zipIdx.length) ws
 
 theorem pendWindows_foldl :
-    ∀ (ws : List FileWindow) (p : Array (String × List UInt8 × Nat) × Array Value),
+    ∀ (ws : List FileWindow) (p : Array (String × Bytes × Nat) × Array Value),
     ws.foldl (fun b a =>
       (b.fst ++ (fileEntries (b.fst.size + 1) (a.pending.zipIdx.map Prod.fst)).toArray,
       b.snd ++ (rowItems a.inode (b.fst.size + 1) a.pending.zipIdx).toArray)) p =

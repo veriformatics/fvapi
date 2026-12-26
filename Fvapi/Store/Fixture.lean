@@ -44,29 +44,31 @@ private def pathParent (path : String) : String :=
 
 private def pathName (path : String) : String := ((pathParts path).getLast?).getD ""
 
-private def nodeId (nodes : List FixtureNode) (path : String) : Option Nat :=
-  ((nodes.zipIdx).find? (fun (node, _) => node.path == path)).map fun (_, index) => index + 2
+private def nodeId (nodes : List FixtureNode) (used : Nat) (path : String) : Option Nat :=
+  ((nodes.zipIdx).find? (fun (node, _) => node.path == path)).map fun (_, index) => index + used + 2
 
-/-- Import is a namespace construction, not recovery. Selected malformed bytes remain data. -/
-def fixturePersistence (nodes : List FixtureNode) : Except Unit Persistence := do
+/-- Import is a namespace construction, not recovery. Selected malformed bytes remain data. `used` =
+the last identity the run has given: the root + its nodes take the next ones (E-A74). -/
+def fixturePersistence (nodes : List FixtureNode) (used : Nat := 0) : Except Unit Persistence := do
   if ¬ (nodes.map FixtureNode.path).Nodup ∨ ¬ nodes.all (fun node => fixturePath node.path) then
     throw ()
   for (node, index) in nodes.zipIdx do
     let parent := pathParent node.path
     if parent ≠ "" ∧ ¬ (nodes.take index).any (fun candidate =>
         candidate.path == parent && candidate.kind == .directory) then throw ()
-    if node.path = "LOCK" ∧ node.kind = .regular ∧ node.bytes ≠ [] then throw ()
-  let parents : List Inode := [⟨0, 1, .directory, []⟩, ⟨1, 1, .directory, []⟩]
+    if node.path = "LOCK" ∧ node.kind = .regular ∧ node.bytes ≠ .empty then throw ()
+  let root := used + 1
+  let parents : List Inode := [⟨0, 1, .directory, .empty⟩, ⟨root, 1, .directory, .empty⟩]
   let inodes := parents ++ (nodes.zipIdx).map fun (node, index) =>
-    ⟨index + 2, 1, node.kind, node.bytes⟩
-  let bindings : List Binding := [⟨0, "store", 1⟩] ++ (nodes.map fun node =>
-    ⟨(nodeId nodes (pathParent node.path)).getD 1, pathName node.path,
-      (nodeId nodes node.path).getD 0⟩)
+    ⟨index + used + 2, 1, node.kind, node.bytes⟩
+  let bindings : List Binding := [⟨0, "store", root⟩] ++ (nodes.map fun node =>
+    ⟨(nodeId nodes used (pathParent node.path)).getD root, pathName node.path,
+      (nodeId nodes used node.path).getD 0⟩)
   let image : Image := ⟨inodes, bindings⟩
   let directories := (inodes.filter fun inode => inode.kind == .directory).map fun inode =>
     DirectoryWindow.mk inode.id (bindings.filter fun binding => binding.parent == inode.id) []
   let selected := do
-    let inode ← image.binding 1 "CURRENT"
+    let inode ← image.binding root "CURRENT"
     let node ← image.inode inode
     if node.kind ≠ .regular then none else do
       let control ← (decodeCurrent node.bytes).toOption
@@ -74,7 +76,7 @@ def fixturePersistence (nodes : List FixtureNode) : Except Unit Persistence := d
       some (Selector.mk inode ⟨reference.digest, reference.bytes⟩ (numberAt control "number"))
   let selector : SelectorWindow := ⟨selected.isSome, selected, none, false, true⟩
   return ⟨image, inodes.map (fun inode => ⟨inode.id, some inode, []⟩), directories,
-    selector, 1, 0, (nodeId nodes "LOCK").getD 0⟩
+    selector, root, 0, (nodeId nodes used "LOCK").getD 0⟩
 
 /-- A path's node over first-match lookups (the image's, or the keyed model tables', SW-N22). -/
 def imageNodeWith (inode : Nat → Option Inode) (binding : Nat → String → Option Nat) (root : Nat)

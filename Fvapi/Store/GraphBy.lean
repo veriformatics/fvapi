@@ -87,7 +87,7 @@ def recordCrossValidBy (gen : GenOracle) (hash : Hash) (state : State) (world : 
   match entry.key.space with
   | .blob => true
   | .record =>
-    match Fvapi.Json.decode entry.bytes.toByteArray with
+    match Fvapi.Json.decode entry.bytes with
     | .error _ => false
     | .ok envelope =>
       match kindOfName (textAt envelope "kind") with

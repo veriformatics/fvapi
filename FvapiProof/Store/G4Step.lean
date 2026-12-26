@@ -115,7 +115,7 @@ theorem putBlob_grows {data after : CandidateData} {hash : Hash} {bytes : Bytes}
   dsimp only at stored
   split at stored
   · cases stored
-  · cases ins : Fvapi.Store.insertObject data (.blob ⟨hash bytes, bytes.length⟩) bytes with
+  · cases ins : Fvapi.Store.insertObject data (.blob ⟨hash bytes, bytes.size⟩) bytes with
     | error e =>
       simp [ins, bind, Except.bind] at stored
     | ok d =>

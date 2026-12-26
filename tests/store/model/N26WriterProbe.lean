@@ -142,14 +142,14 @@ def synthCases (t : IO.Ref Tally) : IO Unit := do
     for m in [0, 1, 255, 256, 257, 511, 512, 513, 600, 1000] do
       let line : ByteArray := ⟨(List.replicate pre (0x30 : UInt8)).toArray⟩
       let pieces : List ObserveEmit.Piece :=
-        [.raw line, .body (List.replicate m (0x41 : UInt8)) m, .raw "7\n".toUTF8]
+        [.raw line, .body ⟨⟨Array.replicate m (0x41 : UInt8)⟩, 0⟩ m, .raw "7\n".toUTF8]
       check t s!"synth-{pre}-{m}" (allSteps pieces .empty) fun o => ObserveEmit.drainTo o pieces
 
 def faultCases (t : IO.Ref Tally) : IO Unit := do
   let h := Value.object [("k", .str (pad 700 ++ tricky)), ("n", .int 12345)]
   faults t "value" (← frozen h []) fun o => DevProtocol.writeFrameStreamed o h []
   let pieces : List ObserveEmit.Piece :=
-    [.raw "12\n".toUTF8, .body (List.replicate 900 (0x42 : UInt8)) 900]
+    [.raw "12\n".toUTF8, .body ⟨⟨Array.replicate 900 (0x42 : UInt8)⟩, 0⟩ 900]
   faults t "pieces" (allSteps pieces .empty) fun o => ObserveEmit.drainTo o pieces
 
 /-- The largest piece a producer hands the writer whole. -/
@@ -158,7 +158,7 @@ partial def widest (n : Nat) : Blocks → Nat
   | .byte _ rest => widest (max n 1) (rest ())
   | .bytes b rest => widest (max n b.size) (rest ())
   | .value v rest => widest (max n (print v).size) (rest ())
-  | .slice _ _ rest => widest (max n 1) (rest ())
+  | .slice _ _ _ rest => widest (max n 1) (rest ())
 
 /-- One inline reply: its bytes = the frozen writer's; every write < `blockBytes` + the largest
 whole piece. Returns that piece's size + the reply's. -/
@@ -183,8 +183,8 @@ def inlineCase (t : IO.Ref Tally) (name : String) (reply : Option ObserveReply.I
 /-- A machine holding `n` equal events, `counts` counter rows + one `bytes`-byte file. -/
 def machine (n counts bytes : Nat) : ModelIO.Machine :=
   let event := Value.object [("call", .str "write"), ("seq", .int 1), ("role", .str "store")]
-  let parent : Inode := ⟨0, 1, .directory, []⟩
-  let file : Inode := ⟨2, 1, .regular, List.replicate bytes 0x61⟩
+  let parent : Inode := ⟨0, 1, .directory, .empty⟩
+  let file : Inode := ⟨2, 1, .regular, ⟨Array.replicate bytes 0x61⟩⟩
   let image : Persistence := { ModelIO.freshParent with
     live := ⟨[parent, file], [⟨0, "f", 2⟩]⟩
     files := [⟨0, some parent, []⟩, ⟨2, some file, []⟩] }

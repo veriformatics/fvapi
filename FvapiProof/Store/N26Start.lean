@@ -547,7 +547,7 @@ variable {cap : Capture} (inv : ∀ mt, cap.machine = some mt → RuntimeInv mt.
 include inv
 
 theorem data_total (c : Nat) : total (cap.source c) c "data" =
-    ((images cap).map fun f => ObservePages.chunkCount f.bytes.length c).sum := by
+    ((images cap).map fun f => ObservePages.chunkCount f.bytes.size c).sum := by
   unfold total images
   cases hm : cap.machine with
   | none =>
@@ -619,13 +619,13 @@ theorem foldl_inv {α β : Type} (P : β → Prop) (f : β → α → β) : ∀ 
       fun b y hy => hs b y (List.mem_cons_of_mem _ hy)
 
 /-- `m` is no byte or one of the files' lengths. -/
-def Length (l : List Inode) (m : Nat) : Prop := m = 0 ∨ ∃ f ∈ l, f.bytes.length = m
+def Length (l : List Inode) (m : Nat) : Prop := m = 0 ∨ ∃ f ∈ l, f.bytes.size = m
 
 theorem longer_length {l : List Inode} (files : List Inode) (m : Nat) (h : Length l m)
     (hs : ∀ f ∈ files, f ∈ l) : Length l (longer m files) := by
   unfold longer
   refine foldl_inv (Length l) _ files m h fun b f hf hb => ?_
-  rcases Nat.le_total b f.bytes.length with e | e
+  rcases Nat.le_total b f.bytes.size with e | e
   · rw [Nat.max_eq_right e]
     exact Or.inr ⟨f, hs f hf, rfl⟩
   · rw [Nat.max_eq_left e]
@@ -675,14 +675,14 @@ theorem fileEntries_mem {f : Inode} : ∀ (n : Nat) (l : List Inode), f ∈ l �
       exact ⟨m, List.mem_cons_of_mem _ hm⟩
 
 /-- A file's first part at chunk size `c`: `min c` its length. -/
-theorem first_part {files : List (String × List UInt8 × Nat)} {id : String} {bytes : List UInt8}
-    (h : (id, bytes, bytes.length) ∈ files) {c : Nat} (hc : 0 < c) (hb : 0 < bytes.length) :
-    ∃ x ∈ FvapiProof.Store.N26Data.dataTriples files c, x.2.2.2 = min c bytes.length := by
-  refine ⟨(id, 0 * c, (bytes.drop (0 * c), min c (bytes.length - 0 * c))), ?_, by simp⟩
+theorem first_part {files : List (String × Bytes × Nat)} {id : String} {bytes : Bytes}
+    (h : (id, bytes, bytes.size) ∈ files) {c : Nat} (hc : 0 < c) (hb : 0 < bytes.size) :
+    ∃ x ∈ FvapiProof.Store.N26Data.dataTriples files c, x.2.2.2 = min c bytes.size := by
+  refine ⟨(id, 0 * c, (⟨bytes, 0 * c⟩, min c (bytes.size - 0 * c))), ?_, by simp⟩
   refine List.mem_flatMap.mpr ⟨_, h, List.mem_map.mpr
-    ⟨FvapiProof.Store.N26Data.chunkAt bytes bytes.length c 0, ?_, rfl⟩⟩
-  have hne : ¬ (bytes.length = 0 ∨ c = 0) := by omega
-  have hle : c ≤ bytes.length + c - 1 := by omega
+    ⟨FvapiProof.Store.N26Data.chunkAt bytes bytes.size c 0, ?_, rfl⟩⟩
+  have hne : ¬ (bytes.size = 0 ∨ c = 0) := by omega
+  have hle : c ≤ bytes.size + c - 1 := by omega
   rw [FvapiProof.Store.N26Data.chunks_eq]
   dsimp only
   rw [ite_eq_right hne]
@@ -803,7 +803,7 @@ theorem top_out (shape : FvapiSpec.Store.Formats.Sha256Output32) {cap : Capture}
       have hlen := longest_length mt.persistence.wf (inv mt hm).single
       rcases hlen with h0 | ⟨f, hf, hflen⟩
       · omega
-      · have hentry : ∃ id, (id, f.bytes, f.bytes.length) ∈
+      · have hentry : ∃ id, (id, f.bytes, f.bytes.size) ∈
             (FvapiProof.Store.N26Data.frozenFiles mt.persistence.core).toList := by
           unfold FvapiProof.Store.N26Data.frozenFiles
           simp only [Array.toList_append, List.mem_append]
@@ -831,7 +831,7 @@ theorem top_out (shape : FvapiSpec.Store.Formats.Sha256Output32) {cap : Capture}
           · exact h1
         have hroom := part_room shape (eager cap .null 0 c) hname hok hp' limit
           (hfit.2 p (by omega))
-        have hval : E.parts[p].2 = min c f.bytes.length := by
+        have hval : E.parts[p].2 = min c f.bytes.size := by
           rw [← Array.getElem_toList, hget, hxlen]
         rw [hval, show (eager cap .null 0 c).id = cap.id from rfl] at hroom
         omega

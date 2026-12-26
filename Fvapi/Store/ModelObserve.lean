@@ -9,13 +9,13 @@ private structure Arena where
   attachments : List DevProtocol.Attachment := []
 
 private def intern (arena : Arena) (bytes : Bytes) : Arena × String :=
-  match arena.attachments.find? (fun item => item.data.data.toList == bytes) with
+  match arena.attachments.find? (fun item => item.data == bytes) with
   | some item => (arena, item.id)
   | none =>
     let number := arena.attachments.length + 1
     let key := Fvapi.Hash.hex ((List.range 16).map fun index =>
       UInt8.ofNat (number / 256 ^ (15 - index) % 256)).toByteArray
-    (⟨arena.attachments ++ [⟨key, bytes.toByteArray⟩]⟩, key)
+    (⟨arena.attachments ++ [⟨key, bytes⟩]⟩, key)
 
 def kindName : NodeKind → String
   | .regular => "regular" | .directory => "directory" | .symlink => "symlink"

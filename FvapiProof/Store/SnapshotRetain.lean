@@ -72,7 +72,7 @@ theorem retain_step (hash : Hash) (cache : ReadCache)
         let (data, ref) ← before.putBlob hash entry.bytes
         if objectKey (.blob ref) = entry.key then pure data else Fvapi.Store.Startup.graph
       | .record => do
-        let .ok (.obj members) := Fvapi.Json.decode entry.bytes.toByteArray |
+        let .ok (.obj members) := Fvapi.Json.decode entry.bytes |
           Fvapi.Store.Startup.graph
         let some kind := kindOfName (textAt (.obj members) "kind") | Fvapi.Store.Startup.graph
         let (data, ref) ← before.putRecord hash kind (field (.obj members) "payload")

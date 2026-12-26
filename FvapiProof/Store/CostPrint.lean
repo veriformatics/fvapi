@@ -518,17 +518,17 @@ theorem decoded_measures {b : ByteArray} {w : Value} (h : decode b = .ok w) :
 
 /-! ### The print bound -/
 
-theorem toByteArrayCharge_go_mono {n m : Nat} (h : n ≤ m) (cap held : Nat) :
-    toByteArrayCharge.go n cap held ≤ toByteArrayCharge.go m cap held := by
-  conv => lhs; rw [toByteArrayCharge.go]
-  conv => rhs; rw [toByteArrayCharge.go]
+theorem bufferCharge_go_mono {n m : Nat} (h : n ≤ m) (cap held : Nat) :
+    bufferCharge.go n cap held ≤ bufferCharge.go m cap held := by
+  conv => lhs; rw [bufferCharge.go]
+  conv => rhs; rw [bufferCharge.go]
   by_cases hm : held < m
   · simp only [hm, ↓reduceIte]
     by_cases hn : held < n
     · simp only [hn, ↓reduceIte]
       split
-      · exact toByteArrayCharge_go_mono h cap (held + 1)
-      · exact add_le_add' (le_rfl' _) (toByteArrayCharge_go_mono h _ (held + 1))
+      · exact bufferCharge_go_mono h cap (held + 1)
+      · exact add_le_add' (le_rfl' _) (bufferCharge_go_mono h _ (held + 1))
     · simp only [hn, ↓reduceIte]
       exact empty_le _
   · have hn : ¬ held < n := by omega
@@ -536,9 +536,9 @@ theorem toByteArrayCharge_go_mono {n m : Nat} (h : n ≤ m) (cap held : Nat) :
     exact le_rfl' _
 termination_by m - held
 
-theorem toByteArrayCharge_mono {n m : Nat} (h : n ≤ m) :
-    toByteArrayCharge n ≤ toByteArrayCharge m :=
-  toByteArrayCharge_go_mono h 0 0
+theorem bufferCharge_mono {n m : Nat} (h : n ≤ m) :
+    bufferCharge n ≤ bufferCharge m :=
+  bufferCharge_go_mono h 0 0
 
 /-- `print` of a value decoded from `b` fits `printBound |b|`. -/
 theorem print_le {b : ByteArray} {w : Value} (h : decode b = .ok w) :
@@ -550,7 +550,7 @@ theorem print_le {b : ByteArray} {w : Value} (h : decode b = .ok w) :
     rw [Array.length_toList] at this
     exact this
   unfold printCharge printBound
-  refine add_le_add' (by rw [hsize]; exact toByteArrayCharge_mono (by unfold printedBound; omega))
+  refine add_le_add' (by rw [hsize]; exact bufferCharge_mono (by unfold printedBound; omega))
     (le_trans' (printExtra_le w) (le_at ?_))
   show times scale _ ≤ times b.size (perBytes ⟨11, 5, 312⟩ 10) + times scale ⟨1, 6, 80⟩
   simp only [perBytes, scale, le_def, add_objects, add_others, add_bytes, times_objects,

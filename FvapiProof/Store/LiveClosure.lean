@@ -203,23 +203,24 @@ theorem visit_replay {hash : Hash} {observe : ObjectObservations} {root : Object
 /-- A production read → the reviewed `ObjectRead`. -/
 theorem spec_read {hash : Hash} {reference : ObjectRef} {bytes : Bytes} {value : ObjectValue}
     (read : readObject hash reference (.bytes bytes) = .ok value) :
-    FvapiSpec.Store.ObjectRead (Convert.hash hash) (Convert.object reference) (.bytes bytes)
-      (.ok (Convert.value value)) := by
+    FvapiSpec.Store.ObjectRead (Convert.hash hash) (Convert.object reference)
+      (.bytes (FvapiSpec.StoreModel.toBytes bytes)) (.ok (Convert.value value)) := by
   apply (FvapiProof.Store.Formats.read_object_exact _ _ _ _).mp
   simp only [Convert.read, FvapiProof.Store.Formats.hash_roundtrip_prod,
-    FvapiProof.Store.Formats.object_roundtrip_prod, Convert.sourceBack, read, Except.mapError,
-    Except.map]
+    FvapiProof.Store.Formats.object_roundtrip_prod, Convert.sourceBack,
+    FvapiSpec.StoreModel.bytesRoundTrip, read, Except.mapError, Except.map]
 
 /-- The reviewed `ObjectRead` → a production read. -/
-theorem prod_read {hash : Hash} {reference : FvapiSpec.Store.ObjectRef} {bytes : Bytes}
-    {value : FvapiSpec.Store.ObjectValue}
+theorem prod_read {hash : Hash} {reference : FvapiSpec.Store.ObjectRef}
+    {bytes : FvapiSpec.Store.Bytes} {value : FvapiSpec.Store.ObjectValue}
     (read : FvapiSpec.Store.ObjectRead (Convert.hash hash) reference (.bytes bytes) (.ok value)) :
-    readObject hash (Convert.objectBack reference) (.bytes bytes) =
-      .ok (Convert.valueBack value) := by
+    readObject hash (Convert.objectBack reference)
+      (.bytes (FvapiSpec.StoreModel.fromBytes bytes)) = .ok (Convert.valueBack value) := by
   have exact := (FvapiProof.Store.Formats.read_object_exact _ _ _ _).mpr read
   simp only [Convert.read, FvapiProof.Store.Formats.hash_roundtrip_prod, Convert.sourceBack]
     at exact
-  cases outcome : readObject hash (Convert.objectBack reference) (.bytes bytes) with
+  cases outcome : readObject hash (Convert.objectBack reference)
+      (.bytes (FvapiSpec.StoreModel.fromBytes bytes)) with
   | error e =>
     rw [outcome] at exact
     cases exact
@@ -297,10 +298,11 @@ theorem edge_facts {hash : Hash} {observe : ObjectObservations} {root : ObjectRe
     unfold FvapiProof.Store.Formats.cacheObserved
     rw [FvapiProof.Store.Formats.key_roundtrip_prod, aligned other inside]
   have source : FvapiProof.Store.Formats.cacheObserved final
-      (FvapiSpec.Store.objectKey (Convert.object reference)) = .bytes bytes := by
+      (FvapiSpec.Store.objectKey (Convert.object reference)) =
+        .bytes (FvapiSpec.StoreModel.toBytes bytes) := by
     rw [← FvapiProof.Store.Formats.key_of_object, keyOf, sourceOf key member, observed]
     rfl
-  obtain ⟨stored, valueAt⟩ := FvapiProof.Store.Traversal.read_stored _ _ _ law _ bytes source _
+  obtain ⟨stored, valueAt⟩ := FvapiProof.Store.Traversal.read_stored _ _ _ law _ _ source _
     (spec_read read)
   have cachedKey : ∃ entry ∈ Convert.cache final,
       entry.key = FvapiSpec.Store.objectKey (Convert.object reference) := by
@@ -330,7 +332,8 @@ theorem edge_facts {hash : Hash} {observe : ObjectObservations} {root : ObjectRe
   · obtain ⟨childBytes, childValue, childSource, childRead, -⟩ :=
       FvapiProof.Store.Traversal.stored_read _ _ _ law _ childStored
     rw [← FvapiProof.Store.Formats.key_of_object, sourceOf _ childIn] at childSource
-    have observedChild : observe (objectKey edge) = .bytes childBytes := by
+    have observedChild : observe (objectKey edge) =
+        .bytes (FvapiSpec.StoreModel.fromBytes childBytes) := by
       have back := congrArg Convert.sourceBack childSource
       rw [FvapiProof.Store.Formats.source_roundtrip_prod] at back
       exact back
@@ -359,7 +362,8 @@ theorem visit_reads_validated {hash : Hash} {observe : ObjectObservations} {root
   have keyEq : objectKey (Convert.objectBack reference) = entry.key := by
     rw [FvapiProof.Store.Formats.key_back_of_object, keyOf]
     simp [Convert.cacheEntry]
-  refine ⟨Convert.objectBack reference, bytes, Convert.valueBack value, keyEq, ?_, prod_read read⟩
+  refine ⟨Convert.objectBack reference, FvapiSpec.StoreModel.fromBytes bytes,
+    Convert.valueBack value, keyEq, ?_, prod_read read⟩
   unfold FvapiProof.Store.Formats.cacheObserved at source
   rw [← FvapiProof.Store.Formats.key_back_of_object, keyEq, aligned _ member] at source
   have back := congrArg Convert.sourceBack source
@@ -403,7 +407,8 @@ theorem visit_sound {hash : Hash} {observe : ObjectObservations} {root : ObjectR
         apply black_read visited
         rw [FvapiProof.Store.Formats.object_roundtrip_spec]
         exact parentBlack
-      have observed : observe (objectKey (Convert.objectBack parent)) = .bytes bytes := by
+      have observed : observe (objectKey (Convert.objectBack parent)) =
+          .bytes (FvapiSpec.StoreModel.fromBytes bytes) := by
         rw [← aligned _ parentIn]
         unfold FvapiProof.Store.Formats.cacheObserved at source
         rw [← FvapiProof.Store.Formats.key_back_of_object] at source

@@ -329,9 +329,9 @@ theorem chunk_bytes {cache : ReadCache} {founder : String} {ref : AnyRecordRef}
       rw [decodedEnv] at decodedEnv'
       obtain rfl := Except.ok.inj decodedEnv'
       -- the structural caller check on this cache entry
-      have again : (cacheWorld cache).records ⟨.indexChunk, ref.digest, item.bytes.length⟩ =
+      have again : (cacheWorld cache).records ⟨.indexChunk, ref.digest, item.bytes.size⟩ =
           some p' := by
-        have keySame : objectKey (.record (⟨.indexChunk, ref.digest, item.bytes.length⟩ :
+        have keySame : objectKey (.record (⟨.indexChunk, ref.digest, item.bytes.size⟩ :
             AnyRecordRef)) = objectKey (.record ref) := rfl
         simp [cacheWorld, keySame, hc, hd]
       have callerOk := List.all_eq_true.mp callers item inCache
@@ -370,9 +370,12 @@ theorem chunk_bytes {cache : ReadCache} {founder : String} {ref : AnyRecordRef}
         rw [isObj]
         simp [arrayAt, itemsAt]
       have reencoded : encodeRecord .indexChunk p' = item.bytes :=
-        FvapiProof.Store.Startup.reencode_record .indexChunk p' item.bytes
-          ((FvapiProof.Store.Formats.decode_record_exact .indexChunk item.bytes (.ok p')).mp
-            (by rw [hd]; rfl))
+        FvapiProof.Bytes.toList_inj.mp
+          (FvapiProof.Store.Startup.reencode_record .indexChunk p'
+            (FvapiSpec.StoreModel.toBytes item.bytes)
+            ((FvapiProof.Store.Formats.decode_record_exact .indexChunk
+              (FvapiSpec.StoreModel.toBytes item.bytes) (.ok p')).mp
+              (by rw [FvapiSpec.StoreModel.bytesRoundTrip, hd]; rfl)))
       refine ⟨?_, ?_, ?_⟩
       · rw [textIs, arrayIs, isObj]
         exact shapeIs
@@ -965,7 +968,7 @@ theorem startup_clean {hash : Hash} {limits : Limits} {current : Bytes}
         (chunkValue sealed.state.founder kind sealed.data.address p.items)) = b.ref.digest :=
       digestIs
     have lengthIs' : (encodeRecord .indexChunk
-        (chunkValue sealed.state.founder kind sealed.data.address p.items)).length =
+        (chunkValue sealed.state.founder kind sealed.data.address p.items)).size =
         b.ref.bytes := lengthIs
     unfold FvapiProof.Store.N4Spine.recordRef
     rw [digestIs', lengthIs', ← kindIs]

@@ -199,7 +199,7 @@ def acceptedWindow (accepted : List String) (p k : Nat) : List Value :=
 
 /-- A `files` item: file ordinal `n`'s id, length and SHA-256. -/
 def fileItem (n : Nat) (inode : Inode) : Value :=
-  .object [("id", .str (DevTransfer.hex32 n)), ("bytes", .int inode.bytes.length),
+  .object [("id", .str (DevTransfer.hex32 n)), ("bytes", .int inode.bytes.size),
     ("sha256", .str (Fvapi.Store.sha256 inode.bytes).hex)]
 
 /-- A live inode entry's `files` item (file ordinal = 1 + its index). -/
@@ -248,7 +248,7 @@ def dataItem (id : String) (offset n : Nat) : Value :=
 /-- Chunks `j, j + 1, …` (`count` of them) of a file of `length` bytes, from the bytes of chunk
 `j` on; part ordinals `n + j + 1, …`. -/
 def chunkRun (id : String) (length size n : Nat) :
-    List UInt8 → Nat → Nat → List (Value × DevTransfer.Part)
+    Tail → Nat → Nat → List (Value × DevTransfer.Part)
   | _, _, 0 => []
   | rest, j, count + 1 =>
     (dataItem id (j * size) (n + j + 1), (rest, min size (length - j * size))) ::
@@ -258,23 +258,23 @@ def chunkRun (id : String) (length size n : Nat) :
 from `n + 1`): one walk to chunk `a` (the reached bytes), then a step per chunk; no byte copied. -/
 def chunkItems (ord : Nat) (inode : Inode) (size n a b : Nat) :
     List (Value × DevTransfer.Part) :=
-  if inode.bytes.length = 0 ∨ size = 0 then
+  if inode.bytes.size = 0 ∨ size = 0 then
     if a = 0 ∧ 0 < b then
-      [(dataItem (DevTransfer.hex32 ord) 0 (n + 1), (inode.bytes, inode.bytes.length))]
+      [(dataItem (DevTransfer.hex32 ord) 0 (n + 1), (⟨inode.bytes, 0⟩, inode.bytes.size))]
     else []
   else
-    chunkRun (DevTransfer.hex32 ord) inode.bytes.length size n (inode.bytes.drop (a * size)) a
+    chunkRun (DevTransfer.hex32 ord) inode.bytes.size size n ⟨inode.bytes, a * size⟩ a
       (b - a)
 
 /-- A file list's parts at chunk size `size`. -/
 def sumChunks (size : Nat) (files : List Inode) : Nat :=
-  files.foldl (fun t f => t + chunkCount f.bytes.length size) 0
+  files.foldl (fun t f => t + chunkCount f.bytes.size size) 0
 
 /-- A bucket's files' data items + parts `[a, b)` (`s` = the parts before the bucket in its read,
 `c` = the files before it): file ordinals `fbase + c + i`, part ordinals from `pbase + s + 1`. -/
 def filesChunks (size fbase pbase : Nat) (files : List Inode) (s c a b : Nat) :
     List (Value × DevTransfer.Part) :=
-  ObserveWindow.flatCL (files.map fun f => ((), f)) (fun _ f => chunkCount f.bytes.length size)
+  ObserveWindow.flatCL (files.map fun f => ((), f)) (fun _ f => chunkCount f.bytes.size size)
     (fun _ _ => 1)
     (fun _ f s' c' a' b' => chunkItems (fbase + c + c') f size (pbase + s + s') a' b') a (b - a)
 
@@ -291,7 +291,7 @@ def pendingImages (bucket : List (ModelTables.FileSlot × Nat)) : List Inode :=
 /-- A file bucket's pending images' parts (a fold over the history: no list built). -/
 def pendingChunks (size : Nat) (bucket : List (ModelTables.FileSlot × Nat)) : Nat :=
   match bucket with
-  | (slot, _) :: _ => slot.pending.newest.foldl (fun t f => t + chunkCount f.bytes.length size) 0
+  | (slot, _) :: _ => slot.pending.newest.foldl (fun t f => t + chunkCount f.bytes.size size) 0
   | [] => 0
 
 /-- `data` items + parts `[p, p + k)`: the live images' chunks, then the stable images' (file

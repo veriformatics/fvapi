@@ -21,6 +21,7 @@ tests, never on these theorems. -/
 namespace FvapiProof.Store.N26Batch
 
 open Fvapi.Json Fvapi.Store Fvapi.Store.ObserveEmit FvapiProof.Store.N26Emit
+open FvapiProof.Bytes (listOf)
 
 /-- The bytes `ObservePage.write` writes for a batched plan (its frame drained); `none` = it throws
 before writing (a header over 16 MiB). -/
@@ -335,7 +336,7 @@ theorem fold_fit (id name : String) (total position limit : Nat) (rows : List Ob
 
 /-- An attachment list's bytes: each attachment's line, then its bytes. -/
 def attsRest (l : List Sourced) : List UInt8 :=
-  l.flatMap fun a => (line a).data.toList ++ a.bytes.take a.length
+  l.flatMap fun a => (line a).data.toList ++ (listOf a.bytes).take a.length
 
 /-- A batched frame's bytes, any cache: the length line, the header object, the count line,
 then the planned parts' attachments (none at a carried attachment count of 0). -/

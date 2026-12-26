@@ -13,15 +13,15 @@ open FvapiProof.Store.N26Window
 open FvapiProof.Store.N26Sections (fileEntries fileEntry stables pendingImgs)
 
 /-- Chunk `j` of a file of `length` bytes at chunk size `size`: its offset + part. -/
-def chunkAt (bytes : List UInt8) (length size j : Nat) : Nat × Part :=
-  (j * size, (bytes.drop (j * size), min size (length - j * size)))
+def chunkAt (bytes : Bytes) (length size j : Nat) : Nat × Part :=
+  (j * size, (⟨bytes, j * size⟩, min size (length - j * size)))
 
-theorem chunks_loop (bytes : List UInt8) (length size : Nat) :
+theorem chunks_loop (bytes : Bytes) (length size : Nat) :
     ∀ (n i : Nat) (out : Array (Nat × Part)),
     (List.range' i n).foldl (fun b index => (b.1.push (index * size,
-      (b.2, min size (length - index * size))), b.2.drop size)) (out, bytes.drop (i * size)) =
+      (b.2, min size (length - index * size))), b.2.drop size)) (out, (⟨bytes, i * size⟩ : Tail)) =
       (out ++ ((List.range' i n).map (chunkAt bytes length size)).toArray,
-        bytes.drop ((i + n) * size)) := by
+        ⟨bytes, (i + n) * size⟩) := by
   intro n
   induction n with
   | zero => intro i out; simp
@@ -29,17 +29,17 @@ theorem chunks_loop (bytes : List UInt8) (length size : Nat) :
     intro i out
     rw [List.range'_succ, List.foldl_cons]
     dsimp only
-    have e : (bytes.drop (i * size)).drop size = bytes.drop ((i + 1) * size) := by
-      rw [List.drop_drop, Nat.add_one_mul]
-    have c : (i * size, (bytes.drop (i * size), min size (length - i * size))) =
+    have e : (⟨bytes, i * size⟩ : Tail).drop size = ⟨bytes, (i + 1) * size⟩ := by
+      rw [Tail.drop, Nat.add_one_mul]
+    have c : (i * size, ((⟨bytes, i * size⟩ : Tail), min size (length - i * size))) =
         chunkAt bytes length size i := rfl
     rw [e, c, ih (i + 1), List.map_cons, FvapiProof.Store.N26Sections.push_append]
     congr 3
     omega
 
-theorem chunks_eq (bytes : List UInt8) (length size : Nat) :
+theorem chunks_eq (bytes : Bytes) (length size : Nat) :
     (chunks bytes length size).toList =
-      if length = 0 ∨ size = 0 then [(0, (bytes, length))]
+      if length = 0 ∨ size = 0 then [(0, (⟨bytes, 0⟩, length))]
       else (List.range ((length + size - 1) / size)).map (chunkAt bytes length size) := by
   unfold chunks
   split
@@ -49,7 +49,7 @@ theorem chunks_eq (bytes : List UInt8) (length size : Nat) :
         (length + size - 1) / size := by
       simp [Std.Legacy.Range.size]
     have loop := chunks_loop bytes length size ((length + size - 1) / size) 0 #[]
-    simp only [Nat.zero_mul, List.drop_zero, Nat.zero_add] at loop
+    simp only [Nat.zero_mul, Nat.zero_add] at loop
     rw [hs, loop]
     simp [List.range_eq_range']
     rfl
@@ -59,7 +59,7 @@ def dataValue (id : String) (offset n : Nat) : Value :=
   .object [("file", .str id), ("offset", .int offset), ("data", .str (hex32 n))]
 
 /-- The data section's (file id, offset, part) triples, files order then chunk order. -/
-def dataTriples (files : List (String × List UInt8 × Nat)) (size : Nat) :
+def dataTriples (files : List (String × Bytes × Nat)) (size : Nat) :
     List (String × Nat × Part) :=
   files.flatMap fun f => (chunks f.2.1 f.2.2 size).toList.map fun c => (f.1, c.1, c.2)
 
@@ -80,7 +80,7 @@ theorem idxValues_map {α β γ : Type} (f : Nat → β → γ) (g : α → β) 
   | _, [] => rfl
   | j, x :: l => by simp only [List.map_cons, idxValues, idxValues_map f g (j + 1) l]
 
-theorem outer_fold (size : Nat) : ∀ (fs : List (String × List UInt8 × Nat)) (items : Array Value)
+theorem outer_fold (size : Nat) : ∀ (fs : List (String × Bytes × Nat)) (items : Array Value)
     (parts : Array Part),
     fs.foldl (fun b a => (chunks a.2.1 a.2.2 size).toList.foldl (fun b c =>
       (b.1.push (Value.object [("file", .str a.1), ("offset", .int c.1),
@@ -94,7 +94,7 @@ theorem outer_fold (size : Nat) : ∀ (fs : List (String × List UInt8 × Nat)) 
       Array.size_append, List.size_toArray, List.length_map, Array.append_assoc,
       List.append_toArray, List.map_map, Function.comp_def]
 
-theorem dataSection_eq (files : Array (String × List UInt8 × Nat)) (size : Nat) :
+theorem dataSection_eq (files : Array (String × Bytes × Nat)) (size : Nat) :
     dataSection files size =
       ((idxValues (fun j t => dataValue t.1 t.2.1 (j + 1)) 0
         (dataTriples files.toList size)).toArray,
@@ -108,7 +108,7 @@ theorem dataSection_eq (files : Array (String × List UInt8 × Nat)) (size : Nat
 /-- A file's frozen (item, part) pairs, part ordinals from `n + 1`. -/
 def filePairs (ord : Nat) (inode : Inode) (size n : Nat) : List (Value × Part) :=
   idxValues (fun j t => (dataValue t.1 t.2.1 (j + 1), t.2.2)) n
-    ((chunks inode.bytes inode.bytes.length size).toList.map fun c => (hex32 ord, c.1, c.2))
+    ((chunks inode.bytes inode.bytes.size size).toList.map fun c => (hex32 ord, c.1, c.2))
 
 theorem idxValues_range {α : Type} (f : Nat → Nat → α) : ∀ (N s j : Nat),
     idxValues f j (List.range' s N) = (List.range' s N).map fun i => f (j + (i - s)) i
@@ -124,26 +124,26 @@ theorem idxValues_range {α : Type} (f : Nat → Nat → α) : ∀ (N s j : Nat)
     omega
 
 /-- Chunk `i`'s pair (non-degenerate chunking). -/
-def chunkPair (id : String) (bytes : List UInt8) (length size n i : Nat) : Value × Part :=
+def chunkPair (id : String) (bytes : Bytes) (length size n i : Nat) : Value × Part :=
   (ObservePages.dataItem id (i * size) (n + i + 1),
-    (bytes.drop (i * size), min size (length - i * size)))
+    (⟨bytes, i * size⟩, min size (length - i * size)))
 
-theorem chunkRun_eq (id : String) (bytes : List UInt8) (length size n : Nat) :
-    ∀ (count j : Nat), ObservePages.chunkRun id length size n (bytes.drop (j * size)) j count =
+theorem chunkRun_eq (id : String) (bytes : Bytes) (length size n : Nat) :
+    ∀ (count j : Nat), ObservePages.chunkRun id length size n ⟨bytes, j * size⟩ j count =
       (List.range' j count).map (chunkPair id bytes length size n)
   | 0, j => rfl
   | count + 1, j => by
     rw [ObservePages.chunkRun, List.range'_succ, List.map_cons]
-    have e : (bytes.drop (j * size)).drop size = bytes.drop ((j + 1) * size) := by
-      rw [List.drop_drop, Nat.add_one_mul]
+    have e : (⟨bytes, j * size⟩ : Tail).drop size = ⟨bytes, (j + 1) * size⟩ := by
+      rw [Tail.drop, Nat.add_one_mul]
     rw [e, chunkRun_eq id bytes length size n count (j + 1)]
     rfl
 
 theorem filePairs_eq (ord : Nat) (inode : Inode) (size n : Nat)
-    (h : ¬(inode.bytes.length = 0 ∨ size = 0)) :
+    (h : ¬(inode.bytes.size = 0 ∨ size = 0)) :
     filePairs ord inode size n =
-      (List.range ((inode.bytes.length + size - 1) / size)).map
-        (chunkPair (hex32 ord) inode.bytes inode.bytes.length size n) := by
+      (List.range ((inode.bytes.size + size - 1) / size)).map
+        (chunkPair (hex32 ord) inode.bytes inode.bytes.size size n) := by
   unfold filePairs
   rw [chunks_eq]
   simp only [h, ↓reduceIte, List.map_map, idxValues_map, List.range_eq_range', idxValues_range,
@@ -153,29 +153,29 @@ theorem filePairs_eq (ord : Nat) (inode : Inode) (size n : Nat)
   simp only [Function.comp, chunkAt, chunkPair, dataValue, ObservePages.dataItem]
 
 theorem filePairs_length (ord : Nat) (inode : Inode) (size n : Nat) :
-    (filePairs ord inode size n).length = ObservePages.chunkCount inode.bytes.length size := by
+    (filePairs ord inode size n).length = ObservePages.chunkCount inode.bytes.size size := by
   unfold filePairs ObservePages.chunkCount
   rw [idxValues_length, List.length_map, chunks_eq]
   split <;> simp
 
 theorem chunkItems_slice (ord : Nat) (inode : Inode) (size n a b : Nat) (hab : a ≤ b)
-    (hb : b ≤ ObservePages.chunkCount inode.bytes.length size) :
+    (hb : b ≤ ObservePages.chunkCount inode.bytes.size size) :
     ObservePages.chunkItems ord inode size n a b =
       ((filePairs ord inode size n).drop a).take (b - a) := by
-  by_cases h : inode.bytes.length = 0 ∨ size = 0
-  · have hc : ObservePages.chunkCount inode.bytes.length size = 1 := by
+  by_cases h : inode.bytes.size = 0 ∨ size = 0
+  · have hc : ObservePages.chunkCount inode.bytes.size size = 1 := by
       unfold ObservePages.chunkCount
       simp only [h, ↓reduceIte]
     rw [hc] at hb
     have e : filePairs ord inode size n =
-        [(ObservePages.dataItem (hex32 ord) 0 (n + 1), (inode.bytes, inode.bytes.length))] := by
+        [(ObservePages.dataItem (hex32 ord) 0 (n + 1), (⟨inode.bytes, 0⟩, inode.bytes.size))] := by
       unfold filePairs
       rw [chunks_eq]
       simp only [h, ↓reduceIte, List.map_cons, List.map_nil, idxValues, dataValue,
         ObservePages.dataItem]
     have e2 : ObservePages.chunkItems ord inode size n a b =
         if a = 0 ∧ 0 < b then
-          [(ObservePages.dataItem (hex32 ord) 0 (n + 1), (inode.bytes, inode.bytes.length))]
+          [(ObservePages.dataItem (hex32 ord) 0 (n + 1), (⟨inode.bytes, 0⟩, inode.bytes.size))]
         else [] := by
       unfold ObservePages.chunkItems
       simp only [h, ↓reduceIte]
@@ -196,13 +196,13 @@ theorem chunkItems_slice (ord : Nat) (inode : Inode) (size n a b : Nat) (hab : a
       subst hb0
       simp
   · rw [filePairs_eq ord inode size n h]
-    have hc : ObservePages.chunkCount inode.bytes.length size =
-        (inode.bytes.length + size - 1) / size := by
+    have hc : ObservePages.chunkCount inode.bytes.size size =
+        (inode.bytes.size + size - 1) / size := by
       unfold ObservePages.chunkCount
       simp only [h, ↓reduceIte]
     rw [hc] at hb
     have e2 : ObservePages.chunkItems ord inode size n a b =
-        ObservePages.chunkRun (hex32 ord) inode.bytes.length size n (inode.bytes.drop (a * size)) a
+        ObservePages.chunkRun (hex32 ord) inode.bytes.size size n ⟨inode.bytes, a * size⟩ a
           (b - a) := by
       unfold ObservePages.chunkItems
       simp only [h, ↓reduceIte]
@@ -211,7 +211,7 @@ theorem chunkItems_slice (ord : Nat) (inode : Inode) (size n a b : Nat) (hab : a
     simp
 
 theorem chunkItems_full (ord : Nat) (inode : Inode) (size n : Nat) :
-    ObservePages.chunkItems ord inode size n 0 (ObservePages.chunkCount inode.bytes.length size) =
+    ObservePages.chunkItems ord inode size n 0 (ObservePages.chunkCount inode.bytes.size size) =
       filePairs ord inode size n := by
   rw [chunkItems_slice ord inode size n 0 _ (Nat.zero_le _) (Nat.le_refl _), List.drop_zero,
     Nat.sub_zero, ← filePairs_length ord inode size n, List.take_length]
@@ -221,7 +221,7 @@ abbrev pairF : Nat → String × Nat × Part → Value × Part :=
   fun j t => (dataValue t.1 t.2.1 (j + 1), t.2.2)
 
 theorem chunkSlices (size fbase pbase s c : Nat) :
-    SlicesC (fun (_ : Unit) (f : Inode) => ObservePages.chunkCount f.bytes.length size)
+    SlicesC (fun (_ : Unit) (f : Inode) => ObservePages.chunkCount f.bytes.size size)
       (fun _ f s' c' a' b' =>
         ObservePages.chunkItems (fbase + c + c') f size (pbase + s + s') a' b') where
   length _ f s' c' := by rw [chunkItems_full, filePairs_length]
@@ -229,13 +229,13 @@ theorem chunkSlices (size fbase pbase s c : Nat) :
 
 theorem sumChunks_eq (size : Nat) (files : List Inode) :
     ObservePages.sumChunks size files =
-      (files.map fun f => ObservePages.chunkCount f.bytes.length size).sum := by
+      (files.map fun f => ObservePages.chunkCount f.bytes.size size).sum := by
   unfold ObservePages.sumChunks
   rw [FvapiProof.Store.N26Pages.foldl_sum, Nat.zero_add]
 
 theorem dataTriples_entries_length (size n : Nat) (files : List Inode) :
     (dataTriples (fileEntries n files) size).length =
-      (files.map fun f => ObservePages.chunkCount f.bytes.length size).sum := by
+      (files.map fun f => ObservePages.chunkCount f.bytes.size size).sum := by
   induction files generalizing n with
   | nil => rfl
   | cons f fs ih =>
@@ -249,7 +249,7 @@ theorem dataTriples_entries_length (size n : Nat) (files : List Inode) :
     exact e
 
 theorem inner_flatAllC (size fbase pbase s c : Nat) : ∀ (files : List Inode) (s' c' : Nat),
-    flatAllC (fun (_ : Unit) (f : Inode) => ObservePages.chunkCount f.bytes.length size)
+    flatAllC (fun (_ : Unit) (f : Inode) => ObservePages.chunkCount f.bytes.size size)
       (fun _ _ => 1)
       (fun _ f s' c' a' b' =>
         ObservePages.chunkItems (fbase + c + c') f size (pbase + s + s') a' b') s' c'
@@ -260,9 +260,9 @@ theorem inner_flatAllC (size fbase pbase s c : Nat) : ∀ (files : List Inode) (
     simp only [List.map_cons, flatAllC]
     rw [chunkItems_full, inner_flatAllC size fbase pbase s c fs]
     simp only [fileEntries, fileEntry, dataTriples, List.flatMap_cons, idxValues_append]
-    have hl : ((chunks f.bytes f.bytes.length size).toList.map fun x =>
+    have hl : ((chunks f.bytes f.bytes.size size).toList.map fun x =>
         (hex32 (fbase + c + c'), x.1, x.2)).length =
-          ObservePages.chunkCount f.bytes.length size := by
+          ObservePages.chunkCount f.bytes.size size := by
       have e := filePairs_length (fbase + c + c') f size 0
       unfold filePairs at e
       rwa [idxValues_length] at e
@@ -270,7 +270,7 @@ theorem inner_flatAllC (size fbase pbase s c : Nat) : ∀ (files : List Inode) (
     simp only [Nat.add_assoc]
     rfl
 
-theorem dataTriples_append (A B : List (String × List UInt8 × Nat)) (size : Nat) :
+theorem dataTriples_append (A B : List (String × Bytes × Nat)) (size : Nat) :
     dataTriples (A ++ B) size = dataTriples A size ++ dataTriples B size := by
   simp only [dataTriples, List.flatMap_append]
 
@@ -279,7 +279,7 @@ count = its files: the counted read = the frozen pairs of the region's files. -/
 theorem region_flatAllC {X : Type} (size fbase pbase : Nat) (filesOf : X → List Inode)
     (bsize bcount : X → Nat)
     (hs : ∀ x, bsize x =
-      ((filesOf x).map fun f => ObservePages.chunkCount f.bytes.length size).sum)
+      ((filesOf x).map fun f => ObservePages.chunkCount f.bytes.size size).sum)
     (hc : ∀ x, bcount x = (filesOf x).length) :
     ∀ (L : List (Nat × X)) (s c : Nat),
     flatAllC (fun _ x => bsize x) (fun _ x => bcount x)
@@ -350,7 +350,7 @@ theorem stableData_eq {t : Core} (s : Singletons t) (size fbase pbase p k : Nat)
 
 theorem pendingChunks_eq (size : Nat) (bucket : List (FileSlot × Nat)) :
     ObservePages.pendingChunks size bucket = ((ObservePages.pendingImages bucket).map fun f =>
-      ObservePages.chunkCount f.bytes.length size).sum := by
+      ObservePages.chunkCount f.bytes.size size).sum := by
   cases bucket with
   | nil => rfl
   | cons e l =>
@@ -415,7 +415,7 @@ theorem zip_pairs (G : Nat → String × Nat × Part → Value) (h : String × N
 
 /-- The frozen capture's files array: live, then stable, then pending images, in file-ordinal
 order (`N26Sections.sectionsR`'s `files`). -/
-def frozenFiles (t : Core) : Array (String × List UInt8 × Nat) :=
+def frozenFiles (t : Core) : Array (String × Bytes × Nat) :=
   let live := FvapiProof.Store.N26Size.sortedLive t.project
   let ws := FvapiProof.Store.N26Size.sortedFiles t.project
   (fileEntries 1 live).toArray ++ (fileEntries (live.length + 1) (stables ws)).toArray ++

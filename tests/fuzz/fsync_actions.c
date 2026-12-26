@@ -139,6 +139,12 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
     (void)argv;
     lean_initialize_runtime_module();
     lean_initialize_thread();
+    return 0;
+}
+
+/* At a process's first input: an engine may fork one process per input behind Initialize, and one that
+ * ends takes its directory along. */
+static void begin(void) {
     const char *base = getenv("TMPDIR");
     int k = snprintf(dir, sizeof dir, "%s/fsync-actions.XXXXXX", base != NULL ? base : "/tmp");
     if (k < 0 || (size_t)k >= sizeof dir || mkdtemp(dir) == NULL) {
@@ -154,13 +160,15 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
     for (unsigned s = 0; s < SLOTS; s++) fds[s] = -1;
     for (unsigned w = 0; w < WRITERS; w++) writer_fd[w] = -1;
     atexit(finish);
-    return 0;
 }
 
 /* Two bytes per action: an op + its argument; writes read the next two bytes as offset + count
  * (argument bit 7: offset counted back from SIZE_MAX, bit 6: count too = the bounds check's
  * overflow edges). */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    static int started;
+    if (!started) begin();
+    started = 1;
     lean_object *payload = lean_alloc_sarray(1, size, size);
     memcpy(lean_sarray_cptr(payload), data, size);
     size_t i = 0;

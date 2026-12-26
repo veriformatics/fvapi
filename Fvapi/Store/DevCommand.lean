@@ -54,8 +54,13 @@ private def command (tag : String) (fields : List Field) : Schema :=
 
 private def contextField : Field := required "context" contextSchema
 
+/-- An answer's basis as a caller sends it: the writer alone knows its position (E-A80). -/
+private def sourceSchema : Schema := .record [required "store_id" (atom .id128),
+  required "generation" (atom .number), required "operation" (atom .number),
+  optional "decision_operation" (atom .number), required "catalog_revision" (atom .number)]
+
 private def lookupFields : List Field := [contextField, required "keys" keysSchema,
-  required "basis" basisSchema, required "expected_catalog_revision" (atom .number)]
+  required "basis" sourceSchema, required "expected_catalog_revision" (atom .number)]
 
 def schema : String → Option Schema
   | "request" => some (command "request" [contextField, required "statement" (atom .source),
@@ -68,7 +73,7 @@ def schema : String → Option Schema
       required "entry" entrySchema, required "spec_id" (atom .ident), required "input" blobSchema,
       required "output" typedBlobSchema, required "verdict" (enumeration ["accept", "reject"]),
       required "coverage" (enumeration ["full", "partial"]),
-      required "verification" verificationSchema, required "basis" basisSchema,
+      required "verification" verificationSchema, required "basis" sourceSchema,
       required "expected_catalog_revision" (atom .number),
       required "issuance" (refSchema .deliveryReceipt)])
   | "row-update" => some (command "row-update" [contextField, required "row" (atom .id128),
@@ -86,7 +91,7 @@ def schema : String → Option Schema
       required "receipt" (refSchema .deliveryReceipt)])
   | "semantic-failure" => some (command "semantic-failure" [contextField,
       required "route" (enumeration routeNames), required "status" (atom .number),
-      required "outcome" (enumeration outcomeNames), required "basis" basisSchema])
+      required "outcome" (enumeration outcomeNames), optional "basis" basisSchema])
   | "provision" => some (command "provision" [required "caller_id" (atom .token),
       required "record" (refsSchema [.challenge, .verificationProfile])])
   | "noop" => some (command "noop" [required "caller_id" (atom .token)])
@@ -112,6 +117,18 @@ def keys (value : Value) : Keys := ⟨optionalString value "spec_id",
 def basis (value : Value) : Basis := ⟨textAt value "store_id",
   numberAt value "generation", numberAt value "operation", numberAt value "decision_operation",
   numberAt value "catalog_revision"⟩
+
+/-- E-A80: a command's basis at its serial prestate `state`, what it leaves out = what E-A7 + C08
+demand there. -/
+private def placed (state : State) (command : Value) : Basis :=
+  let operation := state.counters.operation
+  match member command "basis" with
+  | none => ⟨state.store, prefixGeneration state operation, operation, operation,
+      state.counters.catalog⟩
+  | some supplied =>
+    let source := basis supplied
+    if present supplied "decision_operation" then source
+    else { source with decisionOperation := operation }
 
 def actor (value : Value) : Actor := ⟨textAt value "caller_id", textAt value "principal",
   textAt value "credential_id", blob (field value "scope"), blob (field value "policy")⟩
@@ -176,7 +193,7 @@ private def expectedAudit (state : State) (ctx : Context) (content : Value)
   let payload := auditValue (record .requestContent content)
     (auditFor state ctx route 200 "row_updated")
   let bytes := encodeRecord .requestRecord payload
-  ⟨.requestRecord, hash bytes, bytes.length⟩
+  ⟨.requestRecord, hash bytes, bytes.size⟩
 
 private def resolved (state : State) (data : CandidateData) (ctx : Context) (value : Value)
     (hash : Hash) (latest : String → String → Option Row) : Except DecodeError (Option Resolved) :=
@@ -210,7 +227,7 @@ def ownAudit (value : Value) : Option (ObjectKey × Bytes) :=
         200, "row_updated"⟩
     let bytes := encodeRecord .requestRecord payload
     if record .requestRecord (field supplied "request") =
-        ⟨.requestRecord, sha256 bytes, bytes.length⟩ then
+        ⟨.requestRecord, sha256 bytes, bytes.size⟩ then
       some (⟨.record, sha256 bytes⟩, bytes)
     else none
 
@@ -220,6 +237,19 @@ def claimedAudit (value : Value) : Option ObjectKey :=
   if textAt value "type" ≠ "row-update" then none else
     (member value "resolved").map fun supplied =>
       ⟨.record, ⟨textAt (field supplied "request") "sha256"⟩⟩
+
+/-- The audit record that a hit or a check is about to write (C02, C04): its number is not among its
+bytes ⇒ the command alone fixes them, the receipt that comes with it can name it (P17). -/
+def answerAudit (value : Value) : Option Bytes := do
+  let (route, outcome) ← match textAt value "type" with
+    | "lookup-hit" => some ("lookup", "hit")
+    | "check-answer" => some ("check",
+        if textAt (field value "verification") "status" == "failed" then "verification_failed"
+        else textAt value "verdict")
+    | _ => none
+  let ctx := field value "context"
+  return encodeRecord .requestRecord (auditValue (record .requestContent (field ctx "content"))
+    ⟨0, ⟨actor (field ctx "actor"), numberAt ctx "received_ms", .null⟩, route, 200, outcome⟩)
 
 /-- Every projection below follows exact transport shape and scalar validation. `latest` = the
 row lookup `resolved` reads (SW-A3: the driver passes the serial overlay's, = `latestRow state`
@@ -243,7 +273,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
         let receipt ← load data .deliveryReceipt (field value "issuance") hash
         pure (some receipt)
       else pure none
-    return .lookup ⟨ctx, keys (field value "keys"), basis (field value "basis"),
+    return .lookup ⟨ctx, keys (field value "keys"), placed state value,
       numberAt value "expected_catalog_revision", selected, issuance⟩
   | "check-answer" =>
     if ¬ TypedFormat (field value "output") "fvapi.check-output.v1" then
@@ -251,7 +281,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
     let ctx ← context data (field value "context") hash
     let issued ← load data .deliveryReceipt (field value "issuance") hash
     let verified ← verification (field value "verification")
-    return .check ⟨ctx, basis (field value "basis"), numberAt value "expected_catalog_revision",
+    return .check ⟨ctx, placed state value, numberAt value "expected_catalog_revision",
       entry (field value "entry"), textAt value "spec_id", blob (field value "input"),
       blob (field (field value "output") "blob"), textAt value "verdict" == "accept",
       textAt value "coverage" == "full", verified, issued⟩
@@ -278,7 +308,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
   | "semantic-failure" =>
     let ctx ← context data (field value "context") hash
     return .semanticFailure ⟨ctx, textAt value "route", numberAt value "status",
-      textAt value "outcome", basis (field value "basis")⟩
+      textAt value "outcome", placed state value⟩
   | "provision" =>
     let reference := field value "record"
     let some kind := kindOfName (textAt reference "kind") | throw .usage

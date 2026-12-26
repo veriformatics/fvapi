@@ -10,7 +10,8 @@ Every writer frame of the probe executable (tests/store/model/ActiveProbe.lean) 
   reached     the closures the guard walks behind the writer, over all the frame left <= the parts that pay for them
   refusal     a refused frame leaves queue, blocks, objects as they were
   directory   the priced chunk-directory shapes = the production builder's, up to 1,048,577 chunks
-Usage: active-terms.py PROBE BLIND [--seed N] [--rounds N] [SCENARIO ...]   (default: every scenario but the slow ones, seed 1, 1 round)
+Usage: active-terms.py PROBE BLIND [--native] [--seed N] [--rounds N] [SCENARIO ...]   (default: every scenario but the slow ones, seed 1, 1 round)
+--native = the same histories on real directories (below FVAPI_NATIVE_DIR).
        active-terms.py PROBE BLIND --list
 Prints per scenario its counts + each check's smallest allowed / actual, then the last line 'active-terms: frames=.. drains=.. refused=.. failed=..'; rc 1 = a failure."""
 
@@ -25,6 +26,7 @@ import os
 import random
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -52,6 +54,14 @@ def load(name: str, path: Path) -> Any:
 hp = load("hist_probe", HERE / "hist-probe.py")
 
 
+def launcher(driver: Path, root: Path) -> Path:
+    """The driver on the store directory `root`, whatever its arguments; `exec`: the session's process = the driver."""
+    script = root.with_suffix(".sh")
+    script.write_text(f'#!/bin/bash\nexec "{driver}" dev store run --backend native --root "{root}"\n')
+    script.chmod(0o755)
+    return script
+
+
 class Line:
     """The basis a command must name, `generation` = the last one committed before it: a group = one commit; its commands see
     the group's earlier ones as staged."""
@@ -63,6 +73,11 @@ class Line:
     def basis(self, store: str) -> dict[str, Any]:
         return {"store_id": store, "generation": self.generation + self.dirty, "operation": self.operation,
                 "decision_operation": self.operation, "catalog_revision": self.catalog}
+
+    def source(self, store: str, placed: bool) -> dict[str, Any]:
+        """An answer's basis; one not PLACED leaves its position to the store ⇒ its record outgrows its command (E-A80b)."""
+        basis = self.basis(store)
+        return basis if placed else {name: value for name, value in basis.items() if name != "decision_operation"}
 
     def ran(self, commits: bool, admits: bool = False) -> None:
         self.position += 1
@@ -77,26 +92,46 @@ class Fleet:
     """One driver session, its commands built from TestsU4's world, its rows + entries followed from the replies."""
 
     def __init__(self, ctx: Any, driver: Path, backend: str, seed: int, limits: dict[str, int]) -> None:
-        self.ctx, self.random, self.backend = ctx, random.Random(seed), backend
+        self.ctx, self.random, self.backend, self.driver = ctx, random.Random(seed), backend, driver
+        self.work = tempfile.TemporaryDirectory(prefix="fvapi-active-", dir=os.environ.get("FVAPI_NATIVE_DIR"))
+        self.place, self.sources = Path(self.work.name) / "store", dict[tuple[Any, ...], None]()
         self.limits = {name: ctx.oracle.MAX for name in ("queue_retained_bytes", "batch_retained_bytes", "queue_reply_bytes",
                                                          "reply_bytes", "tail_bytes")}
         self.limits |= {"batch_commands": 1024, "queue_commands": 1024, **limits}
-        self.group = min(self.limits["batch_commands"], 1024)
+        # A native drain or batch takes as many commands as their widest replies fit one frame: 39 with a row each (E-A66).
+        self.group = min(self.limits["batch_commands"], 39 if backend == "native" else 1024)
         self.epoch, self.offset, self.count = 0, 0, Counter[str]()
         self.failures: list[str] = []
         self.tight: dict[str, float] = {}
-        self.scope = ctx.transport.Harness(driver, timeout=7200.0).session(backend)
-        self.session = self.scope.__enter__()
+        self.start()
         self.w = ctx.model.World(self.session, configuration=self.config())
         self.rows: list[dict[str, Any]] = []
         self.entries: list[dict[str, Any]] = []
         self.waiting: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        self.serial, self.facts, self.request = 0, None, None
+        self.serial, self.facts, self.request, self.fixed = 0, None, None, False
         self.cheap, self.contexts = False, dict[str, Any]()
         self.last: dict[str, int] = {}
         self.next: list[str] = []  # the tape's next ids before the last frame
         self.owed: list[bytes] = []  # blobs a waiting command names, still without bytes
         self.line = self.fresh()
+
+    def start(self) -> None:
+        driver = launcher(self.driver, self.place) if self.backend == "native" else self.driver
+        self.scope = self.ctx.transport.Harness(driver, timeout=7200.0).session(self.backend)
+        self.session = self.scope.__enter__()
+        if self.backend == "native":
+            stage = self.session.stage
+
+            def kept(*source: Any) -> Any:
+                self.sources[source] = None
+                return stage(*source)
+            self.session.stage = kept
+
+    def stop(self) -> None:
+        assert self.session.process.stdin is not None
+        self.session.process.stdin.close()
+        self.session.process.wait(timeout=600)  # a large heap outlives the transport's 3 s
+        self.scope.__exit__(None, None, None)
 
     def config(self) -> dict[str, Any]:
         cfg = self.ctx.oracle.configure(**self.limits)
@@ -108,23 +143,31 @@ class Fleet:
         self.ids, self.names = 1024, 1024
         return cfg
 
+    def restart(self) -> None:
+        """A new process in the old one's place."""
+        self.stop()
+        self.start()
+        self.w.session, self.offset = self.session, 0
+
     def close(self) -> None:
-        assert self.session.process.stdin is not None
-        self.session.process.stdin.close()
-        self.session.process.wait(timeout=600)  # a large heap outlives the transport's 3 s
-        self.scope.__exit__(None, None, None)
+        self.stop()
+        self.work.cleanup()
 
     def refill(self) -> None:
-        """New entropy: the pure backend's own tape (a probe frame), the model's by a close + open, which reads the store
-        back from its objects."""
+        """New entropy: the pure backend's own tape (a probe frame), the others' by a close + open, which reads the store
+        back from its objects. A native driver's run has at most 65,536 events (V15) ⇒ a new process, its sources staged again."""
         if self.backend == "pure":
             ids, self.ids = self.config()["entropy"]["ids"], 1024
             assert self.session.process.stdin is not None
             self.session.process.stdin.write(self.ctx.transport.frame({"op": "refill", "ids": [e["bytes"] for e in ids]}))
             return
         self.frame({"op": "close"})
+        if self.backend == "native":
+            self.restart()
         self.session.send(self.config()).ok()
         self.session.send({"op": "open"}).ok()
+        for source in list(self.sources):
+            self.session.stage(*source)
         self.last = {}
         self.line = self.fresh()
 
@@ -160,7 +203,7 @@ class Fleet:
         installs = header["op"] in ("batch", "drain")
         if self.cheap:
             self.names -= installs * (24 + 3 * len(header.get("commands", "")))
-        else:  # the model backend names a temporary per new file
+        else:  # a temporary name per new file
             self.names -= installs * (24 + 10 * len(header.get("commands", self.waiting)))
         actives, mades = self.lines(installs)
         if len(actives) != 1 or len(mades) != installs or actives[0]["op"] != header["op"]:
@@ -246,9 +289,18 @@ class Fleet:
             if result.get("tag") == "admitted" and "draft" in note:
                 self.entries.append(note["draft"])
 
+    def room(self, commands: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+        """A native store has a temporary name for each file these commands write; the drivers of a watched part stay."""
+        targets = [len(note.get("draft", {}).get("targets", ())) for _, note in commands]
+        need = 24 + 10 * len(commands) + 2 * sum(targets)
+        if self.backend == "native" and self.names < need and not self.waiting and not self.fixed:
+            self.refill()
+        self.names -= 2 * sum(targets)
+
     def batch(self, commands: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
         for low in range(0, len(commands), self.group):
             part = commands[low:low + self.group]
+            self.room(part)
             reply, active, _ = self.frame({"op": "batch", "commands": [command for command, _ in part]})
             if self.admitted(active, reply) and reply["decision"] == "ok":
                 self.follow(reply["result"]["snapshot"], [note for _, note in part], reply["result"]["results"])
@@ -351,7 +403,7 @@ class Fleet:
             return w.request(statement=(self.text() or f"s{i}") if kind != "same" else "same", **fields), {}
         if kind in ("miss", "coal"):
             key = {"statement_digest": "sd1:" + format(i if kind == "miss" else pick.randrange(4), "064x")}
-            basis = line.basis(w.state.store_id)
+            basis = line.source(w.state.store_id, i % 2 == 0)
             command = {"type": "lookup-miss", "context": self.context("lookup"), "keys": key, "basis": basis} if self.cheap \
                 else w.miss(key, basis=basis)
             command["expected_catalog_revision"] = line.catalog
@@ -375,7 +427,7 @@ class Fleet:
         if kind in ("admit", "wide", "closing"):
             facts = self.catalog()
             line = self.line
-            n = pick.choice([1, 2, 30, 200, 256]) if kind == "wide" else 1
+            n = pick.choice([1, 2, 30, 200, 256][:3 if self.backend == "native" else 5]) if kind == "wide" else 1
             old = pick.choice(self.entries) if self.entries and kind == "admit" and pick.random() < 0.4 else None
             identity, revision = (old["id"], old["revision"] + 1) if old else (f"e{i}", 1)
             draft = self.draft(identity, revision, n)
@@ -393,7 +445,7 @@ class Fleet:
                 receipt = issue.delivery(w, self.request, entry, facts.profile_ref, at_ms=i)
                 line.ran(True)
                 return {"type": "issue-reference", "caller_id": w.founder, "receipt": receipt}, {}
-            basis = line.basis(w.state.store_id)
+            basis = line.source(w.state.store_id, i % 2 == 0)
             command = facts.lookup(entry) if kind == "hit" else facts.check_answer(entry, data=self.text().encode() or b"\x00")
             command.update(basis=basis, expected_catalog_revision=line.catalog)
             self.ids -= 1
@@ -518,7 +570,7 @@ class Fleet:
         self.cheap = True
         while number:
             now = min(number, step, self.ids // self.spends(kind) if self.spends(kind) else number)
-            if self.backend == "model":
+            if self.backend != "pure":
                 now = min(now, (self.names - 24) // 3)
             if now <= 0:
                 self.refill()
@@ -530,10 +582,12 @@ class Fleet:
     def rounds(self, kinds: list[str], number: int, *, queue: int = 12, junk: bool = True) -> None:
         """Explicit batches, then a queue drained with stage frames between its drains."""
         for _ in range(number):
-            if self.ids < 4 * queue or self.backend == "model" and self.names < 24 + 24 * 2 * queue + 20 * queue:
+            if self.ids < 4 * queue or self.backend != "pure" and self.names < 24 + 24 * 2 * queue + 20 * queue:
                 self.refill()
             self.batch(self.mix(kinds, self.random.choice([1, 1, 2, 5, queue])))
-            for command, note in self.mix(kinds, self.random.randrange(1, queue + 1)):
+            behind = self.mix(kinds, self.random.randrange(1, queue + 1))
+            self.room(behind)
+            for command, note in behind:
                 self.enqueue(command, note)
             if junk and self.random.random() < 0.4:
                 self.enqueue(*self.make("late"))
@@ -726,6 +780,9 @@ SCENARIOS: dict[str, tuple[Any, str, dict[str, int]]] = {
 }
 
 
+# A native driver's run holds at most 65,536 events (V15): it cannot open the stores these build.
+MODEL_ALONE = ("answers", "parts", "parts-some", "parts-one", "parts-tight", "again")
+
 SLOW = {
     "attempts": (attempts, "pure", {"tail_operations": 1024}),
     "attempts-one": (attempts, "pure", {"tail_operations": 5, "batch_commands": 1}),
@@ -739,6 +796,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--native", action="store_true")
     parser.add_argument("names", nargs="*")
     args = parser.parse_args(argv)
     if args.list:
@@ -756,9 +814,12 @@ def main(argv: list[str]) -> int:
     if failed:
         print(shapes.stdout + shapes.stderr, flush=True)
     os.environ["FVAPI_PROBE_MADE"] = "1"
-    for name in args.names or SCENARIOS:
+    beyond = MODEL_ALONE if args.native and not args.names else ()
+    if beyond:
+        print(f"left out on native: {' '.join(beyond)}", flush=True)
+    for name in args.names or [name for name in SCENARIOS if name not in beyond]:
         play, backend, limits = known[name]
-        fleet = Fleet(ctx, args.driver.resolve(), backend, args.seed * 1000 + len(name), limits)
+        fleet = Fleet(ctx, args.driver.resolve(), "native" if args.native else backend, args.seed * 1000 + len(name), limits)
         play(fleet, args.rounds)
         fleet.close()
         total += fleet.count

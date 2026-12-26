@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "tests/store"
 BIN = ".lake/build/bin/"
-DRIVER, PROBE = BIN + "fvapi", BIN + "fvapi-store-active-probe"
+DRIVER, PROBE, WITNESS = BIN + "fvapi", BIN + "fvapi-store-active-probe", BIN + "fvapi-store-native-conform"
+ENGINE = BIN + "fvapi-store-engine-probe"
 SUITE = "."  # the blind suite's oracle + fixtures: TestsU4/ beside verify/profile.json
 LIMIT = 900  # seconds, one test
 
@@ -31,24 +32,31 @@ SCRIPTS: dict[str, list[str]] = {
         "issue-entry", "no-normal-forecast", "open-smoke", "pin-selected", "queue-order", "replay-time", "root-barrier",
         "snapshot-live-root", "snapshot-smoke", "staging-lifetime")},
     **{f"model/{name}.py": [DRIVER, SUITE] for name in (
-        "a1-cases", "a2-cases", "a3-cases", "a5-cases", "a6-cases", "a7-cases", "a8-cases", "n26-cases", "reuse-cases")},
+        "a1-cases", "a2-cases", "a3-cases", "a5-cases", "a6-cases", "a7-cases", "a8-cases", "n26-cases", "policy-cases",
+        "reuse-cases")},
+    # A fault at every call, not the first of each shape alone: `faults.py DRIVER BLIND --all` (.claude/rules/store-tests.md).
+    **{f"native/{name}.py": [WITNESS, SUITE] for name in ("directory", "faults")},
+    "native/engine-kinds.py": [ENGINE, DRIVER, SUITE],
     "tierb/c-diff.py": ["--self-test"],
     # The memory rule's own terms on short histories; every scenario, seed + the native peaks: .claude/rules/active-work.md.
     "model/active-terms.py": [PROBE, SUITE, "--seed", "1", "first", "first-cross", "equal", "share", "reopened"],
 }
 # Executable fvapi-store-NAME, no argument.
 BINARIES = ("index-parts-probe", "n26-batch-probe", "n26-writer-probe", "formats", "model-smoke", "startup-smoke",
-            "resolve-smoke", "a1-seam", "a4-seam", "a5-seam", "a7-seam", "a8-seam")
+            "resolve-smoke", "a1-seam", "a4-seam", "a5-seam", "a7-seam", "a8-seam", "engine-probe", "native-walk")
+# The C bridges under ASan + UBSan + LeakSanitizer.
+SHELL = ("native/lifecycle.sh",)
 # Interpreted: a main over production modules.
 PROGRAMS = ("model/Demand.lean", "model/Descriptions.lean", "model/Sources.lean")
-FIRST = ("index-parts-probe", "n26-batch-probe", "model/exit-latency.py", "model/active-terms.py")  # the long ones
-TARGETS = ("fvapi", "TestsStoreControls", "fvapi-store-active-probe", "fvapi-store-snapshot-smoke",
+FIRST = ("index-parts-probe", "n26-batch-probe", "model/exit-latency.py", "model/active-terms.py", "engine-probe")  # the long ones
+TARGETS = ("fvapi", "TestsStoreControls", "fvapi-store-active-probe", "fvapi-store-native-conform", "fvapi-store-snapshot-smoke",
            *(f"fvapi-store-{name}" for name in BINARIES))
 
 
 def tests() -> dict[str, list[str]]:
     rows = {name: [sys.executable, "-I", f"tests/store/{name}", *args] for name, args in SCRIPTS.items()}
     rows |= {name: [f"{BIN}fvapi-store-{name}"] for name in BINARIES}
+    rows |= {name: ["bash", f"tests/store/{name}"] for name in SHELL}
     rows |= {name: ["lake", "env", "lean", "--run", f"tests/store/{name}"] for name in PROGRAMS}
     return {name: rows[name] for name in (*FIRST, *(name for name in rows if name not in FIRST))}
 
@@ -58,7 +66,7 @@ def unplaced() -> list[str]:
     files = [path.relative_to(HERE).as_posix() for path in sorted(HERE.rglob("*")) if path.suffix in {".py", ".sh", ".lean"}]
     rules = "\n".join(path.read_text() for path in (ROOT / ".claude/rules").glob("*.md"))
     lean = (ROOT / "lakefile.lean").read_text() + "\n".join((HERE / name).read_text() for name in files if name.endswith(".lean"))
-    placed = {"run.py", "blind.py", *SCRIPTS, *PROGRAMS}
+    placed = {"run.py", "blind.py", *SCRIPTS, *SHELL, *PROGRAMS}
     return [name for name in files if name not in placed and not re.search(rf"\b{re.escape(Path(name).name)}\b", rules)
             and not (name.endswith(".lean") and re.search(rf"\btests\.store\.{re.escape(name[:-5].replace('/', '.'))}\b", lean))]
 

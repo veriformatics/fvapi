@@ -9,8 +9,8 @@ open private Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.failure
   Fvapi.Store.DevRuntime.lazyPage
   Fvapi.Store.DevRuntime.diagnosticRelease Fvapi.Store.DevRuntime.observe
   Fvapi.Store.DevRuntime.observeWith Fvapi.Store.DevRuntime.observeInline
-  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.acquireExport
-  Fvapi.Store.DevRuntime.exportFixture
+  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportAnswer
+  Fvapi.Store.DevRuntime.finishExport Fvapi.Store.DevRuntime.exportFixture
   Fvapi.Store.DevRuntime.modelPage Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.readOperation
   Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.initStore Fvapi.Store.DevRuntime.openStore
@@ -129,7 +129,8 @@ theorem runSegment_ok {state : DevRuntime.State} (ok : TransferOK state) (fuel :
     simp only [DevRuntime.ModelOps.runSegment, reduceCtorEq] at ran
   | succ fuel ih =>
     intro pending machine r ran
-    simp only [DevRuntime.ModelOps.runSegment] at ran
+    simp only [DevRuntime.ModelOps.runSegment, ModelIO.waits_model, Bool.false_eq_true,
+      ↓reduceIte] at ran
     split at ran
     · cases ran
     · cases ran
@@ -138,9 +139,11 @@ theorem runSegment_ok {state : DevRuntime.State} (ok : TransferOK state) (fuel :
         cases same
         unfold DevRuntime.ModelOps.failedReply at replied
         obtain ⟨⟨header, queue⟩, -, replied⟩ := FvapiProof.Store.TierB.bind_eq_ok replied
-        simp only [pure, Except.pure, Except.ok.injEq] at replied
-        subst replied
-        exact same_ok ok rfl
+        simp only [pure, Except.pure] at replied
+        split at replied <;>
+          (simp only [Except.ok.injEq] at replied
+           subst replied
+           exact same_ok ok rfl)
       · exact ih ran
     · split at ran
       · exact ih ran
@@ -253,14 +256,56 @@ theorem pausedExport_ok {st : DevRuntime.State} {header : Value} {r : DevRuntime
     | tclose
     | exact exportResponse_ok ok ran
 
-theorem exportFixture_ok {st : DevRuntime.State} {root : SealedRoot} {header : Value}
-    {r : DevRuntime.Response} (ok : TransferOK st)
+theorem exportAnswer_ok {resp r : DevRuntime.Response} {root : SealedRoot}
+    {nodes : List FixtureNode} {header : Value} (ok : TransferOK resp.state)
+    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header = .ok r) :
+    TransferOK r.state := by
+  unfold Fvapi.Store.DevRuntime.exportAnswer at ran
+  exits
+  all_goals first
+    | tclose
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact ok)
+    | exact exportResponse_ok ok ran
+
+theorem finishExport_ok {resp r : DevRuntime.Response} {header : Value} (ok : TransferOK resp.state)
+    (ran : Fvapi.Store.DevRuntime.finishExport resp header = .ok r) : TransferOK r.state := by
+  unfold Fvapi.Store.DevRuntime.finishExport at ran
+  exits
+  all_goals first
+    | tclose
+    | exact exportAnswer_ok ok ran
+
+theorem exportFixture_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+    {root : SealedRoot} {header : Value} {r : DevRuntime.Response} (ok : TransferOK st)
+    (inv : ModelInv st)
     (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.exportFixture at ran
   exits
   all_goals first
     | tclose
-    | (refine exportResponse_ok ?_ ran; exact same_ok ok rfl)
+    | exact exportResponse_ok ok ran
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact exportResponse_ok ok ‹_›)
+    | exact exportAnswer_ok (drive_ok shape ‹_› ok inv.view inv.view inv.config
+        (fun mixed => (by rw [success_op] at mixed; exact absurd mixed (by decide)))
+        (acquisition_ok (inv.machine _ ‹_›))) ran
+
+/-- The pure backend's export reads no file: no machine, no acquisition. -/
+theorem exportPure_ok {st : DevRuntime.State} {root : SealedRoot} {header : Value}
+    {r : DevRuntime.Response} (ok : TransferOK st) (unmodelled : st.model = none)
+    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : TransferOK r.state := by
+  unfold Fvapi.Store.DevRuntime.exportFixture at ran
+  simp only [unmodelled] at ran
+  exits
+  all_goals first
+    | tclose
+    | exact exportResponse_ok ok ran
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact exportResponse_ok ok ‹_›)
 
 theorem configure_ok {backend : DevRuntime.Backend} {st : DevRuntime.State} {header : Value}
     {r : DevRuntime.Response} (ok : TransferOK st)
@@ -596,18 +641,17 @@ theorem continueOperation_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
 
 theorem continueClose_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
     {st : DevRuntime.State} {header : Value} {r : DevRuntime.Response}
-    (ran : DevRuntime.ModelOps.continueOperation st header (fun pending response => do
-        if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-          Fvapi.Store.DevRuntime.closeStore response.state pending.request
-        else pure response) = .ok r)
+    (ran : DevRuntime.ModelOps.continueOperation st header DevRuntime.finishRun = .ok r)
     (ok : TransferOK st) (inv : ModelInv st) : TransferOK r.state :=
   continueOperation_ok shape ran ok inv (fun p resp r' respOk respInv fin => by
-    try dsimp only at fin
+    unfold DevRuntime.finishRun at fin
     split at fin
     · exact closeStore_ok shape respOk respInv fin
-    · simp only [pure, Except.pure, Except.ok.injEq] at fin
-      subst fin
-      exact respOk)
+    · split at fin
+      · exact finishExport_ok respOk fin
+      · simp only [pure, Except.pure, Except.ok.injEq] at fin
+        subst fin
+        exact respOk)
 
 end Close
 
@@ -679,7 +723,7 @@ local macro "mstep " h:term : tactic => `(tactic| (
     | (with_reducible exact enqueue_ok ok $h)
     | (with_reducible exact ticketOperation_ok ok $h)
     | (with_reducible exact stage_ok ok $h)
-    | (with_reducible exact exportFixture_ok ok $h)
+    | (with_reducible exact exportFixture_ok shape ok inv $h)
     | (with_reducible exact modelBatch_ok shape ok inv ‹_› (Decidable.of_not_not ‹_›) ‹_›
                              (notOpening ‹_› ‹_›) $h)
     | exact continueClose_ok shape $h ok inv))
@@ -935,7 +979,7 @@ local macro "pstep " h:term : tactic => `(tactic| (
     | (with_reducible exact pureDrain_ok ok $h)
     | (with_reducible exact ticketOperation_ok ok $h)
     | (with_reducible exact stage_ok ok $h)
-    | (with_reducible exact exportFixture_ok ok $h)
+    | (with_reducible exact exportPure_ok ok inv.model $h)
     | (with_reducible exact apply_ok ok $h)
     | (with_reducible exact batch_ok ok $h)))
 

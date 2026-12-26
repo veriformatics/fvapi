@@ -19,8 +19,8 @@ private def limits : Limits := ⟨16, 16777216, 16777216, 16, 16777216, 8, 16777
 
 private def context (initial : CandidateData) (route : String) (now : Nat) :
     IO (CandidateData × Context × Value) := do
-  let (data, empty) ← must "empty" (initial.putBlob sha256 [])
-  let (data, captures) ← must "captures" (data.putBlob sha256 "{}".toUTF8.data.toList)
+  let (data, empty) ← must "empty" (initial.putBlob sha256 .empty)
+  let (data, captures) ← must "captures" (data.putBlob sha256 "{}".toUTF8)
   let content := Value.object [("caller_id", .str "founder"), ("route", .str route),
     ("body_mode", .str (bodyMode route)), ("captures", blobValue captures),
     ("query", blobValue empty), ("body", blobValue empty)]
@@ -85,10 +85,10 @@ def main : IO Unit := do
     (put raw "resolved" (put retained "statement" (.str "second statement")))).isOk.not
   let audit := auditValue
     ⟨.requestContent, sha256 (encodeRecord .requestContent ctx.content),
-      (encodeRecord .requestContent ctx.content).length⟩
+      (encodeRecord .requestContent ctx.content).size⟩
     (auditFor root.state ctx "decline" 200 "row_updated")
   let auditBytes := encodeRecord .requestRecord audit
-  let currentRef : AnyRecordRef := ⟨.requestRecord, sha256 auditBytes, auditBytes.length⟩
+  let currentRef : AnyRecordRef := ⟨.requestRecord, sha256 auditBytes, auditBytes.size⟩
   expect "second_resolution_current_audit_refused" (DevCommand.decode root.state data
     (put raw "resolved" (put retained "request" (refValue currentRef)))).isOk.not
   let wrongRef := { root.data.address (.audit resolved.request) with bytes := 1 }

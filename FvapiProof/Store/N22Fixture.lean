@@ -309,9 +309,9 @@ theorem forIn_ok {α : Type} {f : α → PUnit → Except Unit (ForInStep PUnit)
       · exact ⟨_, hf⟩
       · exact forIn_ok yields ran x hx
 
-theorem nodeId_some {nodes : List FixtureNode} {x : String} {k : Nat}
-    (h : Fvapi.Store.nodeId nodes x = some k) :
-    ∃ i node, nodes[i]? = some node ∧ node.path = x ∧ k = i + 2 := by
+theorem nodeId_some {nodes : List FixtureNode} {used : Nat} {x : String} {k : Nat}
+    (h : Fvapi.Store.nodeId nodes used x = some k) :
+    ∃ i node, nodes[i]? = some node ∧ node.path = x ∧ k = i + used + 2 := by
   unfold Fvapi.Store.nodeId at h
   cases hf : (nodes.zipIdx).find? (fun y => y.1.path == x) with
   | none =>
@@ -324,8 +324,8 @@ theorem nodeId_some {nodes : List FixtureNode} {x : String} {k : Nat}
     have hm := List.mem_zipIdx_iff_getElem?.mp (List.mem_of_find?_eq_some hf)
     exact ⟨y.2, y.1, hm, by simpa using hp, h.symm⟩
 
-theorem nodeId_isSome {nodes : List FixtureNode} {c : FixtureNode} (hc : c ∈ nodes) :
-    (Fvapi.Store.nodeId nodes c.path).isSome := by
+theorem nodeId_isSome {nodes : List FixtureNode} {c : FixtureNode} (used : Nat) (hc : c ∈ nodes) :
+    (Fvapi.Store.nodeId nodes used c.path).isSome := by
   unfold Fvapi.Store.nodeId
   cases hf : (nodes.zipIdx).find? (fun y => y.1.path == c.path) with
   | none =>
@@ -334,15 +334,16 @@ theorem nodeId_isSome {nodes : List FixtureNode} {c : FixtureNode} (hc : c ∈ n
     simp at this
   | some y => rfl
 
-/-- The parent key `(nodeId parent).getD 1` names one parent path among validated paths. -/
-theorem parentKey_inj {nodes : List FixtureNode} {a b : String}
+/-- The parent key (the parent's id, else the root's) names one path among validated ones. -/
+theorem parentKey_inj {nodes : List FixtureNode} {used : Nat} {a b : String}
     (ha : a ≠ "" → ∃ c ∈ nodes, c.path = a) (hb : b ≠ "" → ∃ c ∈ nodes, c.path = b)
-    (same : (Fvapi.Store.nodeId nodes a).getD 1 = (Fvapi.Store.nodeId nodes b).getD 1) :
+    (same : (Fvapi.Store.nodeId nodes used a).getD (used + 1) =
+      (Fvapi.Store.nodeId nodes used b).getD (used + 1)) :
     a = b := by
-  cases hia : Fvapi.Store.nodeId nodes a with
+  cases hia : Fvapi.Store.nodeId nodes used a with
   | some ka =>
     obtain ⟨i, node, hi, pa, rfl⟩ := nodeId_some hia
-    cases hib : Fvapi.Store.nodeId nodes b with
+    cases hib : Fvapi.Store.nodeId nodes used b with
     | some kb =>
       obtain ⟨j, node', hj, pb, rfl⟩ := nodeId_some hib
       rw [hia, hib, Option.getD_some, Option.getD_some] at same
@@ -355,7 +356,7 @@ theorem parentKey_inj {nodes : List FixtureNode} {a b : String}
       rw [hia, hib, Option.getD_some, Option.getD_none] at same
       omega
   | none =>
-    cases hib : Fvapi.Store.nodeId nodes b with
+    cases hib : Fvapi.Store.nodeId nodes used b with
     | some kb =>
       obtain ⟨j, node', hj, pb, rfl⟩ := nodeId_some hib
       rw [hia, hib, Option.getD_some, Option.getD_none] at same
@@ -363,12 +364,12 @@ theorem parentKey_inj {nodes : List FixtureNode} {a b : String}
     | none =>
       have ea : a = "" := Classical.byContradiction fun ne => by
         obtain ⟨c, hc, rfl⟩ := ha ne
-        have := nodeId_isSome hc
+        have := nodeId_isSome used hc
         rw [hia] at this
         cases this
       have eb : b = "" := Classical.byContradiction fun ne => by
         obtain ⟨c, hc, rfl⟩ := hb ne
-        have := nodeId_isSome hc
+        have := nodeId_isSome used hc
         rw [hib] at this
         cases this
       rw [ea, eb]
@@ -436,33 +437,35 @@ theorem inj_on_nodup_map {α β : Type} {f : α → β} : ∀ {l : List α}, (l.
       exact absurd (by rw [← same]; exact List.mem_map_of_mem xl) h.1
     · exact inj_on_nodup_map h.2 xl yl same
 
-/-- The imported inode ids: the two fixed parents, then `index + 2` per node. -/
-theorem fixture_ids (nodes : List FixtureNode) :
-    ((([⟨0, 1, .directory, []⟩, ⟨1, 1, .directory, []⟩] : List Inode) ++
-      nodes.zipIdx.map fun x => (⟨x.2 + 2, 1, x.1.kind, x.1.bytes⟩ : Inode)).map (·.id)).Nodup := by
-  have e : (nodes.zipIdx.map fun x => (⟨x.2 + 2, 1, x.1.kind, x.1.bytes⟩ : Inode)).map (·.id) =
-      (List.range' 0 nodes.length).map (· + 2) := by
+/-- The imported inode ids: the parent, the root after the run's last one, the nodes after it. -/
+theorem fixture_ids (nodes : List FixtureNode) (used : Nat) :
+    ((([⟨0, 1, .directory, .empty⟩, ⟨used + 1, 1, .directory, .empty⟩] : List Inode) ++
+      nodes.zipIdx.map fun x =>
+        (⟨x.2 + used + 2, 1, x.1.kind, x.1.bytes⟩ : Inode)).map (·.id)).Nodup := by
+  have e : (nodes.zipIdx.map fun x =>
+      (⟨x.2 + used + 2, 1, x.1.kind, x.1.bytes⟩ : Inode)).map (·.id) =
+      (List.range' 0 nodes.length).map (· + used + 2) := by
     rw [List.map_map, ← List.zipIdx_map_snd 0 nodes, List.map_map]
     rfl
   rw [List.map_append, e, List.nodup_append]
-  refine ⟨by decide, nodup_map_on (fun x _ y _ h => by omega) List.nodup_range', ?_⟩
+  refine ⟨by simp, nodup_map_on (fun x _ y _ h => by omega) List.nodup_range', ?_⟩
   intro a ha b hb same
   obtain ⟨c, _, rfl⟩ := List.mem_map.mp hb
   simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at ha
   omega
 
-/-- Every node key `(nodeId parent).getD 1` is ≥ 1. -/
-theorem key_pos (nodes : List FixtureNode) (x : String) :
-    1 ≤ (Fvapi.Store.nodeId nodes x).getD 1 := by
-  cases h : Fvapi.Store.nodeId nodes x with
-  | none => exact Nat.le_refl 1
+/-- Every node's parent key is ≥ 1. -/
+theorem key_pos (nodes : List FixtureNode) (used : Nat) (x : String) :
+    1 ≤ (Fvapi.Store.nodeId nodes used x).getD (used + 1) := by
+  cases h : Fvapi.Store.nodeId nodes used x with
+  | none => exact Nat.succ_pos used
   | some k =>
     obtain ⟨i, _, _, _, rfl⟩ := nodeId_some h
     rw [Option.getD_some]
     omega
 
-theorem fixture_unique {nodes : List FixtureNode} {p : Persistence}
-    (ran : fixturePersistence nodes = .ok p) : UniqueIds p ∧ FileIdsP p := by
+theorem fixture_unique {nodes : List FixtureNode} {used : Nat} {p : Persistence}
+    (ran : fixturePersistence nodes used = .ok p) : UniqueIds p ∧ FileIdsP p := by
   simp only [fixturePersistence] at ran
   split at ran
   · exact (throw_bind_ne_ok ran).elim
@@ -497,21 +500,22 @@ theorem fixture_unique {nodes : List FixtureNode} {p : Persistence}
         simp only [Bool.and_eq_true, beq_iff_eq] at hcp
         exact ⟨c, List.mem_of_mem_take hc, hcp.1⟩
     have nodup : nodes.Nodup := nodup_of_map FixtureNode.path paths
-    refine image_unique _ _ _ _ _ _ (fixture_ids nodes) fun q => ?_
+    refine image_unique _ _ _ _ _ _ (fixture_ids nodes used) fun q => ?_
     rw [List.filter_append, List.map_append]
     by_cases zero : q = 0
     · subst zero
-      have gone : (nodes.map fun node => (⟨(Fvapi.Store.nodeId nodes
-          (Fvapi.Store.pathParent node.path)).getD 1, Fvapi.Store.pathName node.path,
-          (Fvapi.Store.nodeId nodes node.path).getD 0⟩ : Binding)).filter (·.parent == 0) = [] :=
+      have gone : (nodes.map fun node => (⟨(Fvapi.Store.nodeId nodes used
+          (Fvapi.Store.pathParent node.path)).getD (used + 1), Fvapi.Store.pathName node.path,
+          (Fvapi.Store.nodeId nodes used node.path).getD 0⟩ : Binding)).filter
+          (·.parent == 0) = [] :=
         List.filter_eq_nil_iff.mpr fun b hb => by
           obtain ⟨node, _, rfl⟩ := List.mem_map.mp hb
-          have := key_pos nodes (Fvapi.Store.pathParent node.path)
+          have := key_pos nodes used (Fvapi.Store.pathParent node.path)
           simp only [beq_iff_eq]
           omega
       rw [gone]
-      decide
-    · have first : ([(⟨0, "store", 1⟩ : Binding)].filter (·.parent == q)) = [] := by
+      simp
+    · have first : ([(⟨0, "store", used + 1⟩ : Binding)].filter (·.parent == q)) = [] := by
         simp only [List.filter_cons, List.filter_nil, beq_iff_eq]
         split
         · rename_i h
@@ -527,9 +531,10 @@ theorem fixture_unique {nodes : List FixtureNode} {p : Persistence}
       exact inj_on_nodup_map paths ha'.1 hb'.1 path
 
 /-- The import arm's persistence is `fixturePersistence` of the decoded nodes. -/
-theorem decode_fixture {header : Value} {attachments : List DevProtocol.Attachment}
-    {fx : Persistence × List Acknowledgment} (ran : DevFixture.decode header attachments = .ok fx) :
-    ∃ nodes, fixturePersistence nodes = .ok fx.1 := by
+theorem decode_fixture {header : Value} {attachments : List DevProtocol.Attachment} {used : Nat}
+    {fx : Persistence × List Acknowledgment}
+    (ran : DevFixture.decode header attachments used = .ok fx) :
+    ∃ nodes, fixturePersistence nodes used = .ok fx.1 := by
   simp only [DevFixture.decode] at ran
   split at ran
   · exact (throw_bind_ne_ok ran).elim
@@ -543,8 +548,9 @@ theorem decode_fixture {header : Value} {attachments : List DevProtocol.Attachme
 
 /-- The admitted import's tables (`Tables.ofPersistence` of the decoded persistence, the import
 arm's constructor) carry the runtime invariant and project back to that persistence. -/
-theorem import_runtime {header : Value} {attachments : List DevProtocol.Attachment}
-    {fx : Persistence × List Acknowledgment} (ran : DevFixture.decode header attachments = .ok fx) :
+theorem import_runtime {header : Value} {attachments : List DevProtocol.Attachment} {used : Nat}
+    {fx : Persistence × List Acknowledgment}
+    (ran : DevFixture.decode header attachments used = .ok fx) :
     RuntimeInv (Fvapi.Store.ModelTables.Core.ofPersistence fx.1) ∧
       (Fvapi.Store.ModelTables.Tables.ofPersistence fx.1).project = fx.1 := by
   obtain ⟨nodes, built⟩ := decode_fixture ran

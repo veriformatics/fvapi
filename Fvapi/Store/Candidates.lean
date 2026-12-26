@@ -67,7 +67,7 @@ def CandidateData.cacheFor (data : CandidateData) (keys : List ObjectKey) : Read
 def CandidateData.objectCount (data : CandidateData) : Nat := data.objects.size
 
 def CandidateData.byteCount (data : CandidateData) : Nat :=
-  data.objects.foldl (fun count _ bytes => count + bytes.length) 0
+  data.objects.foldl (fun count _ bytes => count + bytes.size) 0
 
 /-- Reacquisition replaces logical bindings, while this run keeps immutable private sources. -/
 def CandidateData.mergeSources (selected sources : CandidateData) :
@@ -108,7 +108,7 @@ def CandidateData.holds (data : CandidateData) (key : ObjectKey) : Bool :=
 /-- Startup/closure traversal emits each selected physical key once. No byte copy is made. -/
 def CandidateData.selectedSize (data : CandidateData) (keys : List ObjectKey) : Nat × Nat :=
   keys.foldl (fun (bytes, count) key => match data.observe key with
-    | .bytes value => (bytes + value.length, count + 1)
+    | .bytes value => (bytes + value.size, count + 1)
     | _ => (bytes, count)) (0, 0)
 
 private def insertObject (data : CandidateData) (reference : ObjectRef) (bytes : Bytes) :
@@ -121,7 +121,7 @@ private def insertObject (data : CandidateData) (reference : ObjectRef) (bytes :
 
 def CandidateData.putBlob (data : CandidateData) (hash : Hash) (bytes : Bytes) :
     Except ReadError (CandidateData × BlobRef) := do
-  let reference : BlobRef := ⟨hash bytes, bytes.length⟩
+  let reference : BlobRef := ⟨hash bytes, bytes.size⟩
   if ¬ reference.Valid then throw (.corrupt .reference)
   let data ← insertObject data (.blob reference) bytes
   return (data, reference)
@@ -129,7 +129,7 @@ def CandidateData.putBlob (data : CandidateData) (hash : Hash) (bytes : Bytes) :
 def CandidateData.putRecord (data : CandidateData) (hash : Hash) (kind : Kind)
     (payload : Fvapi.Json.Value) : Except ReadError (CandidateData × AnyRecordRef) := do
   let bytes := encodeRecord kind payload
-  let reference : AnyRecordRef := ⟨kind, hash bytes, bytes.length⟩
+  let reference : AnyRecordRef := ⟨kind, hash bytes, bytes.size⟩
   if ¬ reference.Valid then throw (.corrupt .reference)
   let _ ← decodeRecord kind bytes
   let data ← insertObject data (.record reference) bytes

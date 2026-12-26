@@ -114,7 +114,7 @@ def sectionFits (source : DevTransfer.ObsSource) (id : String) (limit chunk : Na
     pagesFrom (rowsOf source chunk name) id total limit 0 total
 
 /-- The longest of `m` and the files' lengths. -/
-def longer (m : Nat) (files : List Inode) : Nat := files.foldl (fun m f => max m f.bytes.length) m
+def longer (m : Nat) (files : List Inode) : Nat := files.foldl (fun m f => max m f.bytes.size) m
 
 /-- The longest file's length over the live, stable and pending images. -/
 def longest (t : ModelTables.Core) : Nat :=

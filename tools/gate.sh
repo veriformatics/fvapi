@@ -101,6 +101,8 @@ tests-u3    lean
 tests-u3b   lean
 tests-store lean
 tests-u4    blind
+tests-u4-native blind-native
+tests-u4n   blind-native
 fsync       lean
 wire        lean
 fuzz-replay lean
@@ -302,6 +304,23 @@ tests_u4() {
     python3 -I -B TestsU4/check_evidence.py "$red" --baseline "$red" || return 1
     python3 -I tests/store/blind.py .lake/build/bin/fvapi \
         --case '^(?!I3-history-1024-to-1025-sealed-blocks-deep-seek$)'
+}
+
+# The same suite on the native backend: the same answers wherever a real directory can give them; the
+# other cases end at the operation that tests/store/native/model-only.tsv names.
+tests_u4_native() {
+    lake build fvapi >/dev/null || return 1
+    FVAPI_NATIVE_DIR="${FVAPI_NATIVE_DIR:-/dev/shm}" python3 -I tests/store/blind.py .lake/build/bin/fvapi --native \
+        --case '^(?!I3-history-1024-to-1025-sealed-blocks-deep-seek$)'
+}
+
+# The blind suite of the native driver + the engine: its own controls (each witness clean, then its plant
+# caught), then every case; what passes is counted, not listed.
+tests_u4n() {
+    local store="${FVAPI_NATIVE_DIR:-/dev/shm}"
+    lake build fvapi fvapi-store-engine-host >/dev/null || return 1
+    FVAPI_NATIVE_DIR="$store" python3 -I -B TestsU4N/suite.py --jobs 4 --controls || return 1
+    FVAPI_NATIVE_DIR="$store" python3 -I -B TestsU4N/suite.py --jobs 4 | awk '!/^PASS /'
 }
 
 # Real external-object lifetime + guard under sanitizers, then the package-boundary filesystem IO.

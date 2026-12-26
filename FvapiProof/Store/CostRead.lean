@@ -1,3 +1,4 @@
+import FvapiProof.Bytes
 import FvapiProof.Store.CostPrint
 
 /-! E-A40 slice 2a (iv): a record read's charge fits `recordReadBound`: the input copy, the
@@ -195,24 +196,24 @@ theorem payload_present {v : Value} {p : Schema} (h : Denotes (envelopeSchema p)
   | _ => simp only [Denotes] at h
 
 /-- After a successful decode: `GenericValue` (print, envelope, `requires`) + `decodePayload`. -/
-theorem generic_payload_le (kind : Kind) (bytes : List UInt8) (value : Value)
-    (hv : decode bytes.toByteArray = .ok value)
-    (hloc : ∀ p : Value, Denotes (payloadSchema kind) p → (canonical p).length ≤ bytes.length →
-      payloadLocalCharge kind p ≤ localBound kind bytes.length) :
+theorem generic_payload_le (kind : Kind) (bytes : ByteArray) (value : Value)
+    (hv : decode bytes = .ok value)
+    (hloc : ∀ p : Value, Denotes (payloadSchema kind) p → (canonical p).length ≤ bytes.size →
+      payloadLocalCharge kind p ≤ localBound kind bytes.size) :
     genericValueCharge bytes value +
         (if GenericValue bytes value then decodePayloadCharge payloadAdmissibleCharge kind value
           else {}) ≤
-      printBound bytes.length + (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.length +
-        headerBound + localBound kind bytes.length := by
+      printBound bytes.size + (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.size +
+        headerBound + localBound kind bytes.size := by
   have hp := print_le hv
-  rw [List.size_toByteArray] at hp
   unfold genericValueCharge
-  by_cases hP : bytes = (print value).data.toList
+  by_cases hP : bytes = print value
   · have hcan : (print value).data.toList = canonical value := FvapiProof.Json.print_exact value
-    have hlen : (canonical value).length = bytes.length := by rw [hP, hcan]
+    have hlen : (canonical value).length = bytes.size := by
+      rw [hP, FvapiProof.Bytes.size_toList, hcan]
     have hS := envelope_combined kind value
     rw [hlen] at hS
-    have hne : ¬ bytes ≠ (print value).data.toList := fun h => h hP
+    have hne : ¬ bytes ≠ print value := fun h => h hP
     simp only [hne, ↓reduceIte]
     by_cases henv : Denotes (envelopeSchema .object) value
     · have hreq := requires_le henv
@@ -225,12 +226,12 @@ theorem generic_payload_le (kind : Kind) (bytes : List UInt8) (value : Value)
       simp only [hnenv, ↓reduceIte]
       obtain ⟨ms, c, rfl, hc⟩ := payload_present henv
       have hfield : field (.obj ms) "payload" = c := by simp [field, hc]
-      have hclen : (canonical c).length ≤ bytes.length := by
+      have hclen : (canonical c).length ≤ bytes.size := by
         have := member_length_le hc
         omega
       have hPA : payloadAdmissibleCharge kind (field (.obj ms) "payload") ≤
           denotesCharge (payloadSchema kind) (field (.obj ms) "payload") +
-            localBound kind bytes.length := by
+            localBound kind bytes.size := by
         unfold payloadAdmissibleCharge
         refine add_le_add' (le_rfl' _) ?_
         split
@@ -259,32 +260,30 @@ theorem generic_payload_le (kind : Kind) (bytes : List UInt8) (value : Value)
       times_objects, times_others, times_bytes] at hp ⊢
     omega
 
-/-- A record's decode: copy, decoder (premise `hdec`), then `generic_payload_le`. -/
+/-- A record's decode: decoder (premise `hdec`), then `generic_payload_le`. -/
 theorem decodeRecord_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.at b.size)
-    (kind : Kind) (bytes : List UInt8)
-    (hloc : ∀ p : Value, Denotes (payloadSchema kind) p → (canonical p).length ≤ bytes.length →
-      payloadLocalCharge kind p ≤ localBound kind bytes.length) :
+    (kind : Kind) (bytes : ByteArray)
+    (hloc : ∀ p : Value, Denotes (payloadSchema kind) p → (canonical p).length ≤ bytes.size →
+      payloadLocalCharge kind p ≤ localBound kind bytes.size) :
     decodeRecordCharge payloadAdmissibleCharge kind bytes ≤
-      toByteArrayCharge bytes.length + decodeRate.at bytes.length + printBound bytes.length +
-        (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.length + headerBound +
-        localBound kind bytes.length := by
-  have hd := hdec bytes.toByteArray
-  rw [List.size_toByteArray] at hd
+      decodeRate.at bytes.size + printBound bytes.size +
+        (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.size + headerBound +
+        localBound kind bytes.size := by
+  have hd := hdec bytes
   unfold decodeRecordCharge
-  dsimp only
   split
-  · calc _ ≤ toByteArrayCharge bytes.length + decodeRate.at bytes.length +
-          (printBound bytes.length +
-            (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.length + headerBound +
-            localBound kind bytes.length) :=
-          add_le_add' (add_le_add' (le_rfl' _) hd) (empty_le _)
+  · calc _ ≤ decodeRate.at bytes.size +
+          (printBound bytes.size +
+            (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.size + headerBound +
+            localBound kind bytes.size) :=
+          add_le_add' hd (empty_le _)
       _ = _ := by ac_rfl
   · next value hv =>
-    calc _ ≤ toByteArrayCharge bytes.length + decodeRate.at bytes.length +
-          (printBound bytes.length +
-            (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.length + headerBound +
-            localBound kind bytes.length) :=
-          add_le_add' (add_le_add' (le_rfl' _) hd) (generic_payload_le kind bytes value hv hloc)
+    calc _ ≤ decodeRate.at bytes.size +
+          (printBound bytes.size +
+            (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.size + headerBound +
+            localBound kind bytes.size) :=
+          add_le_add' hd (generic_payload_le kind bytes value hv hloc)
       _ = _ := by ac_rfl
 
 /-! ### Local rules: counted arrays -/
@@ -561,14 +560,14 @@ theorem decodeRate_base_le (n : Nat) : (⟨4, 4, 160⟩ : Charge) ≤ decodeRate
 
 /-- A record read past the digest: decode + the result object. -/
 theorem recordRead_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.at b.size)
-    (kind : Kind) (bytes : List UInt8) :
+    (kind : Kind) (bytes : ByteArray) :
     decodeRecordCharge payloadAdmissibleCharge kind bytes +
         (match decodeRecord kind bytes with
           | .ok _ => ctorS 1 1
           | .error (.unsupported _) => {}
-          | .error _ => box1) ≤ recordReadBound kind bytes.length := by
+          | .error _ => box1) ≤ recordReadBound kind bytes.size := by
   have hd := decodeRecord_le hdec kind bytes
-    (fun p hp hn => local_le kind p bytes.length hp hn)
+    (fun p hp hn => local_le kind p bytes.size hp hn)
   have hres : (match decodeRecord kind bytes with
       | .ok _ => ctorS 1 1
       | .error (.unsupported _) => {}
@@ -578,10 +577,9 @@ theorem recordRead_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.a
     · exact empty_le _
     · exact le_add_left' _ _
   unfold recordReadBound
-  calc _ ≤ (toByteArrayCharge bytes.length + decodeRate.at bytes.length +
-          printBound bytes.length +
-          (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.length + headerBound +
-          localBound kind bytes.length) + (ctorS 1 1 + box1) := add_le_add' hd hres
+  calc _ ≤ (decodeRate.at bytes.size + printBound bytes.size +
+          (schemaRate (envelopeSchema (payloadSchema kind))).at bytes.size + headerBound +
+          localBound kind bytes.size) + (ctorS 1 1 + box1) := add_le_add' hd hres
     _ = _ := by ac_rfl
 
 /-- A read's charge fits the reference's bound, whatever the source. -/
@@ -607,11 +605,10 @@ theorem readCharge_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.a
       split
       · exact empty_le _
       · next hlen =>
-        have hn : bytes.length = ref.bytes := by
-          by_cases h : bytes.length = ref.bytes
+        have hn : bytes.size = ref.bytes := by
+          by_cases h : bytes.size = ref.bytes
           · exact h
           · exact absurd h hlen
-        rw [hn]
         refine add_le_add' (le_rfl' _) ?_
         split
         · exact empty_le _

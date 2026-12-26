@@ -31,7 +31,7 @@ def metaValue (bytes : Nat) : Value := .object [("id", .str id32), ("bytes", .in
 /-- Running counts over the distinct bodies (exact bytes, borrowed keys): their count, outer
 metadata size and raw bytes. -/
 structure Count where
-  seen : Std.HashSet (List UInt8) := {}
+  seen : Std.HashSet Bytes := {}
   distinct : Nat := 0
   metadata : Nat := 0
   data : Nat := 0
@@ -42,8 +42,8 @@ def image (c : Count) (inode : Inode) : Count :=
   else { c with
     seen := c.seen.insert inode.bytes
     distinct := c.distinct + 1
-    metadata := c.metadata + printSize (metaValue inode.bytes.length)
-    data := c.data + inode.bytes.length }
+    metadata := c.metadata + printSize (metaValue inode.bytes.size)
+    data := c.data + inode.bytes.size }
 
 /-- Printed size of an array from its elements' size sum + count (no element list built). -/
 def arrSize (sum count : Nat) : Nat := if count = 0 then 2 else sum + count + 1

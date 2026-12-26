@@ -19,11 +19,13 @@ theorem world_from (w : World) : Convert.world (fromWorld w) = w := by
   simp only [Convert.world, fromWorld]
   congr 1
   · funext ref
+    have back : ∀ held : Option Bytes, (held.map fromBytes).map toBytes = held :=
+      fun held => by cases held <;> rfl
     cases ref with
-    | blob b => rfl
+    | blob b => exact back _
     | record r =>
       simp only [Convert.objectBack, toObjectRef, FvapiProof.Store.Formats.model_record,
-        FvapiProof.Store.Formats.record_roundtrip_spec]
+        FvapiProof.Store.Formats.record_roundtrip_spec, back]
   · funext r
     simp only [FvapiProof.Store.Formats.model_record,
       FvapiProof.Store.Formats.record_roundtrip_spec]

@@ -72,7 +72,7 @@ theorem insert_object_observe (before after : CandidateData) (reference : Object
 
 theorem put_blob_observe (before after : CandidateData) (hash : Hash) (bytes : Bytes)
     (reference : BlobRef) (stored : before.putBlob hash bytes = .ok (after, reference))
-    (key : ObjectKey) : reference = ⟨hash bytes, bytes.length⟩ ∧
+    (key : ObjectKey) : reference = ⟨hash bytes, bytes.size⟩ ∧
       after.observe key = if key = objectKey (.blob reference) then .bytes bytes
         else before.observe key := by
   unfold CandidateData.putBlob at stored
@@ -83,10 +83,10 @@ theorem put_blob_observe (before after : CandidateData) (hash : Hash) (bytes : B
       .ok (after, reference) at stored
     cases stored
   next valid =>
-    change (Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.length⟩) bytes).map
-      (fun result => (result, (⟨hash bytes, bytes.length⟩ : BlobRef))) =
+    change (Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.size⟩) bytes).map
+      (fun result => (result, (⟨hash bytes, bytes.size⟩ : BlobRef))) =
       .ok (after, reference) at stored
-    cases inserted : Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.length⟩) bytes with
+    cases inserted : Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.size⟩) bytes with
     | error error => rw [inserted] at stored; cases stored
     | ok result =>
       rw [inserted] at stored
@@ -100,7 +100,7 @@ theorem put_record_observe (before after : CandidateData) (hash : Hash) (kind : 
     (payload : Value) (reference : AnyRecordRef)
     (stored : before.putRecord hash kind payload = .ok (after, reference)) (key : ObjectKey) :
     let bytes := encodeRecord kind payload
-    reference = ⟨kind, hash bytes, bytes.length⟩ ∧
+    reference = ⟨kind, hash bytes, bytes.size⟩ ∧
       after.observe key = if key = objectKey (.record reference) then .bytes bytes
         else before.observe key := by
   dsimp only
@@ -114,17 +114,17 @@ theorem put_record_observe (before after : CandidateData) (hash : Hash) (kind : 
   next valid =>
     change Except.bind (decodeRecord kind (encodeRecord kind payload)) (fun _ =>
       (Fvapi.Store.insertObject before
-        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
         (encodeRecord kind payload)).map (fun result =>
           (result, (⟨kind, hash (encodeRecord kind payload),
-            (encodeRecord kind payload).length⟩ : AnyRecordRef)))) =
+            (encodeRecord kind payload).size⟩ : AnyRecordRef)))) =
       .ok (after, reference) at stored
     cases decoded : decodeRecord kind (encodeRecord kind payload) with
     | error error => rw [decoded] at stored; cases stored
     | ok value =>
       simp only [decoded, Except.bind] at stored
       cases inserted : Fvapi.Store.insertObject before
-          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
           (encodeRecord kind payload) with
       | error error => rw [inserted] at stored; cases stored
       | ok result =>

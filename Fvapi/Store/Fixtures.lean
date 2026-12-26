@@ -36,7 +36,7 @@ def currentBytes : Bytes := encodeCurrent (current genesisReference)
 def currentAddress : Digest :=
   ⟨"29109f09a8787570b5a50c1a7140fda55abdfd0c390bd2ab804c8b9d486e7b12"⟩
 
-def binaryBlob : Bytes := [0x00, 0xff, 0x0a]
+def binaryBlob : Bytes := ⟨#[0x00, 0xff, 0x0a]⟩
 def binaryAddress : Digest :=
   ⟨"712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50"⟩
 

@@ -34,9 +34,9 @@ def refValidCharge : ObjectRef → Charge
 /-- `objectKey` (Objects.c): one `ObjectKey` (digest + space byte). -/
 def objectKeyCharge : Charge := ctorS 1 1
 
-/-- `List.toByteArray` (Init): `push` from the shared empty array, each growth a copy at
+/-- A byte buffer grown to `n` bytes by `push` from the shared empty array, each growth a copy at
 capacity 2(cap + 1): 2, 6, 14, … (24 B header each). -/
-def toByteArrayCharge (n : Nat) : Charge := go 0 0
+def bufferCharge (n : Nat) : Charge := go 0 0
 where
   /-- `cap` = current capacity, `held` = bytes pushed so far (`held ≤ cap`). -/
   go (cap held : Nat) : Charge :=
@@ -56,10 +56,10 @@ def pushes (buf : Buf) (u : Nat) : Nat → Charge × Buf
     let (rest, last) := pushes mid u k
     (first + rest, last)
 
-/-- `Fvapi.Store.sha256 bytes` = `hex (sha256 bytes.toByteArray)`: the input copy, the shim's
-32-byte output (`lean_alloc_sarray(1, 32, 32)`: 56 B), and `hex`'s 64 ASCII pushes from `""`. -/
-def sha256Charge (n : Nat) : Charge :=
-  toByteArrayCharge n + heap 56 + (pushes emptyBuf 1 64).1
+/-- `Fvapi.Store.sha256 bytes` = `hex (sha256 bytes)`: the shim's 32-byte output
+(`lean_alloc_sarray(1, 32, 32)`: 56 B), and `hex`'s 64 ASCII pushes from `""`; the input is read in
+place. -/
+def sha256Charge : Charge := heap 56 + (pushes emptyBuf 1 64).1
 
 /-- `CandidateData.observe` (Candidates.c): the `objectAddress` pair, then the tree lookup's
 `some`, reused in place as `SourceRead.bytes` on a hit. -/

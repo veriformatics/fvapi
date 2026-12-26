@@ -1,0 +1,1 @@
+{"format":"fvapi.store.v1","kind":"row-origin","payload":{"caller_id":"founder","created_ms":0,"id":"006269e0d37f2a74de452e6b43800800","keys":{},"origin":"request","request":{"bytes":581,"kind":"request-record","sha256":"a8fee8120c4984c906cba658c7045f33d2ee4ce237848c9150192e409cc3a60f"},"statement":"retained original request"},"requires":[],"version":1}

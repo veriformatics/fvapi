@@ -27,7 +27,7 @@ theorem pageSnapshotExactOfRead (bridge : SnapshotBridge) (hash : Hash) (limits 
   have actual : SnapshotPage hash limits policy snapshot query position limit budget size
       (FvapiSpec.StoreModel.pageSnapshot bridge hash limits select snapshot query position limit
         budget size) := by
-    cases selected : Fvapi.Store.readSnapshot (fun bytes => fromDigest (hash bytes))
+    cases selected : Fvapi.Store.readSnapshot (fun bytes => fromDigest (hash (toBytes bytes)))
         (fromLimits limits) (fromCollectionSelector select) (fromSnapshotData bridge snapshot)
         (fromQuery query) with
     | error error =>

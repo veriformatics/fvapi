@@ -55,18 +55,18 @@ private def allowPolicy : OwnerPolicy where
 
 private def stored (kind : Kind) (payload : Value) : AnyRecordRef × Bytes :=
   let bytes := encodeRecord kind payload
-  (⟨kind, sha256 bytes, bytes.length⟩, bytes)
+  (⟨kind, sha256 bytes, bytes.size⟩, bytes)
 
 private def requestInput (auditCaller : String := "founder") (omitRow : Bool := false) :
     CheckedInput := Id.run do
   let state : State := {
     store := sampleId '0', founder := "founder", generation := 0, counters := {} }
   let rowId := sampleId 'a'
-  let empty : BlobRef := ⟨sha256 [], 0⟩
-  let captures := "{}".toUTF8.data.toList
-  let capturesRef : BlobRef := ⟨sha256 captures, captures.length⟩
-  let body := (Fvapi.Json.print (.object [("statement", .str "synthetic")])).data.toList
-  let bodyRef : BlobRef := ⟨sha256 body, body.length⟩
+  let empty : BlobRef := ⟨sha256 .empty, 0⟩
+  let captures := "{}".toUTF8
+  let capturesRef : BlobRef := ⟨sha256 captures, captures.size⟩
+  let body := Fvapi.Json.print (.object [("statement", .str "synthetic")])
+  let bodyRef : BlobRef := ⟨sha256 body, body.size⟩
   let content := Value.object [("caller_id", .str "founder"), ("route", .str "request"),
     ("body_mode", .str "json"), ("captures", blobValue capturesRef), ("query", blobValue empty),
     ("body", blobValue bodyRef)]
@@ -94,7 +94,7 @@ private def requestInput (auditCaller : String := "founder") (omitRow : Bool := 
     | .row _ _ _ => rowRef
     | _ => ⟨.challenge, digest '0', 1⟩
   let objects : List (ObjectKey × Bytes) := [
-    (objectKey (.blob empty), []), (objectKey (.blob capturesRef), captures),
+    (objectKey (.blob empty), .empty), (objectKey (.blob capturesRef), captures),
     (objectKey (.blob bodyRef), body), (objectKey (.record contentRef), contentBytes),
     (objectKey (.record auditRef), auditBytes), (objectKey (.record originRef), originBytes)] ++
     (if omitRow then [] else [(objectKey (.record rowRef), rowBytes)])
@@ -163,16 +163,16 @@ def main : IO Unit := do
     | some (path, found) => path.length = 2 ∧ found = block 1025
     | none => false)
   expect "history_seek_outside" ((seek root 1026).isNone)
-  let node : Inode := ⟨41, 1, .regular, [65, 66, 67]⟩
+  let node : Inode := ⟨41, 1, .regular, ⟨#[65, 66, 67]⟩⟩
   let pending ← requireOk "file_create" (step basePersistence (.create node))
-  let tornImage : Image := ⟨[{ node with bytes := [65] }], []⟩
+  let tornImage : Image := ⟨[{ node with bytes := ⟨#[65]⟩ }], []⟩
   expect "persistence_torn_prefix" (crashImage pending tornImage)
   expect "persistence_reject_foreign_byte" (!crashImage pending
-    ⟨[{ node with bytes := [255] }], []⟩)
+    ⟨[{ node with bytes := ⟨#[255]⟩ }], []⟩)
   let synced ← requireOk "file_sync" (step pending (.syncFile 41))
   expect "persistence_barrier_exact" (!crashImage synced tornImage ∧
     crashImage synced ⟨[node], []⟩)
-  let operation : PendingOperation := ⟨"batch", none, some 0, [], []⟩
+  let operation : PendingOperation := ⟨"batch", none, some 0, [], .empty⟩
   let paused ← requireOk "pause"
     (pause pending operation ⟨"after.create_file", "current_temp", 1⟩ 1)
   expect "pause_frozen" (observePause paused = pending)
@@ -181,8 +181,8 @@ def main : IO Unit := do
     resumed.persistence = pending ∧ resumed.skipReachedHook = true)
   expect "continue_wrong_stop" (continuePause paused 2 = .error .wrongStop)
   expect "crash_chosen_after_pause" (crashPause paused 1 tornImage = .ok tornImage)
-  let blobBytes : Bytes := [0, 255, 10]
-  let blobRef : ObjectRef := .blob ⟨sha256 blobBytes, blobBytes.length⟩
+  let blobBytes : Bytes := ⟨#[0, 255, 10]⟩
+  let blobRef : ObjectRef := .blob ⟨sha256 blobBytes, blobBytes.size⟩
   let observed : ObjectObservations := fun key =>
     if key = objectKey blobRef then .bytes blobBytes else .missing
   let (loaded, reads) := visitList sha256 observed [] [blobRef, blobRef]
@@ -205,19 +205,19 @@ def main : IO Unit := do
   expect "traversal_invalid_before_read" (rejected = .error (.corrupt .reference) ∧ reads = [])
   let constantHash : Hash := fun _ => digest '0'
   let draft := cyclicRecord 1
-  let draft := cyclicRecord draft.length
-  let cycleBytes := cyclicRecord draft.length
-  expect "traversal_cycle_fixture_length" (cycleBytes.length = draft.length)
-  let root : ObjectRef := .record ⟨.historyNode, digest '0', cycleBytes.length⟩
+  let draft := cyclicRecord draft.size
+  let cycleBytes := cyclicRecord draft.size
+  expect "traversal_cycle_fixture_length" (cycleBytes.size = draft.size)
+  let root : ObjectRef := .record ⟨.historyNode, digest '0', cycleBytes.size⟩
   let (rejected, reads) := visitList constantHash (fun _ => .bytes cycleBytes) [] [root]
   expect "traversal_cycle" (rejected = .error (.corrupt .graph) ∧ reads = [objectKey root])
   let shortCycle := cyclicRecord 1
-  let shortRoot : ObjectRef := .record ⟨.historyNode, digest '0', shortCycle.length⟩
+  let shortRoot : ObjectRef := .record ⟨.historyNode, digest '0', shortCycle.size⟩
   let (rejected, _) := visitList constantHash (fun _ => .bytes shortCycle) [] [shortRoot]
   expect "traversal_length_before_cycle" (rejected = .error (.corrupt .length))
-  let wrongKind := cyclicRecord draft.length .segment
-  let wrongRoot : ObjectRef := .record ⟨.historyNode, digest '0', wrongKind.length⟩
-  let wrongKind := cyclicRecord wrongKind.length .segment
+  let wrongKind := cyclicRecord draft.size .segment
+  let wrongRoot : ObjectRef := .record ⟨.historyNode, digest '0', wrongKind.size⟩
+  let wrongKind := cyclicRecord wrongKind.size .segment
   let (rejected, _) := visitList constantHash (fun _ => .bytes wrongKind) [] [wrongRoot]
   expect "traversal_kind_before_cycle" (rejected = .error (.corrupt .expectedKind))
   expect "selected_orphan_refused" (selectedReadPermission [] blobRef =
@@ -227,11 +227,11 @@ def main : IO Unit := do
   expect "selected_namespace_digest" (selectedReadPermission [objectKey blobRef] shorter = .ok ())
   expect "selected_wrong_namespace" (selectedReadPermission [objectKey blobRef]
     (.record ⟨.challenge, blobRef.digest, 3⟩) = .error (.semantic .callerReference))
-  let unsupportedBytes := (Fvapi.Json.print (.object [("format", .str "fvapi.store.v1"),
+  let unsupportedBytes := Fvapi.Json.print (.object [("format", .str "fvapi.store.v1"),
     ("kind", .str "challenge"), ("version", .int 2), ("requires", .arr []),
-    ("payload", .object [])])).data.toList
+    ("payload", .object [])])
   let unsupported : ObjectRef := .record ⟨.challenge, sha256 unsupportedBytes,
-    unsupportedBytes.length⟩
+    unsupportedBytes.size⟩
   let later : ObjectRef := .blob ⟨digest '0', 3⟩
   let observations : ObjectObservations := fun key =>
     if key = objectKey unsupported then .bytes unsupportedBytes else .bytes blobBytes
@@ -286,10 +286,10 @@ def main : IO Unit := do
   expect "prepared_failure_no_data" (refused failed.1 (.object (.corrupt .payload)) ∧
     failed.2.objectCount = candidate.objectCount)
   let (constantData, _) ← requireOk "candidate_constant"
-    (({} : CandidateData).putBlob constantHash [1])
-  let equal ← requireOk "candidate_equal" (constantData.putBlob constantHash [1])
+    (({} : CandidateData).putBlob constantHash ⟨#[1]⟩)
+  let equal ← requireOk "candidate_equal" (constantData.putBlob constantHash ⟨#[1]⟩)
   expect "candidate_equal_reuse" (equal.1.objectCount = 1 ∧ equal.1.byteCount = 1)
-  expect "candidate_unequal_refused" (match constantData.putBlob constantHash [2] with
+  expect "candidate_unequal_refused" (match constantData.putBlob constantHash ⟨#[2]⟩ with
     | .error (.corrupt .graph) => true
     | _ => false)
   let (differentSpace, _) ← requireOk "candidate_record_namespace"
@@ -447,7 +447,8 @@ def main : IO Unit := do
   let cut := ModelIO.Cut.mk "after.create_file" 2 (some "current_temp")
   let paused ← requireOk "model_writer_pause" (ModelIO.run { publication with cut := some cut })
   expect "model_writer_pause_new_inode" (paused.stopped.isSome ∧
-    sourceFromImage 1 paused.persistence.project.live (".fvapi-tmp-" ++ sampleId 'a') = .bytes [])
+    sourceFromImage 1 paused.persistence.project.live (".fvapi-tmp-" ++ sampleId 'a') =
+      .bytes .empty)
   let some again ← requireOk "model_pause_observation"
     (ModelObserve.encode (paused.map ModelTables.Tables.project)) |
     throw (IO.userError "store-model: model_pause_observation_inline_fit")

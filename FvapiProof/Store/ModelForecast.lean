@@ -38,13 +38,15 @@ def view : Segment → View
 
 theorem failedReply_header (s₁ s₂ : State) (p : Deferred) (m : Machine)
     (f : Fvapi.Store.RuntimeError) (hroot : s₁.root = s₂.root) (hqueue : s₁.queue = s₂.queue) :
-    (failedReply s₁ p m f).map Response.header = (failedReply s₂ p m f).map Response.header := by
+    (failedReply s₁ p m f).map ResponseOf.header =
+      (failedReply s₂ p m f).map ResponseOf.header := by
   simp only [failedReply, hroot, hqueue]
   cases failedHeader p m f (if m.installed = true then p.target.root else s₂.root) s₂.queue with
   | error e => rfl
   | ok v =>
     obtain ⟨header, queue⟩ := v
-    rfl
+    simp only [bind, Except.bind]
+    split <;> rfl
 
 theorem runSegment_view (s₁ s₂ : State) (hroot : s₁.root = s₂.root)
     (hqueue : s₁.queue = s₂.queue) : ∀ (n : Nat) (p : Deferred) (m : Machine),
@@ -54,7 +56,7 @@ theorem runSegment_view (s₁ s₂ : State) (hroot : s₁.root = s₂.root)
   | zero => intro p m; rfl
   | succ n ih =>
     intro p m
-    simp only [runSegment]
+    simp only [runSegment, Fvapi.Store.ModelIO.waits_model, Bool.false_eq_true, ↓reduceIte]
     split
     · rfl
     · rfl
@@ -92,8 +94,8 @@ theorem failedReply_pending {s : State} {p : Deferred} {m : Machine}
   | ok v =>
     obtain ⟨header, queue⟩ := v
     rw [hfh] at h
-    cases h
-    rfl
+    simp only [bind, Except.bind] at h
+    split at h <;> cases h <;> rfl
 
 theorem runSegment_final_pending (s : State) : ∀ (n : Nat) (p : Deferred) (m : Machine)
     (r : Response), runSegment n s p m = .ok (.final r) → r.state.pending = none := by
@@ -102,7 +104,7 @@ theorem runSegment_final_pending (s : State) : ∀ (n : Nat) (p : Deferred) (m :
   | zero => intro p m r h; cases h
   | succ n ih =>
     intro p m r h
-    simp only [runSegment] at h
+    simp only [runSegment, Fvapi.Store.ModelIO.waits_model, Bool.false_eq_true, ↓reduceIte] at h
     split at h
     · cases h
     · cases h

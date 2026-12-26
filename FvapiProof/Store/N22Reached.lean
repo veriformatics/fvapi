@@ -27,14 +27,14 @@ theorem modelReached_unique (shape : FvapiSpec.Store.Formats.Sha256Output32)
 
 /-- Two live inodes with id 7, bytes differ, no windows (an owned raw value). -/
 def twin : Persistence :=
-  ⟨⟨[⟨7, 1, .regular, [1]⟩, ⟨7, 1, .regular, [2]⟩], []⟩, [], [],
+  ⟨⟨[⟨7, 1, .regular, ⟨#[1]⟩⟩, ⟨7, 1, .regular, ⟨#[2]⟩⟩], []⟩, [], [],
     ⟨false, none, none, false, false⟩, 0, 0, 0⟩
 
 /-- Negative witness: the tables of a raw duplicate keep both entries in order (exact projection)
 and answer the first on lookup, yet are not `Singletons`. -/
 theorem twin_witness :
     (Core.ofPersistence twin).project = twin ∧ ¬ Singletons (Core.ofPersistence twin) ∧
-      (Core.ofPersistence twin).inode 7 = some ⟨7, 1, .regular, [1]⟩ := by
+      (Core.ofPersistence twin).inode 7 = some ⟨7, 1, .regular, ⟨#[1]⟩⟩ := by
   have owned : VersionsOwned twin := by
     intro w inside
     simp [twin] at inside
@@ -119,7 +119,7 @@ theorem importFixture_model {st : DevRuntime.State} {config : DevConfig.Config}
     {frame : DevProtocol.Frame} {r : DevRuntime.Response}
     (ran : Fvapi.Store.DevRuntime.importFixture .model st config frame = .ok r)
     (accepted : textAt r.header "decision" = "ok") :
-    ∃ fx m, DevFixture.decode frame.header frame.attachments = .ok fx ∧
+    ∃ used fx m, DevFixture.decode frame.header frame.attachments used = .ok fx ∧
       r.state.model = some m ∧ m.persistence.project = fx.1 ∧ RuntimeInv m.persistence.core := by
   unfold Fvapi.Store.DevRuntime.importFixture at ran
   exits
@@ -135,8 +135,8 @@ theorem importFixture_model {st : DevRuntime.State} {config : DevConfig.Config}
          | (rw [show (Fvapi.Store.DevRuntime.invalid st "import").header =
               DevRender.error "import" (.semantic .invalid) from rfl, error_decision] at accepted
             exact absurd accepted (by decide))
-         | (have dec := ‹DevFixture.decode _ _ = .ok _›
-            exact ⟨_, _, dec, rfl, (FvapiProof.Store.N22Fixture.import_runtime dec).2,
+         | (have dec := ‹DevFixture.decode _ _ _ = .ok _›
+            exact ⟨_, _, _, dec, rfl, (FvapiProof.Store.N22Fixture.import_runtime dec).2,
               (FvapiProof.Store.N22Fixture.import_runtime dec).1⟩))
 
 end FvapiProof.Store.N22Reached

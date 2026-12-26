@@ -331,7 +331,7 @@ theorem owned_le (selected : List ObjectKey) (data : CandidateData) (keys : List
   · rw [Fvapi.Store.DevBudget.sourceBytes]
     split
     next bytes hobs =>
-      simp only [hobs, sourceHeld, add_bytes, times_bytes, cell, ctor]
+      simp only [hobs, sourceHeld, add_bytes, libc]
       omega
     next => exact Nat.zero_le _
 

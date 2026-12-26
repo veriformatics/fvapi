@@ -6,7 +6,7 @@ import Std.Data.HashSet
 
 /-! E-A40 C2 μ-unit input charge: what an active batch carries in at entry — the decoded frame
 header (commands = its sub-values: aliases, never copies), each referenced non-resident staged
-source (its `List UInt8` backing + its staging-map entry) and the E-A19 reference overhead per
+source (its packed buffer + its staging-map entry) and the E-A19 reference overhead per
 observed key. Per JSON node the charge is the columnwise max of the decoder-held μ (`CostJson`
 layout; strings at the push model's capacity bound) and the legacy `DevBudget.retainedBytes`
 constant, so it bounds both. Decode transients (they die inside `readFrame`), queue input,
@@ -52,10 +52,10 @@ end
 
 def valueHeld : Value → Charge := valueHeldWith strHeld
 
-/-- A staged source of `m` bytes in `CandidateData.objects`: its `List UInt8` cells (boxed
-`UInt8` ⇒ 24 B per byte), the map node, the `ObjectAddress` pair and the 64-char hex digest at
-push capacity 2·(65 + 5). -/
-def sourceHeld (m : Nat) : Charge := times m cell + treeNode + pair + stringObj 140
+/-- A staged source of `m` bytes in `CandidateData.objects`: its packed buffer (24 B header, 1 B a
+byte), the map node, the `ObjectAddress` pair and the 64-char hex digest at push capacity
+2·(65 + 5). -/
+def sourceHeld (m : Nat) : Charge := libc (24 + m) + treeNode + pair + stringObj 140
 
 /-- E-A19 reference overhead per observed key = the legacy constant (a coefficient, no
 allocation). -/
@@ -84,7 +84,7 @@ def sourcesHeld (selected : List ObjectKey) (data : CandidateData) (keys : List 
   sum (keys.map fun key =>
     if resident.contains key then {} else
       match data.observe key with
-      | .bytes bytes => sourceHeld bytes.length
+      | .bytes bytes => sourceHeld bytes.size
       | _ => {})
 
 /-- The batch reservation's carried input over the pre-batch staged `data` (computable

@@ -2,7 +2,7 @@ import FvapiProof.Store.G4Model
 
 open private Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.emit
   Fvapi.Store.ModelIO.perform Fvapi.Store.ModelIO.fillEntropy
-  Fvapi.Store.ModelIO.openDescription Fvapi.Store.ModelIO.retireDescription
+  Fvapi.Store.ModelIO.openDescription
   from Fvapi.Store.ModelIO
 
 /-! Store walks G4 (driver transport), model backend, the machine laws (`G4Model.MachineLaws`):
@@ -21,7 +21,8 @@ local macro "frame_close" : tactic => `(tactic| (
   exact frame_ok frameBase rfl rfl rfl rfl rfl rfl rfl rfl (by
     first
       | exact frameBase.persistence
-      | exact FvapiProof.Store.N22Unique.tables_withLock_runtime frameBase.persistence _)))
+      | exact FvapiProof.Store.N22Unique.tables_withLock_runtime frameBase.persistence _
+      | exact FvapiProof.Store.N22Unique.tables_withRoot_runtime frameBase.persistence _)))
 
 set_option hygiene false in
 /-- `frame_close`, the entropy fields allowed to become valid values (`none`, `unavailable`). -/
@@ -30,7 +31,8 @@ local macro "machine_close" : tactic => `(tactic| (
   refine frame_ok' frameBase rfl rfl rfl rfl ?_ ?_ rfl rfl (by
     first
       | exact frameBase.persistence
-      | exact FvapiProof.Store.N22Unique.tables_withLock_runtime frameBase.persistence _)
+      | exact FvapiProof.Store.N22Unique.tables_withLock_runtime frameBase.persistence _
+      | exact FvapiProof.Store.N22Unique.tables_withRoot_runtime frameBase.persistence _)
   · first
       | exact frameBase.lastFact
       | (intro _ found; cases found; done)
@@ -152,7 +154,7 @@ theorem safe_bind {α β : Type} {post : β → Prop} {x : Except ModelIO.Failur
     | usage _ => exact h
 
 
-theorem emit_safe {m : ModelIO.Machine} {hook role : String} {event : Fvapi.Json.Value}
+theorem emit_safe {m : ModelIO.Machine} {hook role : String} {event : Unit → Fvapi.Json.Value}
     (ok : MachineOK m) : Safe MachineOK (Fvapi.Store.ModelIO.emit m hook role event) := by
   unfold Fvapi.Store.ModelIO.emit
   wp
@@ -319,7 +321,7 @@ theorem safe_bind_machine {β : Type} {post : β → Prop} {x : Except ModelIO.F
 section Action
 
 open private Fvapi.Store.ModelIO.callFailure Fvapi.Store.ModelIO.closeFailed
-  Fvapi.Store.ModelIO.updateCount Fvapi.Store.ModelIO.callName from Fvapi.Store.ModelIO
+  Fvapi.Store.ModelIO.updateCount from Fvapi.Store.ModelIO
 
 theorem closeFailed_ok {m : ModelIO.Machine} {call : ModelIO.Call} (ok : MachineOK m) :
     MachineOK (Fvapi.Store.ModelIO.closeFailed m call) := by
@@ -339,6 +341,8 @@ theorem callFailure_ok {m : ModelIO.Machine} {call : ModelIO.Call} {callId count
   all_goals (first | machine_close | skip)
 
 open private Fvapi.Store.ModelIO.executeStart Fvapi.Store.ModelIO.executeResult
+  Fvapi.Store.ModelIO.callProgress Fvapi.Store.ModelIO.reusedFile Fvapi.Store.ModelIO.selectRoot
+  Fvapi.Store.ModelIO.stepped
   from Fvapi.Store.ModelIO
 
 theorem executeStart_safe {b : ModelIO.Machine} {call : ModelIO.Call} (ok : MachineOK b) :
@@ -349,32 +353,58 @@ theorem executeStart_safe {b : ModelIO.Machine} {call : ModelIO.Call} (ok : Mach
     | machine_close
     | exact consume_ok ok
 
-theorem executeResult_ok {b : ModelIO.Machine} {faults : ModelFaults.State} {call : ModelIO.Call}
+theorem executeResult_ok {b : ModelIO.Machine} {call : ModelIO.Call}
     {injected : Option ModelFaults.Result} {after : ModelIO.Machine} {v : Nat} (ok : MachineOK b)
-    (ran : Fvapi.Store.ModelIO.executeResult { b with faults := faults } call injected =
-      .ok (after, v)) : MachineOK after := by
-  have selected : MachineOK { b with faults := faults } :=
-    frame_ok ok rfl rfl rfl rfl rfl rfl rfl rfl ok.persistence
+    (ran : Fvapi.Store.ModelIO.executeResult b call injected = .ok (after, v)) :
+    MachineOK after := by
   unfold Fvapi.Store.ModelIO.executeResult at ran
   split at ran
   all_goals first
     | (cases ran; done)
-    | exact perform_ok selected ran
+    | exact perform_ok ok ran
 
 set_option backward.split false in
+theorem issue_safe {m : ModelIO.Machine} {call : ModelIO.Call} {role : String}
+    (ok : MachineOK m) : Safe (fun p => MachineOK p.1) (ModelIO.issue m call role) := by
+  unfold ModelIO.issue
+  apply safe_bind_machine
+  · exact executeStart_safe (frame_ok ok rfl rfl rfl rfl rfl rfl rfl rfl ok.persistence)
+  intro b hb
+  wp
+  all_goals machine_close
+
+theorem callProgress_ok {m : ModelIO.Machine} {call : ModelIO.Call} {callId count : Nat}
+    {role : String} {value : Nat} (ok : MachineOK m) :
+    MachineOK (Fvapi.Store.ModelIO.callProgress m call callId count role value) := by
+  unfold Fvapi.Store.ModelIO.callProgress
+  simp only [Id.run]
+  repeat' (first | split | (dsimp only))
+  all_goals machine_close
+
+theorem settle_ok {before : ModelIO.Machine} {call : ModelIO.Call} {callId count : Nat}
+    {role : String} {result : Except RuntimeError (ModelIO.Machine × Nat)}
+    (ok : MachineOK before) (answered : ∀ after v, result = .ok (after, v) → MachineOK after) :
+    MachineOK (ModelIO.settle before call callId count role result) := by
+  unfold ModelIO.settle
+  split
+  · exact callFailure_ok ok
+  · rename_i after v
+    have done := answered after v rfl
+    exact callProgress_ok (frame_ok done rfl rfl rfl rfl rfl rfl rfl rfl done.persistence)
+
 theorem execute_safe {m : ModelIO.Machine} {call : ModelIO.Call} {callId count : Nat}
     {role : String} (ok : MachineOK m) :
     Safe MachineOK (Fvapi.Store.ModelIO.action m (.execute call callId count role)) := by
   unfold Fvapi.Store.ModelIO.action
   dsimp only
-  apply safe_bind_machine
-  · exact executeStart_safe (frame_ok ok rfl rfl rfl rfl rfl rfl rfl rfl ok.persistence)
-  intro b hb
-  wp
-  all_goals first
-    | exact callFailure_ok (frame_ok hb rfl rfl rfl rfl rfl rfl rfl rfl hb.persistence)
-    | (have performed := executeResult_ok hb ‹_›; machine_close)
-    | machine_close
+  have issued := issue_safe (call := call) (role := role) ok
+  cases ran : ModelIO.issue m call role with
+  | error e =>
+    rw [ran] at issued
+    exact safe_bind (by cases e <;> exact issued)
+  | ok p =>
+    rw [ran] at issued
+    exact safe_pure (settle_ok issued fun after v found => executeResult_ok issued found)
 
 open Fvapi.Store.Startup in
 /-- `startupNext`: a `.need` keeps the suspended startup tracking `startup` (stepwise soundness);
@@ -383,6 +413,7 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
     Safe MachineOK (Fvapi.Store.ModelIO.action m .startupNext) := by
   unfold Fvapi.Store.ModelIO.action
   dsimp only
+  rw [show ModelIO.World.hash ModelTables.Tables = sha256 from rfl]
   cases acqIs : m.acquisition with
   | none =>
     dsimp only
@@ -468,12 +499,43 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
           exact FvapiProof.Store.G4Model.startup_rootInv
             (Eq.symm (Eq.trans here (tracks observed0 agree0)))
 
+theorem reused_safe {m : ModelIO.Machine} {path : String}
+    {post : ModelIO.Description × ModelIO.Facts → Prop} (ok : MachineOK m) (any : ∀ p, post p) :
+    Safe post (ModelIO.World.reused m path) := by
+  show Safe post (Fvapi.Store.ModelIO.reusedFile m path)
+  unfold Fvapi.Store.ModelIO.reusedFile
+  wp
+  all_goals first
+    | exact ok
+    | exact any _
+
+theorem stepped_ok {m : ModelIO.Machine} {t : ModelTables.Tables} {op : PersistenceOp}
+    (ok : MachineOK m) (ran : Fvapi.Store.ModelIO.stepped m.persistence op = .ok t) :
+    MachineOK { m with persistence := t } := by
+  refine transition_ok (op := op) ok ?_
+  unfold Fvapi.Store.ModelIO.stepped at ran
+  unfold Fvapi.Store.ModelIO.transition
+  cases took : ModelIO.ModelStore.step m.persistence op with
+  | error e => rw [took] at ran; cases ran
+  | ok p => rw [took] at ran; cases ran; rfl
+
+theorem selectRoot_ok {m : ModelIO.Machine} {t : ModelTables.Tables} {initial : Bool}
+    {generation : RecordRef .generation} {number : Nat} (ok : MachineOK m)
+    (ran : ModelIO.World.selectRoot m.persistence initial generation number = .ok t) :
+    MachineOK { m with persistence := t } := by
+  change Fvapi.Store.ModelIO.selectRoot m.persistence initial generation number = .ok t at ran
+  unfold Fvapi.Store.ModelIO.selectRoot at ran
+  split at ran
+  · exact stepped_ok ok ran
+  · cases ran
+
 set_option hygiene false in
 /-- Leaves of the remaining instructions: frames, transitions, CURRENT/object captures. -/
 local macro "action_close" : tactic => `(tactic| (
   first
     | machine_close
-    | (have moved := transition_ok ok ‹_›; machine_close)
+    | (have moved := stepped_ok ok ‹_›; machine_close)
+    | (have moved := selectRoot_ok ok ‹_›; machine_close)
     | exact ⟨ok.ids, ok.cursors, ok.temporaries, ok.instances, ok.lastFact, ok.entropyActive,
         ok.openedRoot, fun _ found => (by
           cases found
@@ -491,6 +553,11 @@ theorem action_safe {m : ModelIO.Machine} {i : ModelIO.Instruction} (ok : Machin
   cases i with
   | execute call callId count role => exact execute_safe ok
   | startupNext => exact startupNext_safe ok
+  | equalBytes path bytes =>
+    unfold Fvapi.Store.ModelIO.action
+    refine safe_bind (reused_safe ok fun p => ?_)
+    wp
+    all_goals exact ok
   | _ =>
     unfold Fvapi.Store.ModelIO.action
     dsimp only
@@ -523,6 +590,7 @@ theorem runSteps_safe (fuel : Nat) :
 
 theorem run_safe {m : ModelIO.Machine} (ok : MachineOK m) : Safe MachineOK (ModelIO.run m) := by
   unfold ModelIO.run
+  rw [show ModelIO.World.external ModelTables.Tables = false from rfl]
   exact runSteps_safe _ ok
 
 /-- G4 model backend: the machine laws hold for the shipped interpreter. -/

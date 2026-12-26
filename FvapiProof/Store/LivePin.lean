@@ -4,8 +4,7 @@ import Fvapi.Store.Read
 
 open private Fvapi.Store.objectCompare Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
-open private Fvapi.Store.viewCharge Fvapi.Store.emitBoundPage Fvapi.Store.cursorPageValue
-  from Fvapi.Store.Read
+open private Fvapi.Store.viewCharge Fvapi.Store.emitBoundPage from Fvapi.Store.Read
 
 /-! Store walks SW-K1 pins: the frozen read side (d5e6fa2) restated as reference definitions over
 the frozen closure reads `frozenReads` (a frozen root's `selected`). Under `LiveExact`: the
@@ -64,8 +63,8 @@ theorem holds_of_observe {first second : CandidateData} (same : first.observe = 
     get_of_observe same]
 
 theorem foldl_bytes (pairs : List ((Bool × String) × Bytes)) (start : Nat) :
-    pairs.foldl (fun count pair => count + pair.2.length) start =
-      start + (pairs.map fun pair => pair.2.length).sum := by
+    pairs.foldl (fun count pair => count + pair.2.size) start =
+      start + (pairs.map fun pair => pair.2.size).sum := by
   induction pairs generalizing start with
   | nil => simp
   | cons head tail ih =>

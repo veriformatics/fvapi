@@ -434,7 +434,7 @@ theorem filesRows_view (t : ModelTables.Core) (live stable p k : Nat) :
     fun key x s a b => pendingFilePartR_view _ key x s a b
   rw [List.map_append, List.map_append, List.map_append, List.map_append, ha, hb, hc]
 
-theorem chunkRunR_view (ord length size n : Nat) : ∀ (rest : List UInt8) (j count : Nat),
+theorem chunkRunR_view (ord length size n : Nat) : ∀ (rest : Tail) (j count : Nat),
     (ObserveRows.chunkRunR ord length size n rest j count).map rowView =
       (chunkRun (DevTransfer.hex32 ord) length size n rest j count).map dataView
   | _, _, 0 => rfl
@@ -447,7 +447,7 @@ theorem chunkRowsR_view (ord : Nat) (inode : Inode) (size n a b : Nat) :
     (ObserveRows.chunkRowsR ord inode size n a b).map rowView =
       (chunkItems ord inode size n a b).map dataView := by
   unfold ObserveRows.chunkRowsR chunkItems
-  by_cases h : inode.bytes.length = 0 ∨ size = 0
+  by_cases h : inode.bytes.size = 0 ∨ size = 0
   · simp only [h, ↓reduceIte]
     by_cases h2 : a = 0 ∧ 0 < b
     · simp only [h2]
@@ -480,7 +480,7 @@ theorem pendingChunksB_eq (size fbase pbase : Nat) (bucket : List (ModelTables.F
     simp only [ObserveRows.pendingChunksB, ObserveRows.filesChunksR, pendingImages, pendingChunks]
     rw [N26Window.flatCL_armsC, FvapiProof.Store.Hist.map_eq, FvapiProof.Store.Hist.toList_def,
       List.map_id,
-      N26Window.armsC_reached (fun (_ : Unit) (f : Inode) => chunkCount f.bytes.length size) _
+      N26Window.armsC_reached (fun (_ : Unit) (f : Inode) => chunkCount f.bytes.size size) _
         a (b - a) (fun x _ _ h => absurd h (Nat.ne_of_gt (chunkCount_pos _ _))),
       slot.pending.size_eq, N26Window.foldl_sumOf, Nat.zero_add, N26Window.spineMeet_eq,
       List.append_nil]
@@ -710,20 +710,20 @@ theorem width_eq (shape : FvapiSpec.Store.Formats.Sha256Output32) (row : Observe
     row.width = printSize row.build := by
   cases row with
   | file n inode =>
-    show (if inode.bytes.length ≤ maxNumber then ObserveRows.fileWidth n inode.bytes.length
+    show (if inode.bytes.size ≤ maxNumber then ObserveRows.fileWidth n inode.bytes.size
       else printSize (fileItem n inode)) = printSize (fileItem n inode)
-    by_cases h : inode.bytes.length ≤ maxNumber
+    by_cases h : inode.bytes.size ≤ maxNumber
     · simp only [h, ↓reduceIte]
       unfold ObserveRows.fileWidth fileItem
       rw [FvapiProof.Store.N26Page.printSize_object, FvapiProof.Store.N26Page.printSize_object]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.length_cons,
         List.length_nil, FvapiProof.Store.N26Page.memberSize]
       rw [show printSize (Value.str (Fvapi.Store.sha256 inode.bytes).hex) =
-          strSize (Fvapi.Hash.hex (Fvapi.Hash.sha256 inode.bytes.toByteArray)) from rfl,
+          strSize (Fvapi.Hash.hex (Fvapi.Hash.sha256 inode.bytes)) from rfl,
         show printSize (Value.str (String.ofList (List.replicate 64 '0'))) =
           strSize (String.ofList (List.replicate 64 '0')) from rfl,
         FvapiProof.Store.N26Page.strSize_hex,
-        shape _ (by rw [List.size_toByteArray]; exact h), FvapiProof.Store.N26Page.strSize_zeros]
+        shape _ h, FvapiProof.Store.N26Page.strSize_zeros]
     · simp only [h, ↓reduceIte]
   | _ => rfl
 

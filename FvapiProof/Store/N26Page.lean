@@ -1,3 +1,4 @@
+import FvapiProof.Bytes
 import FvapiProof.Json.Size
 import FvapiProof.Store.SurfacePrivate
 import FvapiProof.Hash
@@ -15,6 +16,7 @@ so a page's completed header = the empty page's + its items' list size + its blo
 namespace FvapiProof.Store.N26Page
 
 open Fvapi.Json
+open FvapiProof.Bytes (listOf)
 
 /-- One member's printed size inside an object (key, colon, value). -/
 def memberSize (m : String × Value) : Nat := strSize m.1 + 1 + printSize m.2
@@ -120,7 +122,7 @@ theorem pageCost_eq (page : Value) (atts : List DevProtocol.Attachment) :
         (atts.map fun attachment => attachment.data.size).sum) := by
   unfold DevTransfer.pageCost
   rw [pageHeader_size]
-  simp only [← FvapiProof.Json.Size.printSize_eq, pageHeader_printSize]
+  simp only [pageHeader_printSize]
 
 theorem charSize_alpha : ∀ n < 16, charSize (FvapiSpec.Hash.hexAlphabet.getD n '?') = 1 := by
   decide
@@ -165,7 +167,7 @@ theorem attachmentMeta_printSize (shape : FvapiSpec.Store.Formats.Sha256Output32
     printSize (Fvapi.Store.DevProtocol.attachmentMeta attachment) =
       Fvapi.Store.DevTransfer.metaSize attachment.id attachment.data.size := by
   unfold Fvapi.Store.DevProtocol.attachmentMeta Fvapi.Store.DevTransfer.metaSize
-  rw [← FvapiProof.Json.Size.printSize_eq, printSize_object, printSize_object]
+  rw [printSize_object, printSize_object]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.length_cons,
     List.length_nil, memberSize]
   rw [show printSize (Value.str (Fvapi.Hash.hex (Fvapi.Hash.sha256 attachment.data))) =
@@ -329,21 +331,9 @@ theorem lastFit_spec (p : Nat → Bool) : ∀ (s n : Nat) (b : Option Nat),
       · right
         exact ⟨by omega, by omega, h3, fun j hj1 hj2 => h4 j hj1 (by omega)⟩
 
-theorem partBytes_go_size : ∀ (l : List UInt8) (n : Nat) (out : ByteArray),
-    (DevTransfer.partBytes.go l n out).size = out.size + min n l.length
-  | _, 0, out => by simp [DevTransfer.partBytes.go]
-  | [], _ + 1, out => by simp [DevTransfer.partBytes.go]
-  | b :: l, n + 1, out => by
-    rw [DevTransfer.partBytes.go, partBytes_go_size l n (out.push b)]
-    simp only [ByteArray.size_push, List.length_cons]
-    omega
-
 theorem partBytes_size (part : DevTransfer.Part) :
-    (DevTransfer.partBytes part).size = min part.2 part.1.length := by
-  unfold DevTransfer.partBytes
-  rw [partBytes_go_size]
-  have h0 : (ByteArray.emptyWithCapacity part.2).size = 0 := rfl
-  rw [h0, Nat.zero_add]
+    (DevTransfer.partBytes part).size = min part.2 (listOf part.1).length :=
+  FvapiProof.Bytes.take_size _ _
 
 theorem metaBytes_eq (n bytes : Nat) :
     metaBytes n bytes = Fvapi.Store.DevTransfer.metaSize (DevTransfer.hex32 n) bytes := by
@@ -353,7 +343,7 @@ theorem metaBytes_eq (n bytes : Nat) :
 /-- The blobs list of a window page's attachments: their fixed-width entries + the commas. -/
 theorem metas_listSize (shape : FvapiSpec.Store.Formats.Sha256Output32) (position : Nat) :
     ∀ (ps : List (DevTransfer.Part × Nat)),
-    (∀ e ∈ ps, e.1.2 ≤ e.1.1.length ∧ e.1.2 ≤ Fvapi.Store.maxNumber) →
+    (∀ e ∈ ps, e.1.2 ≤ (listOf e.1.1).length ∧ e.1.2 ≤ Fvapi.Store.maxNumber) →
     ((ps.map fun e => (⟨DevTransfer.hex32 (position + e.2 + 1), DevTransfer.partBytes e.1⟩ :
         DevProtocol.Attachment)).map Fvapi.Store.DevProtocol.attachmentMeta).map printSize =
       ps.map fun e => metaBytes (position + e.2 + 1) e.1.2
@@ -379,7 +369,7 @@ theorem windowCost_counted (shape : FvapiSpec.Store.Formats.Sha256Output32) (id 
     (total position : Nat) (W : List Value) (P : List DevTransfer.Part) (j : Nat) (hj : 1 ≤ j)
     (hW : j ≤ W.length)
     (hP : P = [] ∨ (j ≤ P.length ∧
-      ∀ part ∈ P.take j, part.2 ≤ part.1.length ∧ part.2 ≤ Fvapi.Store.maxNumber)) :
+      ∀ part ∈ P.take j, part.2 ≤ (listOf part.1).length ∧ part.2 ≤ Fvapi.Store.maxNumber)) :
     DevTransfer.pageCost
       (DevRender.ok "diagnostic-page" (pageValueOf id name total position j (W.take j)))
       (windowAtts position P j) =
@@ -393,7 +383,8 @@ theorem windowCost_counted (shape : FvapiSpec.Store.Formats.Sha256Output32) (id 
     omega
   · have hne : P ≠ [] := by
       intro h; subst h; simp at hlen; omega
-    have hzip : ∀ e ∈ (P.take j).zipIdx, e.1.2 ≤ e.1.1.length ∧ e.1.2 ≤ Fvapi.Store.maxNumber :=
+    have hzip : ∀ e ∈ (P.take j).zipIdx,
+        e.1.2 ≤ (listOf e.1.1).length ∧ e.1.2 ≤ Fvapi.Store.maxNumber :=
       fun e he => hparts e.1 (FvapiProof.Store.N26Pages.mem_zipIdx_fst he)
     rw [List.map_map, listSize_closed, List.map_map]
     have hm := metas_listSize shape position (P.take j).zipIdx hzip

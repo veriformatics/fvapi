@@ -14,6 +14,7 @@ frozen capture's (`sourcePage_frozen`). -/
 namespace FvapiProof.Store.N26Lazy
 
 open Fvapi.Json Fvapi.Store Fvapi.Store.ObservePage
+open FvapiProof.Bytes (listOf)
 
 /-- The wire comparator on the frozen eager page at count `j`. -/
 def frozenFits (t : DevTransfer.Transfer) (E : DevTransfer.Section) (position limit j : Nat) :
@@ -42,7 +43,7 @@ def contractPage (t : DevTransfer.Transfer) (E : DevTransfer.Section) (position 
 part's length within its byte list and `maxNumber`. -/
 def PartsOK (E : DevTransfer.Section) : Prop :=
   E.parts = #[] ∨ (E.parts.size = E.items.size ∧
-    ∀ part ∈ E.parts, part.2 ≤ part.1.length ∧ part.2 ≤ maxNumber)
+    ∀ part ∈ E.parts, part.2 ≤ (listOf part.1).length ∧ part.2 ≤ maxNumber)
 
 /-- A window prefix = the frozen array's slice. -/
 theorem take_window {α : Type} (a : Array α) (position width j : Nat) (hj : j ≤ width) :
@@ -81,7 +82,7 @@ theorem fitsW_frozen (shape : FvapiSpec.Store.Formats.Sha256Output32) (t : DevTr
   have hP : (E.parts.toList.drop position).take width = [] ∨
       (j ≤ ((E.parts.toList.drop position).take width).length ∧
         ∀ part ∈ ((E.parts.toList.drop position).take width).take j,
-          part.2 ≤ part.1.length ∧ part.2 ≤ maxNumber) := by
+          part.2 ≤ (listOf part.1).length ∧ part.2 ≤ maxNumber) := by
     rcases hparts with h | ⟨hsize, hb⟩
     · left
       simp [h]
@@ -167,7 +168,7 @@ open Fvapi.Store.ModelTables Fvapi.Store.ObservePages
 open FvapiProof.Store.N22Unique (RuntimeInv)
 
 theorem fileEntries_wf : ∀ (n : Nat) (l : List Inode),
-    ∀ f ∈ FvapiProof.Store.N26Sections.fileEntries n l, f.2.2 = f.2.1.length
+    ∀ f ∈ FvapiProof.Store.N26Sections.fileEntries n l, f.2.2 = f.2.1.size
   | _, [] => by simp [FvapiProof.Store.N26Sections.fileEntries]
   | n, a :: l => by
     intro f hf
@@ -179,9 +180,9 @@ theorem fileEntries_wf : ∀ (n : Nat) (l : List Inode),
 /-- Every frozen part: its length within its byte list and `maxNumber` (a positive chunk size ≤
 `maxNumber`, files whose recorded length is their byte count). -/
 theorem dataTriples_parts (size : Nat) (hs : 0 < size) (hmax : size ≤ maxNumber)
-    (fs : List (String × List UInt8 × Nat)) (hfs : ∀ f ∈ fs, f.2.2 = f.2.1.length) :
+    (fs : List (String × Bytes × Nat)) (hfs : ∀ f ∈ fs, f.2.2 = f.2.1.size) :
     ∀ x ∈ FvapiProof.Store.N26Data.dataTriples fs size,
-      x.2.2.2 ≤ x.2.2.1.length ∧ x.2.2.2 ≤ maxNumber := by
+      x.2.2.2 ≤ (listOf x.2.2.1).length ∧ x.2.2.2 ≤ maxNumber := by
   intro x hx
   simp only [FvapiProof.Store.N26Data.dataTriples, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨f, hf, c, hc, rfl⟩ := hx
@@ -191,18 +192,20 @@ theorem dataTriples_parts (size : Nat) (hs : 0 < size) (hmax : size ≤ maxNumbe
   · rename_i hcond
     simp only [List.mem_singleton] at hc
     subst hc
+    rw [FvapiProof.Bytes.listOf_whole, ← FvapiProof.Bytes.size_toList]
     dsimp only
     rcases hcond with h0 | h0 <;> omega
   · simp only [List.mem_map, List.mem_range] at hc
     obtain ⟨j, -, rfl⟩ := hc
-    simp only [FvapiProof.Store.N26Data.chunkAt, List.length_drop]
+    simp only [FvapiProof.Store.N26Data.chunkAt, listOf, List.length_drop,
+      ← FvapiProof.Bytes.size_toList]
     constructor <;> omega
 
 /-- The frozen data section over files whose recorded lengths are their byte counts: parts
 aligned with items, each bounded. -/
 theorem dataSection_ok (size : Nat) (hs : 0 < size) (hmax : size ≤ maxNumber)
-    (files : Array (String × List UInt8 × Nat))
-    (hfiles : ∀ f ∈ files.toList, f.2.2 = f.2.1.length) :
+    (files : Array (String × Bytes × Nat))
+    (hfiles : ∀ f ∈ files.toList, f.2.2 = f.2.1.size) :
     PartsOK ⟨"data", (DevTransfer.dataSection files size).fst,
       (DevTransfer.dataSection files size).snd, 0⟩ := by
   right

@@ -4,13 +4,14 @@ import Fvapi.Store.Queue
 import Fvapi.Store.ModelIO
 import Fvapi.Store.DevTransfer
 import Fvapi.Store.ObserveReply
+import Fvapi.Sys.Files.Types
 
 namespace Fvapi.Store.DevRuntime
 
 open Fvapi.Json
 
 inductive Backend where
-  | pure | model | native (root : String)
+  | pure | model | native (root : Fvapi.Sys.Files.RootPath)
 
 inductive Trap where
   | usage
@@ -61,7 +62,9 @@ structure Deferred where
 any bound the run's own work has). -/
 def Deferred.accepted (pending : Deferred) : List String := pending.queued.map PendingTicket.id
 
-structure State where
+/-- A session's state over the world `σ` its machine runs in (contract
+`docs/contracts/U4B-native.md` R1): `Tables` = the model + pure backends, `Held` = native. -/
+structure StateOf (σ : Type) where
   config : Option DevConfig.Config := none
   root : Option SealedRoot := none
   staged : CandidateData := {}
@@ -71,7 +74,7 @@ structure State where
   poisoned : Bool := false
   reads : ReadState := {}
   queue : QueueState := {}
-  model : Option ModelIO.Machine := none
+  model : Option (ModelIO.MachineOf σ) := none
   pending : Option Deferred := none
   /-- E-A24b: the one live diagnostic transfer + the run-local id counter (never reused). -/
   transfer : Option DevTransfer.Transfer := none
@@ -80,22 +83,28 @@ structure State where
   release-completion never erases it. -/
   acknowledged : Hist Acknowledgment := {}
 
-structure Response where
-  state : State
+abbrev State := StateOf ModelTables.Tables
+
+structure ResponseOf (σ : Type) where
+  state : StateOf σ
   reply : ObserveReply.Reply
 
-/-- The reply's header (an inline observation's is built: for proofs + the materialized replies). -/
-def Response.header (response : Response) : Value := response.reply.denote.1
+abbrev Response := ResponseOf ModelTables.Tables
 
-def Response.attachments (response : Response) : List DevProtocol.Attachment :=
+variable {σ : Type}
+
+/-- The reply's header (an inline observation's is built: for proofs + the materialized replies). -/
+def ResponseOf.header (response : ResponseOf σ) : Value := response.reply.denote.1
+
+def ResponseOf.attachments (response : ResponseOf σ) : List DevProtocol.Attachment :=
   response.reply.denote.2
 
-def saveState (state : State) : SavedState := ⟨state.config, state.root, state.staged,
+def saveState (state : StateOf σ) : SavedState := ⟨state.config, state.root, state.staged,
   state.founder, state.instanceId, state.opened, state.poisoned, state.reads, state.queue⟩
 
 /-- A saved state in force again, no transfer held. The transfer counter is no part of it: whoever
 restores inside one operation passes the current one on (E-A24b: a run never reuses an id). -/
-def restoreState (saved : SavedState) (model : Option ModelIO.Machine) : State :=
+def restoreState (saved : SavedState) (model : Option (ModelIO.MachineOf σ)) : StateOf σ :=
   { config := saved.config
     root := saved.root
     staged := saved.staged

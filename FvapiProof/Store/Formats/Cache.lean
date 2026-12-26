@@ -5,6 +5,7 @@ import FvapiProof.Store.Formats.Bridge
 namespace FvapiProof.Store.Formats
 
 open FvapiSpec.Store.Formats FvapiSpec.Store Fvapi.Json
+open FvapiSpec.StoreModel (toBytes)
 
 theorem key_of_object (ref : Fvapi.Store.ObjectRef) :
     Convert.key (Fvapi.Store.objectKey ref) = objectKey (Convert.object ref) := by
@@ -51,8 +52,9 @@ theorem cache_world_exact (cache : Fvapi.Store.ReadCache) :
     | some entry =>
       have found' : Fvapi.Store.cached cache ⟨.record, Convert.digestBack ref.digest⟩ =
           some entry := found
-      have exact := decode_record_exact (Convert.kindBack ref.kind) entry.bytes (.ok payload)
-      simp only [kind_forward] at exact
+      have exact := decode_record_exact (Convert.kindBack ref.kind) (toBytes entry.bytes)
+        (.ok payload)
+      simp only [kind_forward, FvapiSpec.StoreModel.bytesRoundTrip] at exact
       cases decoded : Fvapi.Store.decodeRecord (Convert.kindBack ref.kind) entry.bytes with
       | error error =>
         simpa [Convert.world, Fvapi.Store.cacheWorld, Convert.objectBack, Fvapi.Store.objectKey,
@@ -98,8 +100,11 @@ theorem cache_world_payload_valid (cache : Fvapi.Store.ReadCache)
     | ok actual =>
       simp [selected, decoded] at found
       cases found
-      have outcome : EnvelopeOutcome (Convert.kind ref.kind) entry.bytes (.ok payload) :=
-        (decode_record_exact ref.kind entry.bytes (.ok payload)).mp (by rw [decoded]; rfl)
+      have outcome : EnvelopeOutcome (Convert.kind ref.kind) (toBytes entry.bytes)
+          (.ok payload) :=
+        (decode_record_exact ref.kind (toBytes entry.bytes) (.ok payload)).mp (by
+          rw [FvapiSpec.StoreModel.bytesRoundTrip, decoded]
+          rfl)
       cases outcome with
       | ok _ _ admissible => exact (payload_admissible ref.kind _).mpr admissible
 

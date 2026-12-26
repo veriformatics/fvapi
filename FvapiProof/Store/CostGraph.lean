@@ -1,7 +1,7 @@
 import Fvapi.Store.CostGraph
 import FvapiProof.Store.CostJson
 
-/-! E-A40 slice 2a: closed bounds for the DFS seam's charges. `List.toByteArray`'s growth
+/-! E-A40 slice 2a: closed bounds for the DFS seam's charges. A pushed byte buffer's growth
 (capacity 2(cap + 1) from the shared empty array) costs ≤ 5 B per byte + 79 B: amortized 5 B per
 push pays each doubling once its capacity reaches 42; the growths from 0, 2, 6, 14, 30 leave the
 named deficit (`growthSlack`). -/
@@ -20,15 +20,15 @@ termination_by 42 - cap
 theorem growthSlack_zero : growthSlack 0 = 158 := by
   simp [growthSlack]
 
-theorem toByteArrayCharge_go_bytes (n cap held : Nat) :
-    2 * (toByteArrayCharge.go n cap held).bytes ≤
+theorem bufferCharge_go_bytes (n cap held : Nat) :
+    2 * (bufferCharge.go n cap held).bytes ≤
       10 * (n - held) + growthSlack cap + 5 * (2 * held - cap) := by
-  rw [toByteArrayCharge.go]
+  rw [bufferCharge.go]
   split
   · split
-    · have := toByteArrayCharge_go_bytes n cap (held + 1)
+    · have := bufferCharge_go_bytes n cap (held + 1)
       omega
-    · have := toByteArrayCharge_go_bytes n (2 * (cap + 1)) (held + 1)
+    · have := bufferCharge_go_bytes n (2 * (cap + 1)) (held + 1)
       rw [growthSlack]
       split
       · simp only [add_bytes]
@@ -41,42 +41,42 @@ theorem toByteArrayCharge_go_bytes (n cap held : Nat) :
   · simp
 termination_by n - held
 
-theorem toByteArrayCharge_go_objects (n cap held : Nat) :
-    (toByteArrayCharge.go n cap held).objects = 0 := by
-  rw [toByteArrayCharge.go]
+theorem bufferCharge_go_objects (n cap held : Nat) :
+    (bufferCharge.go n cap held).objects = 0 := by
+  rw [bufferCharge.go]
   split
   · split
-    · exact toByteArrayCharge_go_objects n cap (held + 1)
+    · exact bufferCharge_go_objects n cap (held + 1)
     · simp only [add_objects]
-      rw [toByteArrayCharge_go_objects n (2 * (cap + 1)) (held + 1)]
+      rw [bufferCharge_go_objects n (2 * (cap + 1)) (held + 1)]
   · rfl
 termination_by n - held
 
-theorem toByteArrayCharge_go_others (n cap held : Nat) :
-    (toByteArrayCharge.go n cap held).others ≤ n - held := by
-  rw [toByteArrayCharge.go]
+theorem bufferCharge_go_others (n cap held : Nat) :
+    (bufferCharge.go n cap held).others ≤ n - held := by
+  rw [bufferCharge.go]
   split
   · split
-    · have := toByteArrayCharge_go_others n cap (held + 1)
+    · have := bufferCharge_go_others n cap (held + 1)
       omega
-    · have := toByteArrayCharge_go_others n (2 * (cap + 1)) (held + 1)
+    · have := bufferCharge_go_others n (2 * (cap + 1)) (held + 1)
       simp only [add_others]
       omega
   · simp
 termination_by n - held
 
-theorem toByteArrayCharge_bytes (n : Nat) : (toByteArrayCharge n).bytes ≤ 5 * n + 79 := by
-  have h := toByteArrayCharge_go_bytes n 0 0
+theorem bufferCharge_bytes (n : Nat) : (bufferCharge n).bytes ≤ 5 * n + 79 := by
+  have h := bufferCharge_go_bytes n 0 0
   rw [growthSlack_zero] at h
-  unfold toByteArrayCharge
+  unfold bufferCharge
   omega
 
-theorem toByteArrayCharge_objects (n : Nat) : (toByteArrayCharge n).objects = 0 :=
-  toByteArrayCharge_go_objects n 0 0
+theorem bufferCharge_objects (n : Nat) : (bufferCharge n).objects = 0 :=
+  bufferCharge_go_objects n 0 0
 
-theorem toByteArrayCharge_others (n : Nat) : (toByteArrayCharge n).others ≤ n := by
-  have := toByteArrayCharge_go_others n 0 0
-  unfold toByteArrayCharge
+theorem bufferCharge_others (n : Nat) : (bufferCharge n).others ≤ n := by
+  have := bufferCharge_go_others n 0 0
+  unfold bufferCharge
   omega
 
 end FvapiProof.Store.CostGraph

@@ -378,10 +378,10 @@ theorem canonical_injective_all {v w : Value} (h : canonical v = canonical w) : 
   (value_unique v w [] [] (by simp [NoDigit]) (by simp [NoDigit]) (by simpa using h)).1
 
 /-- Shipped `print` is injective on every value. -/
-theorem print_injective {v w : Value}
-    (h : (Fvapi.Json.print v).data.toList = (Fvapi.Json.print w).data.toList) : v = w := by
-  rw [FvapiProof.Json.print_exact, FvapiProof.Json.print_exact] at h
-  exact canonical_injective_all h
+theorem print_injective {v w : Value} (h : Fvapi.Json.print v = Fvapi.Json.print w) : v = w := by
+  have lists := congrArg (fun bytes : ByteArray => bytes.data.toList) h
+  rw [FvapiProof.Json.print_exact, FvapiProof.Json.print_exact] at lists
+  exact canonical_injective_all lists
 
 #print axioms digitRun_unique
 #print axioms intText_unique

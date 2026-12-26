@@ -12,7 +12,7 @@ open private Fvapi.Store.DevRuntime.evaluatedBatch Fvapi.Store.DevRuntime.batchE
 open private Fvapi.Store.ModelWriter.start from Fvapi.Store.ModelWriter
 open private Fvapi.Store.DevRuntime.ModelOps.spentConfig from Fvapi.Store.DevModel
 open private Fvapi.Store.Startup.graph from Fvapi.Store.Startup
-open private Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.description from Fvapi.Store.ModelIO
+open private Fvapi.Store.ModelIO.action from Fvapi.Store.ModelIO
 
 /-! Store walks G4 (driver transport), layer 2, model backend: the views a seal reads (root,
 founder, staged data, opened flag) of live + saved driver states, the invariant every held view
@@ -539,7 +539,14 @@ theorem failedReply_inv {state : DevRuntime.State} {pending : DevRuntime.Deferre
     ModelInv r.state := by
   unfold DevRuntime.ModelOps.failedReply at ran
   obtain ⟨⟨header, queue⟩, -, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
-  simp only [pure, Except.pure, Except.ok.injEq] at ran
+  simp only [pure, Except.pure] at ran
+  split at ran
+  · -- A failed export moves the machine + the spent entropy alone.
+    simp only [Except.ok.injEq] at ran
+    subst ran
+    exact ⟨view, spentConfig_ok pend.config mach, fun _ found => (by cases found; exact mach),
+      fun _ found => (by cases found), fun _ => rfl⟩
+  simp only [Except.ok.injEq] at ran
   subst ran
   refine ⟨?_, spentConfig_ok pend.config mach, fun _ found => (by cases found; exact mach),
     fun _ found => (by cases found), fun _ => rfl⟩
@@ -786,7 +793,7 @@ theorem runSegment_inv (laws : MachineLaws) {state : DevRuntime.State}
           simp only [done, Bool.false_eq_true, ↓reduceIte] at ran
           exact ih pend (cleanup_ok mach') ran
     | ok m' =>
-      simp only [runIs] at ran
+      simp only [runIs, ModelIO.waits_model, Bool.false_eq_true, ↓reduceIte] at ran
       have mach' := laws.run_ok _ _ mach runIs
       cases acquired : DevRuntime.ModelOps.acquiredTarget pending m' with
       | error failure =>

@@ -31,9 +31,12 @@ theorem recordSnapshotStored (hash : Hash) (data : Fvapi.Store.CandidateData)
       Fvapi.Store.recordSnapshot data reference (Convert.hashBack hash) = .ok (jsonObject [
         ("record", refValue (Convert.record reference)), ("payload", payload)]) := by
   obtain ⟨valid, bytes, found, length, digest, payload, record, encoding⟩ := stored
-  have nativeBytes : data.world.bytes (.record reference) = some bytes := by
-    simpa only [Convert.world, Convert.objectBack, record_roundtrip_prod] using found
-  have observed : data.observe (Fvapi.Store.objectKey (.record reference)) = .bytes bytes := by
+  have nativeBytes : data.world.bytes (.record reference) = some (fromBytes bytes) := by
+    simp only [Convert.world, Convert.objectBack, record_roundtrip_prod] at found
+    obtain ⟨native, located, rfl⟩ := Option.map_eq_some_iff.mp found
+    exact located
+  have observed : data.observe (Fvapi.Store.objectKey (.record reference)) =
+      .bytes (fromBytes bytes) := by
     rw [observeWorldBytes, nativeBytes]
     rfl
   have envelope := (envelope_success_exact (Convert.kind reference.kind) payload bytes).mpr encoding

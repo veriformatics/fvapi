@@ -631,7 +631,7 @@ theorem filesWindow_eq {t : Core} (wf : t.WF) (s : Singletons t) (p k : Nat) :
         (fileEntries ((sortedLive t.project).length + (stables (sortedFiles t.project)).length + 1)
           (pendingImgs (sortedFiles t.project))).toArray)).toList.drop p).take k := by
   unfold filesWindow
-  have fa : ∀ (a b : Array (String × List UInt8 × Nat)),
+  have fa : ∀ (a b : Array (String × Bytes × Nat)),
       (DevTransfer.fileItems (a ++ b)).toList =
         (DevTransfer.fileItems a).toList ++ (DevTransfer.fileItems b).toList := fun a b => by
     simp only [DevTransfer.fileItems, Array.map_append, Array.toList_append]

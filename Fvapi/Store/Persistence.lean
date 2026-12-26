@@ -85,9 +85,9 @@ def FileWindow.Values (w : FileWindow) : List Inode := w.stable.toList ++ w.pend
 /-- Unsynced whole/partial/zero-filled bytes, including enlarged final-size torn files. -/
 def Torn (images : List Inode) (node : Inode) : Prop :=
   ∃ shape ∈ images, node.id = shape.id ∧ node.device = shape.device ∧ node.kind = shape.kind ∧
-    node.bytes.length ≤ shape.bytes.length ∧
-    ∀ (index : Nat) (byte : UInt8), node.bytes[index]? = some byte →
-      byte = 0 ∨ ∃ source ∈ images, source.bytes[index]? = some byte
+    node.bytes.size ≤ shape.bytes.size ∧
+    ∀ (index : Nat) (byte : UInt8), byteAt? node.bytes index = some byte →
+      byte = 0 ∨ ∃ source ∈ images, byteAt? source.bytes index = some byte
 
 def FileCrashChoice (window : FileWindow) (node : Option Inode) : Prop :=
   if window.pending = [] then node = window.stable
@@ -221,9 +221,9 @@ def step (p : Persistence) (op : PersistenceOp) : Except Error Persistence := do
 
 def torn (images : List Inode) (node : Inode) : Bool :=
   images.any fun shape => node.id == shape.id && node.device == shape.device &&
-    node.kind == shape.kind && node.bytes.length ≤ shape.bytes.length &&
-    (node.bytes.zipIdx.all fun (byte, index) => byte == 0 ||
-      images.any (fun source => source.bytes[index]? == some byte))
+    node.kind == shape.kind && node.bytes.size ≤ shape.bytes.size &&
+    decide (∀ index, ∀ h : index < node.bytes.size, node.bytes[index] = 0 ∨
+      images.any (fun source => byteAt? source.bytes index == some node.bytes[index]) = true)
 
 def fileCrashChoice (window : FileWindow) (node : Option Inode) : Bool :=
   if window.pending.isEmpty then decide (node = window.stable)

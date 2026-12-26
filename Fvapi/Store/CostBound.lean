@@ -2,7 +2,7 @@ import Fvapi.Store.CostRecord
 
 /-! E-A40 slice 2a: the read bound the analyzer evaluates before each read, from the reference
 alone (declared bytes + kind). Content-dependent charges are bounded per stored byte (`Rate`,
-one coefficient per column); size-only charges (`toByteArrayCharge`, `sha256Charge`) and the
+one coefficient per column); size-only charges (`bufferCharge`) and the
 reference's own validity check enter exactly. The DFS bound reuses `visitListCharge` with
 `readBound` + the record's edge bound as the read charge and no separate edge charge.
 Claims (`FvapiProof/Store/CostBound.lean`): `readObjectCharge _ ref source held` + the edges of
@@ -188,7 +188,7 @@ bytes + digits), ≤ one GMP-backed integer per 10 input bytes (≤ 1 object, 5 
 def printRate : Rate := ⟨perBytes ⟨11, 5, 312⟩ 10, ⟨1, 6, 80⟩⟩
 
 /-- `printCharge v` for `v` decoded from `n` bytes: the buffer at ≤ 6n bytes + `printRate`. -/
-def printBound (n : Nat) : Charge := toByteArrayCharge (printedBound n) + printRate.at n
+def printBound (n : Nat) : Charge := bufferCharge (printedBound n) + printRate.at n
 
 /-- `GenericValue`'s `requires` tail (≤ 32 idents: lookup, string list, `Pairwise`) +
 `decodePayload`'s header lookups, kind name, string list and error cells. -/
@@ -245,13 +245,13 @@ def localBound (kind : Kind) (n : Nat) : Charge :=
 /-- `decodeRecordCharge payloadAdmissibleCharge kind bytes` for any `n` bytes, + `readObject`'s
 record result (`ObjectValue.record` + a re-wrapped closed error, whichever is charged). -/
 def recordReadBound (kind : Kind) (n : Nat) : Charge :=
-  toByteArrayCharge n + decodeRate.at n + printBound n +
+  decodeRate.at n + printBound n +
     (schemaRate (envelopeSchema (payloadSchema kind))).at n + headerBound + localBound kind n +
     ctorS 1 1 + box1
 
 /-- `readObjectCharge _ ref source held` for every source and `held`. -/
 def readBound (ref : ObjectRef) : Charge :=
-  refValidCharge ref + sha256Charge ref.bytes +
+  refValidCharge ref + sha256Charge +
     match ref with
     | .blob _ => ctor 3 + box1
     | .record r => recordReadBound r.kind r.bytes

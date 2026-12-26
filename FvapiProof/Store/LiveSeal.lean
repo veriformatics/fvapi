@@ -71,17 +71,17 @@ theorem putRecord_keeps {before after : CandidateData} {hash : Hash} {kind : Kin
   next valid =>
     change Except.bind (decodeRecord kind (encodeRecord kind payload)) (fun _ =>
       (Fvapi.Store.insertObject before
-        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
         (encodeRecord kind payload)).map (fun result =>
           (result, (⟨kind, hash (encodeRecord kind payload),
-            (encodeRecord kind payload).length⟩ : AnyRecordRef)))) =
+            (encodeRecord kind payload).size⟩ : AnyRecordRef)))) =
       .ok (after, reference) at stored
     cases decoded : decodeRecord kind (encodeRecord kind payload) with
     | error error => rw [decoded] at stored; cases stored
     | ok value =>
       simp only [decoded, Except.bind] at stored
       cases inserted : Fvapi.Store.insertObject before
-          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
           (encodeRecord kind payload) with
       | error error => rw [inserted] at stored; cases stored
       | ok result =>

@@ -25,7 +25,7 @@ def keyHeld (resident owned : Std.HashSet ObjectKey) (observe : ObjectObservatio
   if resident.contains key then {} else
     match observe key with
     | .bytes bytes =>
-      if key.space == .blob && !owned.contains key then {} else sourceHeld bytes.length
+      if key.space == .blob && !owned.contains key then {} else sourceHeld bytes.size
     | _ => absent key
 
 /-- A batch frame's carry: `DevBudget.chargedBytes`' keys, owned set + residency. -/

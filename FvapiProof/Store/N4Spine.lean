@@ -78,7 +78,7 @@ inductive NodeStored (founder : String) (hash : Hash) (data : CandidateData) : D
 
 /-- `putRecord`'s computed reference for a payload. -/
 def recordRef (hash : Hash) (kind : Kind) (payload : Value) : AnyRecordRef :=
-  ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩
+  ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩
 
 theorem putRecord_held {data after : CandidateData} {hash : Hash} {kind : Kind}
     {payload : Value} {reference : AnyRecordRef}
@@ -96,17 +96,17 @@ theorem putRecord_held {data after : CandidateData} {hash : Hash} {kind : Kind}
   next valid =>
     change Except.bind (decodeRecord kind (encodeRecord kind payload)) (fun _ =>
       (Fvapi.Store.insertObject data
-        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
         (encodeRecord kind payload)).map (fun result =>
           (result, (⟨kind, hash (encodeRecord kind payload),
-            (encodeRecord kind payload).length⟩ : AnyRecordRef)))) =
+            (encodeRecord kind payload).size⟩ : AnyRecordRef)))) =
       .ok (after, reference) at stored
     cases decoded : decodeRecord kind (encodeRecord kind payload) with
     | error error => rw [decoded] at stored; cases stored
     | ok value =>
       simp only [decoded, Except.bind] at stored
       cases inserted : Fvapi.Store.insertObject data
-          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+          (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
           (encodeRecord kind payload) with
       | error error => rw [inserted] at stored; cases stored
       | ok result =>

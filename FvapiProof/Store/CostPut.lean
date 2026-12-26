@@ -95,19 +95,17 @@ theorem print_size (v : Value) : (print v).size = (canonical v).length := by
 theorem cells_le_print (v : Value) : cells v ≤ (print v).size :=
   print_size v ▸ cells_le_canonical v
 
-theorem encode_length (kind : Kind) (p : Value) :
-    (encodeRecord kind p).length = (print (makeEnvelope kind p)).size := by
-  simp only [encodeRecord, Array.length_toList]
-  rfl
+theorem encode_size (kind : Kind) (p : Value) :
+    (encodeRecord kind p).size = (print (makeEnvelope kind p)).size := rfl
 
 /-! ### The region's parts -/
 
 theorem encodeRecordCharge_le (kind : Kind) (p : Value) :
-    encodeRecordCharge kind p ≤ encodeBound (encodeRecord kind p).length := by
+    encodeRecordCharge kind p ≤ encodeBound (encodeRecord kind p).size := by
   have hc := cells_le_print (makeEnvelope kind p)
   have hb := bigs_le (makeEnvelope kind p)
   have hx := printExtra_le (makeEnvelope kind p)
-  rw [encode_length]
+  rw [encode_size]
   simp only [encodeRecordCharge, encodeBound, printCharge]
   simp only [le_def, add_objects, add_others, add_bytes, times_objects, times_others, times_bytes,
     cell_objects, cell_others, cell_bytes] at hx ⊢
@@ -125,7 +123,7 @@ theorem refValid_le (r : AnyRecordRef) : refValidCharge (.record r) ≤ validBou
     · exact empty_le _
 
 theorem insertObjectCharge_le (nodes : Nat) (data : CandidateData) (ref : ObjectRef)
-    (bytes : List UInt8) (hnodes : times nodes treeNode ≤ insertBound data.objectCount) :
+    (bytes : ByteArray) (hnodes : times nodes treeNode ≤ insertBound data.objectCount) :
     insertObjectCharge nodes data ref bytes ≤ insertObjectBound data.objectCount := by
   unfold insertObjectCharge insertObjectBound
   refine add_le_add' (le_rfl' _) ?_
@@ -142,9 +140,9 @@ theorem insertObjectCharge_le (nodes : Nat) (data : CandidateData) (ref : Object
 theorem putRecord_le_bound (nodes : Nat) (data : CandidateData) (kind : Kind) (p : Value)
     (hnodes : times nodes treeNode ≤ insertBound data.objectCount) :
     putRecordCharge nodes data kind p ≤
-      putRecordBound kind (encodeRecord kind p).length data.objectCount := by
+      putRecordBound kind (encodeRecord kind p).size data.objectCount := by
   have he := encodeRecordCharge_le kind p
-  have hv := refValid_le ⟨kind, sha256 (encodeRecord kind p), (encodeRecord kind p).length⟩
+  have hv := refValid_le ⟨kind, sha256 (encodeRecord kind p), (encodeRecord kind p).size⟩
   dsimp only [putRecordCharge, putRecordBound]
   refine add_le_add' (add_le_add' (add_le_add' (add_le_add' he (le_rfl' _)) (le_rfl' _)) hv) ?_
   split
@@ -162,12 +160,12 @@ open private Fvapi.Store.CandidateData.objects Fvapi.Store.objectAddress
   Fvapi.Store.objectCompare from Fvapi.Store.Candidates
 
 /-- The insert path of `ref` on the actual object map (the TreeMap slice's twin). -/
-def insertNodes (data : CandidateData) (ref : ObjectRef) (bytes : List UInt8) : Nat :=
-  (@insertTwin _ (fun _ => List UInt8) ⟨Fvapi.Store.objectCompare⟩
+def insertNodes (data : CandidateData) (ref : ObjectRef) (bytes : ByteArray) : Nat :=
+  (@insertTwin _ (fun _ => ByteArray) ⟨Fvapi.Store.objectCompare⟩
     (Fvapi.Store.objectAddress (objectKey ref)) bytes
     (Fvapi.Store.CandidateData.objects data).inner.inner).2
 
-theorem insertNodes_le (data : CandidateData) (ref : ObjectRef) (bytes : List UInt8) :
+theorem insertNodes_le (data : CandidateData) (ref : ObjectRef) (bytes : ByteArray) :
     times (insertNodes data ref bytes) treeNode ≤ insertBound data.objectCount :=
   (treeMap_insert (Fvapi.Store.CandidateData.objects data) _ bytes).2
 
@@ -175,8 +173,8 @@ theorem insertNodes_le (data : CandidateData) (ref : ObjectRef) (bytes : List UI
 encoded size + the map's entry count alone. -/
 theorem putRecord_bound (data : CandidateData) (kind : Kind) (p : Value) :
     putRecordCharge (insertNodes data (.record ⟨kind, sha256 (encodeRecord kind p),
-        (encodeRecord kind p).length⟩) (encodeRecord kind p)) data kind p ≤
-      putRecordBound kind (encodeRecord kind p).length data.objectCount :=
+        (encodeRecord kind p).size⟩) (encodeRecord kind p)) data kind p ≤
+      putRecordBound kind (encodeRecord kind p).size data.objectCount :=
   putRecord_le_bound _ data kind p (insertNodes_le _ _ _)
 
 /-! ### Monotonicity in the encoded size + the map's entry count
@@ -203,7 +201,7 @@ local macro "charge_mono" : tactic => `(tactic| repeat' (with_reducible first
   | exact times_le_times (by assumption) _
   | exact rateAt_mono _ (by assumption)
   | exact zipIdxCharge_mono (by assumption)
-  | exact toByteArrayCharge_mono (by assumption)
+  | exact bufferCharge_mono (by assumption)
   | apply max_mono'
   | apply add_le_add'))
 
@@ -231,14 +229,7 @@ theorem recordReadBound_mono (kind : Kind) {n m : Nat} (h : n ≤ m) :
 
 theorem encodeBound_mono {n m : Nat} (h : n ≤ m) : encodeBound n ≤ encodeBound m := by
   have hd : n / 10 ≤ m / 10 := Nat.div_le_div_right h
-  have ha : arrayObj n ≤ arrayObj m := by
-    simp only [arrayObj, le_def]
-    omega
   unfold encodeBound
-  charge_mono
-
-theorem sha256Charge_mono {n m : Nat} (h : n ≤ m) : sha256Charge n ≤ sha256Charge m := by
-  unfold sha256Charge
   charge_mono
 
 theorem heightBound_mono {n m : Nat} (h : n ≤ m) : heightBound n ≤ heightBound m := by
@@ -265,7 +256,6 @@ theorem insertObjectBound_mono {n m : Nat} (h : n ≤ m) :
 theorem putRecordBound_mono (kind : Kind) {m m' n n' : Nat} (hm : m ≤ m') (hn : n ≤ n') :
     putRecordBound kind m n ≤ putRecordBound kind m' n' := by
   have he := encodeBound_mono hm
-  have hs := sha256Charge_mono hm
   have hr := recordReadBound_mono kind hm
   have hi := insertObjectBound_mono hn
   unfold putRecordBound

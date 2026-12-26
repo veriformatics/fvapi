@@ -51,7 +51,7 @@ def contains (live : LiveSet) (key : ObjectKey) : Bool := live.map.contains (liv
 def add (live : LiveSet) (item : LiveNew) : LiveSet :=
   { map := live.map.insert (liveAddress item.key) ⟨item.ref, item.edges, 0⟩
     backing := live.backing.liveInsert item.key item.bytes
-    bytes := live.bytes + item.bytes.length
+    bytes := live.bytes + item.bytes.size
     objects := live.objects + 1
     edges := live.edges + item.edges.length }
 
@@ -154,12 +154,12 @@ def LiveSet.advance (live : LiveSet) (found : List LiveNew)
 envelope's `payload`). -/
 def liveNewOf (key : ObjectKey) (bytes : Bytes) : Option LiveNew :=
   match key.space with
-  | .blob => some ⟨key, .blob ⟨key.digest, bytes.length⟩, bytes, []⟩
+  | .blob => some ⟨key, .blob ⟨key.digest, bytes.size⟩, bytes, []⟩
   | .record =>
-    match Fvapi.Json.decode bytes.toByteArray with
+    match Fvapi.Json.decode bytes with
     | .error _ => none
     | .ok envelope => (kindOfName (textAt envelope "kind")).map fun kind =>
-        ⟨key, .record ⟨kind, key.digest, bytes.length⟩, bytes,
+        ⟨key, .record ⟨kind, key.digest, bytes.size⟩, bytes,
           payloadEdges kind (field envelope "payload")⟩
 
 /-- Startup's live set from its closure visit (both startup routes): every cached object over

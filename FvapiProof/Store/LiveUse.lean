@@ -195,7 +195,7 @@ theorem pin_totals {hash : Hash} {data : CandidateData} {live : LiveSet} {root :
     (live.bytes, live.objects) = data.selectedSize selected := by
   have perm : keys.Perm selected := (List.perm_ext_iff_of_nodup exact.nodup unique).mpr same
   have sizeAt : ∀ key ∈ keys, ∃ bytes, data.observe key = .bytes bytes ∧
-      FvapiProof.Store.LiveCount.refBytes live key = bytes.length := by
+      FvapiProof.Store.LiveCount.refBytes live key = bytes.size := by
     intro key inside
     obtain ⟨entry, found⟩ := (exact.support key).mpr inside
     obtain ⟨-, bytes, value, observed, read, -⟩ := exact.entry key entry found
@@ -253,11 +253,11 @@ theorem nodup_map_inj {α β : Type} {f : α → β} (inj : ∀ a b, f a = f b �
     obtain ⟨b, inside, same⟩ := List.mem_map.mp member
     exact absent (inj b a same ▸ inside)
 
-/-- The bytes `data` holds at `key` (none ⇒ `[]`). -/
+/-- The bytes `data` holds at `key` (none ⇒ empty). -/
 def observedBytes (data : CandidateData) (key : ObjectKey) : Bytes :=
   match data.observe key with
   | .bytes bytes => bytes
-  | _ => []
+  | _ => .empty
 
 /-- The frozen pin's restricted map holds exactly the selected keys' bytes: its byte + object
 totals = `selectedSize` (every selected key held, keys distinct). -/
@@ -306,8 +306,8 @@ theorem restrict_totals (data : CandidateData) (selected : List ObjectKey)
         simp only [Prod.mk.injEq] at same
         exact (FvapiProof.Store.Startup.object_address_injective a b).mp same.1) unique
   have foldSum : ∀ (pairs : List ((Bool × String) × Bytes)) (start : Nat),
-      pairs.foldl (fun count pair => count + pair.2.length) start =
-        start + (pairs.map fun pair => pair.2.length).sum := by
+      pairs.foldl (fun count pair => count + pair.2.size) start =
+        start + (pairs.map fun pair => pair.2.size).sum := by
     intro pairs
     induction pairs with
     | nil => intro start; simp
@@ -318,7 +318,7 @@ theorem restrict_totals (data : CandidateData) (selected : List ObjectKey)
       omega
   unfold CandidateData.selectedSize CandidateData.byteCount CandidateData.objectCount
   rw [Std.TreeMap.foldl_eq_foldl_toList, ← Std.TreeMap.length_toList, perm.length_eq,
-    List.length_map, fold_size (size := fun key => (observedBytes data key).length) selected]
+    List.length_map, fold_size (size := fun key => (observedBytes data key).size) selected]
   · simp only
     rw [foldSum, (perm.map _).sum_nat]
     simp [List.map_map, Function.comp_def]

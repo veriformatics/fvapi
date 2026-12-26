@@ -30,10 +30,14 @@ changes no state).
        (op 2, before the entry) relabelled to the current catalog → stale_basis; (iv) the current head → answer.
 These pass on every driver whose decisions equal the frozen guard (A5 is a proved refactor): their credit is the
 mutants each one kills (`.scratch/u4/w3/storewalk/sw-a5-plan.md` § A5c).
-Usage (vflab, repo root): python3 -I tests/store/model/a5-cases.py DRIVER BLIND [T1 T3 T5 T6 T7 T11 T12 T13 T14 TR].
+  E80 (pure + model) = E-A80: one session of answers + failures at genesis, at a committed head, behind an effect, behind
+       a noop, behind an admission, in a batch + in a queue, played twice: with each serial position supplied, then with
+       those members left out → the same replies, records + effects. Any other omission or a null there = a usage exit.
+Usage (vflab, repo root): python3 -I tests/store/model/a5-cases.py DRIVER BLIND [T1 T3 T5 T6 T7 T11 T12 T13 T14 TR E80].
 rc 0 = every selected case passed; 1 = a case failed (its error printed); 2 = usage."""
 from __future__ import annotations
 
+import copy
 import importlib
 import importlib.util
 import sys
@@ -268,8 +272,99 @@ def tr(ctx: Any, driver: str) -> None:
         w.close()
 
 
+def moved(command: dict[str, Any], steps: int) -> dict[str, Any]:
+    """The command as decided STEPS effects behind the committed head it was built at."""
+    basis = command["basis"]
+    if command["type"] == "semantic-failure" and steps:
+        basis = {**basis, "generation": basis["generation"] + 1, "operation": basis["operation"] + steps}
+    return {**command, "basis": {**basis, "decision_operation": basis["decision_operation"] + steps}}
+
+
+def unplace(command: dict[str, Any]) -> None:
+    """Takes out what the command's serial position decides."""
+    if command["type"] == "semantic-failure":
+        del command["basis"]
+    else:
+        del command["basis"]["decision_operation"]
+
+
+def positions(ctx: Any, session: Any) -> list[str]:
+    """Every kind of position, each reply checked by the World's oracle; the tags of a queue's answers."""
+    fresh = ctx.model.World(session)
+    eq = ctx.transport.equal
+    eq(tags(fresh.batch([failure(fresh, fresh.state.basis())])), ["recorded_failure"], "a failure at genesis")
+    facts = importlib.import_module("TestsU4.candidates").Candidates(fresh)
+    facts.provision()
+    w = fresh
+    d = facts.draft("a5-e80")
+    eq(tag(w.batch([facts.admit(d)])[0]), "admitted", "the entry is retained")
+    keys = {"spec_id": "a5-e80-unknown"}
+    commands = [facts.lookup(d.entry), facts.check_answer(d.entry), w.miss(keys), w.miss(keys),
+                failure(w, w.state.basis())]
+    w.batch([moved(command, steps) for steps, command in enumerate(commands)])
+    noop = {"type": "noop", "caller_id": ctx.oracle.FOUNDER}
+    w.batch([noop, failure(w, w.state.basis()), noop, moved(facts.lookup(d.entry), 1)])
+    w.batch([w.request(statement="a5-e80"), moved(failure(w, w.state.basis()), 1)])
+    eq(tags(w.batch([facts.admit(facts.draft("a5-e80-2")), moved(facts.lookup(d.entry), 1)])),
+       ["admitted", "error:stale_basis"], "only the position is filled in: an answer older than the catalog is stale")
+    commands = [w.request(statement="a5-e80 queued"), *(moved(command, steps) for steps, command in enumerate(
+        [w.miss(keys), facts.lookup(d.entry), facts.check_answer(d.entry), failure(w, w.state.basis())], start=1))]
+    for number, command in enumerate(commands, start=1):
+        eq(session.send({"op": "enqueue", "ticket": f"{number:032x}", "command": command}).header["decision"],
+           "pending", "a queued command")
+    return tags([item["result"] for item in session.send({"op": "drain"}).ok()["settled"]])
+
+
+def twice(ctx: Any, driver: str, backend: str) -> None:
+    eq = ctx.transport.equal
+    sent: list[tuple[Any, Any, Any]] = []
+    with harness(ctx, driver, backend) as session:
+        send = session.send
+
+        def recorded(request: Any, bodies: Any = None) -> Any:
+            reply = send(request, bodies)
+            sent.append((copy.deepcopy(request), bodies, reply))
+            return reply
+
+        session.send = recorded
+        eq(positions(ctx, session), ["created", "answer", "answer", "answer", "recorded_failure"],
+           "each queued answer at its own position")
+    left = 0
+    with harness(ctx, driver, backend) as session:
+        for request, bodies, told in sent:
+            for command in [*request.get("commands", []), *([request["command"]] if "command" in request else [])]:
+                if "basis" in command:
+                    unplace(command)
+                    left += 1
+            reply = session.send(request, bodies)
+            eq((reply.header, reply.bodies), (told.header, told.bodies), f"{backend}: the reply to {request['op']}")
+    eq(left, 14, "commands that left their position out")
+
+
+def e80(ctx: Any, driver: str) -> None:
+    for backend in ("pure", "model"):
+        twice(ctx, driver, backend)
+    lacking: list[tuple[str, Any]] = [
+        ("a miss without its basis", lambda miss, _: {key: value for key, value in miss.items() if key != "basis"}),
+        ("a miss without its operation", lambda miss, _: {**miss, "basis": {
+            key: value for key, value in miss["basis"].items() if key != "operation"}}),
+        ("a null position", lambda miss, _: {**miss, "basis": {**miss["basis"], "decision_operation": None}}),
+        ("a failure's basis without its position", lambda _, failed: {**failed, "basis": {
+            key: value for key, value in failed["basis"].items() if key != "decision_operation"}}),
+        ("a failure's null basis", lambda _, failed: {**failed, "basis": None})]
+    for name, change in lacking:
+        with harness(ctx, driver, "pure") as session:
+            w, _facts = scene(ctx, session)
+            command = change(w.miss({"spec_id": "a5-e80"}), failure(w, w.state.basis()))
+            try:
+                session.misuse(ctx.transport.frame({"op": "batch", "commands": [command]}, None))
+            except Exception as error:
+                raise AssertionError(f"{name}: {error}") from error
+            session.finish(assert_rc=False)
+
+
 CASES = {"T1": t1, "T3": t3, "T5": t5, "T6": t6, "T7": t7, "T11": t11, "T12": t12, "T13": t13, "T14": t14,
-         "TR": tr}
+         "TR": tr, "E80": e80}
 
 
 def main(argv: list[str]) -> int:

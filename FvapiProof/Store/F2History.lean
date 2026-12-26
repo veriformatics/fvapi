@@ -27,8 +27,9 @@ theorem world_admissible (data : CandidateData) (ref : AnyRecordRef) (payload : 
     rw [result] at decoded
     have same : actual = payload := Option.some.inj decoded
     subst same
-    have outcome := (FvapiProof.Store.Formats.decode_record_exact ref.kind bytes (.ok actual)).mp
-      (by rw [result]; rfl)
+    have outcome := (FvapiProof.Store.Formats.decode_record_exact ref.kind
+      (FvapiSpec.StoreModel.toBytes bytes) (.ok actual)).mp
+      (by rw [FvapiSpec.StoreModel.bytesRoundTrip, result]; rfl)
     cases outcome with
     | ok _ _ admissible =>
       exact (FvapiProof.Store.Formats.payload_admissible ref.kind _).mpr admissible

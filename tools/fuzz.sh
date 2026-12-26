@@ -22,7 +22,7 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root"
 
-TARGETS=(json-decode wire-request wire-response sha256 fsync-actions)
+TARGETS=(json-decode wire-request wire-response store-object sha256 fsync-actions files-actions)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -44,6 +44,7 @@ lean_target() {
     json-decode) echo "FvapiFuzz.Json fvapi_fuzz_json" ;;
     wire-request) echo "FvapiFuzz.Wire fvapi_fuzz_wire_request" ;;
     wire-response) echo "FvapiFuzz.Wire fvapi_fuzz_wire_response" ;;
+    store-object) echo "FvapiFuzz.Store fvapi_fuzz_store_object" ;;
     *) return 1 ;;
     esac
 }
@@ -121,7 +122,7 @@ build_lean() {
     local t="$1" mode="$2" mod entry src bin
     read -r mod entry < <(lean_target "$t")
     toolchain
-    lake build "+$mod" >&2 || die "lake build $mod failed"
+    lake build "+$mod" libfvapinative >&2 || die "lake build $mod failed"
     local cov=("-fsanitize-coverage=trace-pc-guard,trace-cmp" -fsanitize=undefined
         -fsanitize-trap=undefined)
     local irf=(-O2) hf=(-O2 -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include)
@@ -145,9 +146,11 @@ build_lean() {
     fi
     bin="$out/bin/$t-$mode"
     mkdir -p "$out/bin"
-    gcc -o "$bin" "${objs[@]}" "${link[@]}" "-L$tc/lib/lean" -Wl,--start-group -lInit -lStd -lLean \
-        -lleancpp -lleanrt -Wl,--end-group "-L$tc/lib" -l:libc++.a -l:libc++abi.a -l:libgmp.a \
-        -l:libuv.a -lpthread -ldl -lrt -lm >&2 || die "$t: link failed"
+    # libfvapinative (Lake's own compile, no coverage): the shims of a closure that hashes or does IO.
+    gcc -o "$bin" "${objs[@]}" "${link[@]}" .lake/build/lib/libfvapinative.a "-L$tc/lib/lean" \
+        -Wl,--start-group -lInit -lStd -lLean -lleancpp -lleanrt -Wl,--end-group "-L$tc/lib" \
+        -l:libc++.a -l:libc++abi.a -l:libgmp.a -l:libuv.a -lpthread -ldl -lrt -lm >&2 ||
+        die "$t: link failed"
     printf '%s\n' "$bin"
 }
 
@@ -208,6 +211,8 @@ build() {
             c/fvapi_sha256.c c/fvapi_sha256_core.c "$hacl/gcc-compatible/Hacl_Hash_SHA2.c"
     elif [[ $1 == fsync-actions ]]; then
         build_c "$1" "$2" -I "$tc/include" -- tests/fuzz/fsync_actions.c c/fvapi_fsync.c
+    elif [[ $1 == files-actions ]]; then
+        build_c "$1" "$2" -I "$tc/include" -- tests/fuzz/files_actions.c c/fvapi_store.c
     else
         die "unknown target $1 (${TARGETS[*]})"
     fi

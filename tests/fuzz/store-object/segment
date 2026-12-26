@@ -1,0 +1,1 @@
+{"format":"fvapi.store.v1","kind":"segment","payload":{"caller_id":"founder","count":1,"first":2,"generation":7,"items":[{"bytes":554,"kind":"answer","sha256":"96ad4751ac2f97ab8aaa18371f004db3038e6a8b24961ae52752156f18c6be50"}],"last":2,"stream":{"name":"answers"}},"requires":[],"version":1}

@@ -618,7 +618,7 @@
         "Fvapi.Store.Envelope",
         "Fvapi.Store.Schema"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.decodeRecord",
@@ -641,7 +641,7 @@
         "Fvapi.Store.Envelope",
         "Fvapi.Store.Schema"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.decodeCurrent",
@@ -664,7 +664,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Traversal"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.visitList"
@@ -686,7 +686,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Views"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.index"
@@ -705,7 +705,7 @@
         "Fvapi.Store.Allocation",
         "Fvapi.Store.Model"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.counter"
@@ -724,7 +724,7 @@
         "Fvapi.Store.Allocation",
         "Fvapi.Store.Model"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.allocate"
@@ -742,7 +742,7 @@
       "audit_subjects": [
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.reserve"
@@ -761,7 +761,7 @@
         "Fvapi.Json.Value",
         "Fvapi.Store.Page"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.page"
@@ -781,7 +781,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.cursor"
@@ -801,7 +801,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12138,
+      "reviewed_surface_budget": 12271,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.installCursor",

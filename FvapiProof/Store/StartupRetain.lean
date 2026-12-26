@@ -49,38 +49,38 @@ theorem insert_object_ok (before : CandidateData) (reference : ObjectRef) (bytes
   next missing => exact ⟨_, rfl, rfl⟩
 
 theorem put_blob_ok (before : CandidateData) (hash : Hash) (bytes : Bytes)
-    (valid : (⟨hash bytes, bytes.length⟩ : BlobRef).Valid)
+    (valid : (⟨hash bytes, bytes.size⟩ : BlobRef).Valid)
     (agree : ∀ existing,
-      before.observe (objectKey (.blob ⟨hash bytes, bytes.length⟩)) = .bytes existing →
+      before.observe (objectKey (.blob ⟨hash bytes, bytes.size⟩)) = .bytes existing →
         existing = bytes) :
-    ∃ after, before.putBlob hash bytes = .ok (after, ⟨hash bytes, bytes.length⟩) ∧
+    ∃ after, before.putBlob hash bytes = .ok (after, ⟨hash bytes, bytes.size⟩) ∧
       Fvapi.Store.CandidateData.logical after = Fvapi.Store.CandidateData.logical before := by
   obtain ⟨after, inserted, kept⟩ :=
-    insert_object_ok before (.blob ⟨hash bytes, bytes.length⟩) bytes agree
+    insert_object_ok before (.blob ⟨hash bytes, bytes.size⟩) bytes agree
   refine ⟨after, ?_, kept⟩
   unfold CandidateData.putBlob
   dsimp only
   split
   next invalid => exact absurd valid invalid
   next =>
-    change (Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.length⟩) bytes).map
-      (fun result => (result, (⟨hash bytes, bytes.length⟩ : BlobRef))) = _
+    change (Fvapi.Store.insertObject before (.blob ⟨hash bytes, bytes.size⟩) bytes).map
+      (fun result => (result, (⟨hash bytes, bytes.size⟩ : BlobRef))) = _
     rw [inserted]
     rfl
 
 theorem put_record_ok (before : CandidateData) (hash : Hash) (kind : Kind) (payload : Value)
     (bytes : Bytes) (encoded : encodeRecord kind payload = bytes)
     (decoded : ∃ value, decodeRecord kind bytes = .ok value)
-    (valid : (⟨kind, hash bytes, bytes.length⟩ : AnyRecordRef).Valid)
+    (valid : (⟨kind, hash bytes, bytes.size⟩ : AnyRecordRef).Valid)
     (agree : ∀ existing,
-      before.observe (objectKey (.record ⟨kind, hash bytes, bytes.length⟩)) = .bytes existing →
+      before.observe (objectKey (.record ⟨kind, hash bytes, bytes.size⟩)) = .bytes existing →
         existing = bytes) :
-    ∃ after, before.putRecord hash kind payload = .ok (after, ⟨kind, hash bytes, bytes.length⟩) ∧
+    ∃ after, before.putRecord hash kind payload = .ok (after, ⟨kind, hash bytes, bytes.size⟩) ∧
       Fvapi.Store.CandidateData.logical after = Fvapi.Store.CandidateData.logical before := by
   subst encoded
   obtain ⟨value, decodedAt⟩ := decoded
   obtain ⟨after, inserted, kept⟩ := insert_object_ok before
-    (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+    (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
     (encodeRecord kind payload) agree
   refine ⟨after, ?_, kept⟩
   unfold CandidateData.putRecord
@@ -90,10 +90,10 @@ theorem put_record_ok (before : CandidateData) (hash : Hash) (kind : Kind) (payl
   next =>
     change Except.bind (decodeRecord kind (encodeRecord kind payload)) (fun _ =>
       (Fvapi.Store.insertObject before
-        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).length⟩)
+        (.record ⟨kind, hash (encodeRecord kind payload), (encodeRecord kind payload).size⟩)
         (encodeRecord kind payload)).map (fun result =>
           (result, (⟨kind, hash (encodeRecord kind payload),
-            (encodeRecord kind payload).length⟩ : AnyRecordRef)))) = _
+            (encodeRecord kind payload).size⟩ : AnyRecordRef)))) = _
     rw [decodedAt]
     simp only [Except.bind]
     rw [inserted]
@@ -102,15 +102,15 @@ theorem put_record_ok (before : CandidateData) (hash : Hash) (kind : Kind) (payl
 /-- retainCache's per-entry checks, over the entry alone. -/
 def Retainable (hash : Hash) (entry : CacheEntry) : Prop :=
   match entry.key.space with
-  | .blob => (⟨hash entry.bytes, entry.bytes.length⟩ : BlobRef).Valid ∧
-      objectKey (.blob ⟨hash entry.bytes, entry.bytes.length⟩) = entry.key
+  | .blob => (⟨hash entry.bytes, entry.bytes.size⟩ : BlobRef).Valid ∧
+      objectKey (.blob ⟨hash entry.bytes, entry.bytes.size⟩) = entry.key
   | .record => ∃ members kind value,
-      Fvapi.Json.decode entry.bytes.toByteArray = .ok (.obj members) ∧
+      Fvapi.Json.decode entry.bytes = .ok (.obj members) ∧
       kindOfName (textAt (.obj members) "kind") = some kind ∧
       encodeRecord kind (field (.obj members) "payload") = entry.bytes ∧
       decodeRecord kind entry.bytes = .ok value ∧
-      (⟨kind, hash entry.bytes, entry.bytes.length⟩ : AnyRecordRef).Valid ∧
-      objectKey (.record ⟨kind, hash entry.bytes, entry.bytes.length⟩) = entry.key
+      (⟨kind, hash entry.bytes, entry.bytes.size⟩ : AnyRecordRef).Valid ∧
+      objectKey (.record ⟨kind, hash entry.bytes, entry.bytes.size⟩) = entry.key
 
 /-- Same key ⇒ same bytes (a Visit cache reads every key from one observation function). -/
 def Coherent (cache : ReadCache) : Prop :=
@@ -275,7 +275,8 @@ theorem read_entries_coherent {hash : FvapiSpec.Store.Hash}
   have observedA := (good a aIn).1
   rw [keys, (good b bIn).1] at observedA
   simp only [Convert.cacheEntryBack]
-  exact (FvapiSpec.Store.SourceRead.bytes.inj observedA).symm
+  exact congrArg FvapiSpec.StoreModel.fromBytes
+    (FvapiSpec.Store.SourceRead.bytes.inj observedA).symm
 
 open FvapiSpec.Store.Formats in
 theorem read_entry_retainable (hash : FvapiSpec.Store.Hash) (entry : FvapiSpec.Store.CacheEntry)
@@ -300,9 +301,11 @@ theorem read_entry_retainable (hash : FvapiSpec.Store.Hash) (entry : FvapiSpec.S
     refine ⟨?_, ?_⟩
     · have converted := (FvapiProof.Store.Formats.object_valid (.blob r)).mpr valid
       simpa only [Convert.objectBack, Convert.blobBack, Convert.hashBack, digest, length,
-        Fvapi.Store.ObjectRef.Valid]
+        Fvapi.Store.ObjectRef.Valid, FvapiProof.Store.Formats.size_from,
+        FvapiSpec.StoreModel.bytesSpecRoundTrip]
         using converted
-    · simp only [Fvapi.Store.objectKey, Convert.hashBack, digest]
+    · simp only [Fvapi.Store.objectKey, Convert.hashBack, digest,
+        FvapiSpec.StoreModel.bytesSpecRoundTrip]
   | @record r _ result same valid length digest outcome =>
     subst same
     cases result with
@@ -331,11 +334,12 @@ theorem read_entry_retainable (hash : FvapiSpec.Store.Hash) (entry : FvapiSpec.S
         exact outcome
       have reencoded := FvapiProof.Store.Startup.reencode_record (Convert.kindBack r.kind)
         payload bytes envelopeBack
-      have decodedRecord : Fvapi.Store.decodeRecord (Convert.kindBack r.kind) bytes =
-          .ok payload := by
+      have decodedRecord : Fvapi.Store.decodeRecord (Convert.kindBack r.kind)
+          (FvapiSpec.StoreModel.fromBytes bytes) = .ok payload := by
         have mapped := (FvapiProof.Store.Formats.decode_record_exact (Convert.kindBack r.kind)
           bytes (.ok payload)).mpr envelopeBack
-        cases found : Fvapi.Store.decodeRecord (Convert.kindBack r.kind) bytes with
+        cases found : Fvapi.Store.decodeRecord (Convert.kindBack r.kind)
+            (FvapiSpec.StoreModel.fromBytes bytes) with
         | error error => simp [found, Except.mapError] at mapped
         | ok actual =>
           simp only [found, Except.mapError, Except.ok.injEq] at mapped
@@ -346,12 +350,14 @@ theorem read_entry_retainable (hash : FvapiSpec.Store.Hash) (entry : FvapiSpec.S
       refine ⟨members, Convert.kindBack r.kind, payload, decodedJson, kindAt, ?_, decodedRecord,
         ?_, ?_⟩
       · rw [← field_equal, payloadAt]
-        exact reencoded
+        exact FvapiProof.Bytes.toList_inj.mp reencoded
       · have converted := (FvapiProof.Store.Formats.object_valid (.record r)).mpr valid
         simpa only [Convert.objectBack, Convert.recordBack, Convert.hashBack, digest, length,
-          Fvapi.Store.ObjectRef.Valid]
+          Fvapi.Store.ObjectRef.Valid, FvapiProof.Store.Formats.size_from,
+          FvapiSpec.StoreModel.bytesSpecRoundTrip]
           using converted
-      · simp only [Fvapi.Store.objectKey, Convert.hashBack, digest]
+      · simp only [Fvapi.Store.objectKey, Convert.hashBack, digest,
+          FvapiSpec.StoreModel.bytesSpecRoundTrip]
 
 open FvapiSpec.Store.Formats in
 /-- C1: a successful startup Visit's cache retains — `retainCache` succeeds and binds nothing;

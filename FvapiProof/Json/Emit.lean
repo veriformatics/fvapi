@@ -1,6 +1,7 @@
 import Fvapi.Json.Emit
 import FvapiProof.Json.Print.Builder
 import FvapiProof.Json.Size
+import FvapiProof.Bytes
 
 /-! JSON text on demand (`Fvapi.Json.Emit`): a producer's bytes = the canonical text of the value it
 prints (`Prints`: `prints_object`, `prints_array` + the `Lists` lemmas), its counted size = their
@@ -17,11 +18,9 @@ def text : Blocks → List UInt8
   | .byte b rest => b :: text (rest ())
   | .bytes b rest => b.data.toList ++ text (rest ())
   | .value v rest => canonical v ++ text (rest ())
-  | .slice l n rest => l.take n ++ text (rest ())
+  | .slice b i n rest => (b.data.toList.drop i).take n ++ text (rest ())
 
-theorem size_toList (b : ByteArray) : b.size = b.data.toList.length := by
-  rw [Array.length_toList]
-  rfl
+open FvapiProof.Bytes (size_toList)
 
 theorem print_text (v : Value) : (print v).data.toList = canonical v := by
   rw [print, printTo_exact]
@@ -40,8 +39,9 @@ theorem size_eq : ∀ (b : Blocks) (total : Nat), b.size total = total + (text b
   | .value v rest, total => by
     simp only [Blocks.size, text, List.length_append, size_eq (rest ()), size_toList, print_text]
     omega
-  | .slice l n rest, total => by
-    simp only [Blocks.size, text, List.length_append, size_eq (rest ()), List.length_take]
+  | .slice b i n rest, total => by
+    simp only [Blocks.size, text, List.length_append, size_eq (rest ()), List.length_take,
+      List.length_drop, size_toList]
     omega
 
 /-! ## The stream writes -/
@@ -61,8 +61,9 @@ def chunks (limit : Nat) : Blocks → ByteArray → List ByteArray
   | .byte b rest, out => pending (out.push b) (chunks limit (rest ()))
   | .bytes b rest, out => pending (out ++ b) (chunks limit (rest ()))
   | .value v rest, out => pending (printTo out v) (chunks limit (rest ()))
-  | .slice l n rest, out =>
-    (sliceChunks limit l n out).1 ++ chunks limit (rest ()) (sliceChunks limit l n out).2
+  | .slice b i n rest, out =>
+    (sliceChunks limit (b.data.toList.drop i) n out).1 ++
+      chunks limit (rest ()) (sliceChunks limit (b.data.toList.drop i) n out).2
 where
   pending (out : ByteArray) (k : ByteArray → List ByteArray) : List ByteArray :=
     if limit ≤ out.size then out :: k (ByteArray.emptyWithCapacity limit) else k out
@@ -101,22 +102,25 @@ theorem flushed_bind {α : Type} (output : IO.FS.Stream) (limit : Nat) (out : By
   · simp only [h, ↓reduceIte]
     exact io_pure _ _
 
-theorem writeSlice_eq (output : IO.FS.Stream) (limit : Nat) :
-    ∀ (l : List UInt8) (n : Nat) (out : ByteArray), Blocks.writeSlice output limit l n out =
-      (sliceChunks limit l n out).1.forM output.write >>= fun _ =>
-        pure (sliceChunks limit l n out).2
-  | [], _, _ => by
-    simp only [Blocks.writeSlice, sliceChunks]
+theorem writeSlice_eq (output : IO.FS.Stream) (limit : Nat) (b : ByteArray) :
+    ∀ (n i : Nat) (out : ByteArray), Blocks.writeSlice output limit b i n out =
+      (sliceChunks limit (b.data.toList.drop i) n out).1.forM output.write >>= fun _ =>
+        pure (sliceChunks limit (b.data.toList.drop i) n out).2
+  | 0, i, out => by
+    have none : sliceChunks limit (b.data.toList.drop i) 0 out = ([], out) := by
+      cases b.data.toList.drop i <;> rfl
+    rw [none, Blocks.writeSlice]
     exact (io_pure () fun _ => pure _).symm
-  | _ :: _, 0, _ => by
-    simp only [Blocks.writeSlice, sliceChunks]
-    exact (io_pure () fun _ => pure _).symm
-  | b :: l, n + 1, out => by
-    rw [Blocks.writeSlice, flushed_bind, sliceChunks]
-    by_cases h : limit ≤ (out.push b).size
-    · simp only [h, ↓reduceIte, writeSlice_eq output limit l n]
-      exact (io_assoc _ _ _).symm
-    · simp only [h, ↓reduceIte, writeSlice_eq output limit l n]
+  | n + 1, i, out => by
+    rw [Blocks.writeSlice]
+    by_cases inside : i < b.size
+    · rw [FvapiProof.Bytes.toList_drop b i inside, dite_eq_left inside, flushed_bind, sliceChunks]
+      by_cases h : limit ≤ (out.push b[i]).size
+      · simp only [h, ↓reduceIte, writeSlice_eq output limit b n (i + 1)]
+        exact (io_assoc _ _ _).symm
+      · simp only [h, ↓reduceIte, writeSlice_eq output limit b n (i + 1)]
+    · rw [FvapiProof.Bytes.toList_drop_end b i (by omega), dite_eq_right inside]
+      exact (io_pure () fun _ => pure _).symm
 
 /-- The writer = its stream writes, in order. -/
 theorem write_eq (output : IO.FS.Stream) (limit : Nat) : ∀ (b : Blocks) (out : ByteArray),
@@ -131,7 +135,7 @@ theorem write_eq (output : IO.FS.Stream) (limit : Nat) : ∀ (b : Blocks) (out :
   | .value v rest, out => by
     rw [Blocks.write, flushed_bind, chunks, chunks.pending]
     split <;> simp only [write_eq output limit (rest ())] <;> rfl
-  | .slice l n rest, out => by
+  | .slice b i n rest, out => by
     rw [Blocks.write, writeSlice_eq, chunks, forM_append, io_assoc]
     simp only [write_eq output limit (rest ())]
     rfl
@@ -163,7 +167,7 @@ theorem chunks_text (limit : Nat) : ∀ (b : Blocks) (out : ByteArray),
   | .value v rest, out => by
     rw [chunks, chunks.pending]
     split <;> simp [chunks_text limit (rest ()), text, printTo_exact]
-  | .slice l n rest, out => by
+  | .slice b i n rest, out => by
     rw [chunks, List.flatMap_append, chunks_text limit (rest ()), ← List.append_assoc,
       sliceChunks_text, List.append_assoc, text]
 

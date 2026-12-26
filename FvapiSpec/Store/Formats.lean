@@ -85,13 +85,15 @@ def objectBack : FvapiSpec.Store.ObjectRef → Fvapi.Store.ObjectRef
 
 def sourceBack : FvapiSpec.Store.SourceRead → Fvapi.Store.SourceRead
   | .missing => .missing | .wrongNode => .wrongNode
-  | .io op errno secondary => .io op errno secondary | .bytes value => .bytes value
+  | .io op errno secondary => .io op errno secondary
+  | .bytes value => .bytes (FvapiSpec.StoreModel.fromBytes value)
 
 def value : Fvapi.Store.ObjectValue → FvapiSpec.Store.ObjectValue
-  | .blob bytes => .blob bytes | .record k payload => .record (kind k) payload
+  | .blob bytes => .blob (FvapiSpec.StoreModel.toBytes bytes)
+  | .record k payload => .record (kind k) payload
 
 def hashBack (hash : FvapiSpec.Store.Hash) : Fvapi.Store.Hash :=
-  fun bytes => digestBack (hash bytes)
+  fun bytes => digestBack (hash (FvapiSpec.StoreModel.toBytes bytes))
 
 def read (hash : FvapiSpec.Store.Hash) (ref : FvapiSpec.Store.ObjectRef)
     (source : FvapiSpec.Store.SourceRead) :
@@ -139,13 +141,15 @@ def errorBack : FvapiSpec.Store.ReadError → Fvapi.Store.ReadError
 
 def source : Fvapi.Store.SourceRead → FvapiSpec.Store.SourceRead
   | .missing => .missing | .wrongNode => .wrongNode
-  | .io op errno secondary => .io op errno secondary | .bytes value => .bytes value
+  | .io op errno secondary => .io op errno secondary
+  | .bytes value => .bytes (FvapiSpec.StoreModel.toBytes value)
 
 def valueBack : FvapiSpec.Store.ObjectValue → Fvapi.Store.ObjectValue
-  | .blob bytes => .blob bytes | .record k payload => .record (kindBack k) payload
+  | .blob bytes => .blob (FvapiSpec.StoreModel.fromBytes bytes)
+  | .record k payload => .record (kindBack k) payload
 
 def hash (observed : Fvapi.Store.Hash) : FvapiSpec.Store.Hash :=
-  fun bytes => digest (observed bytes)
+  fun bytes => digest (observed (FvapiSpec.StoreModel.fromBytes bytes))
 
 def space : Fvapi.Store.Space → FvapiSpec.Store.Space
   | .blob => .blob | .record => .record
@@ -166,10 +170,10 @@ def shadeBack : FvapiSpec.Store.Shade → Fvapi.Store.Shade
   | .gray => .gray | .black => .black
 
 def cacheEntry (value : Fvapi.Store.CacheEntry) : FvapiSpec.Store.CacheEntry :=
-  ⟨key value.key, value.bytes, shade value.shade⟩
+  ⟨key value.key, FvapiSpec.StoreModel.toBytes value.bytes, shade value.shade⟩
 
 def cacheEntryBack (value : FvapiSpec.Store.CacheEntry) : Fvapi.Store.CacheEntry :=
-  ⟨keyBack value.key, value.bytes, shadeBack value.shade⟩
+  ⟨keyBack value.key, FvapiSpec.StoreModel.fromBytes value.bytes, shadeBack value.shade⟩
 
 def cache (values : Fvapi.Store.ReadCache) : FvapiSpec.Store.ReadCache := values.map cacheEntry
 
@@ -177,12 +181,12 @@ def cacheBack (values : FvapiSpec.Store.ReadCache) : Fvapi.Store.ReadCache :=
   values.map cacheEntryBack
 
 def world (value : Fvapi.Store.World) : FvapiSpec.Store.World := {
-  bytes := fun ref => value.bytes (objectBack ref)
+  bytes := fun ref => (value.bytes (objectBack ref)).map FvapiSpec.StoreModel.toBytes
   records := fun ref => value.records (recordBack ref)
 }
 
 def worldBack (value : FvapiSpec.Store.World) : Fvapi.Store.World := {
-  bytes := fun ref => value.bytes (object ref)
+  bytes := fun ref => (value.bytes (object ref)).map FvapiSpec.StoreModel.fromBytes
   records := fun ref => value.records (record ref)
 }
 
@@ -201,10 +205,13 @@ end Convert
 def bindFormats (base : PureSurface) : PureSurface := {
   base with
   decodeRecord := fun kind bytes =>
-    (Fvapi.Store.decodeRecord (Convert.kindBack kind) bytes).mapError Convert.error
-  encodeRecord := fun kind => Fvapi.Store.encodeRecord (Convert.kindBack kind)
-  decodeCurrent := fun bytes => (Fvapi.Store.decodeCurrent bytes).mapError Convert.error
-  encodeCurrent := Fvapi.Store.encodeCurrent
+    (Fvapi.Store.decodeRecord (Convert.kindBack kind)
+      (FvapiSpec.StoreModel.fromBytes bytes)).mapError Convert.error
+  encodeRecord := fun kind payload => FvapiSpec.StoreModel.toBytes
+    (Fvapi.Store.encodeRecord (Convert.kindBack kind) payload)
+  decodeCurrent := fun bytes =>
+    (Fvapi.Store.decodeCurrent (FvapiSpec.StoreModel.fromBytes bytes)).mapError Convert.error
+  encodeCurrent := fun value => FvapiSpec.StoreModel.toBytes (Fvapi.Store.encodeCurrent value)
   readObject := Convert.read
 }
 

@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, checks, audit, blind]
+        shard: [lean, checks, audit, blind, blind-native]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:

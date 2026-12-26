@@ -20,11 +20,11 @@ namespace Fvapi.Store.ObserveEmit
 open Fvapi.Json Fvapi.Store.ObserveRows
 
 /-- An attachment read from the frozen source: its ordinal (its id = `hex32 ord`, built when
-written), the borrowed byte list it starts at and its declared length (its bytes = the list's
+written), the borrowed buffer run it starts at and its declared length (its bytes = the run's
 first `length`). -/
 structure Sourced where
   ord : Nat
-  bytes : List UInt8
+  bytes : Tail
   length : Nat
 
 /-- The attachment's id. -/
@@ -34,19 +34,13 @@ def Sourced.id (a : Sourced) : String := DevTransfer.hex32 a.ord
 def Sourced.attachment (a : Sourced) : DevProtocol.Attachment :=
   ⟨a.id, DevTransfer.partBytes (a.bytes, a.length)⟩
 
-/-- At most `k` bytes of `l` pushed onto `out`, + the rest of `l`. -/
-def takeBlock : List UInt8 → Nat → ByteArray → ByteArray × List UInt8
-  | l, 0, out => (out, l)
-  | [], _ + 1, out => (out, [])
-  | b :: l, k + 1, out => takeBlock l k (out.push b)
-
 /-- The next block of the first `n` bytes of `l`: at most `blockBytes`, + the rest of `l`. -/
-def nextBlock (l : List UInt8) (n : Nat) : ByteArray × List UInt8 :=
-  takeBlock l (min n DevProtocol.blockBytes) (ByteArray.emptyWithCapacity DevProtocol.blockBytes)
+def nextBlock (l : Tail) (n : Nat) : ByteArray × Tail :=
+  (l.take (min n DevProtocol.blockBytes), l.drop (min n DevProtocol.blockBytes))
 
 /-- The streamed SHA-256 state after the first `n` bytes of `l` in `nextBlock` blocks (`fuel` ≥ `n`
 suffices: a block takes ≥ 1 byte until the bytes run out). -/
-def digestGo (s : Fvapi.Hash.Sha256.State) : List UInt8 → Nat → Nat → Fvapi.Hash.Sha256.State
+def digestGo (s : Fvapi.Hash.Sha256.State) : Tail → Nat → Nat → Fvapi.Hash.Sha256.State
   | _, _, 0 => s
   | l, n, fuel + 1 =>
     let (block, rest) := nextBlock l n
@@ -54,11 +48,11 @@ def digestGo (s : Fvapi.Hash.Sha256.State) : List UInt8 → Nat → Nat → Fvap
     else digestGo (Fvapi.Hash.Sha256.update s block) rest (n - block.size) fuel
 
 /-- The streamed SHA-256 of the first `n` bytes of `l` (E-A58 premise S: = the one-shot digest). -/
-def digestList (l : List UInt8) (n : Nat) : ByteArray :=
+def digestRun (l : Tail) (n : Nat) : ByteArray :=
   Fvapi.Hash.Sha256.finish (digestGo Fvapi.Hash.Sha256.init l n n)
 
 /-- An attachment's digest, streamed. -/
-def digest (a : Sourced) : ByteArray := digestList a.bytes a.length
+def digest (a : Sourced) : ByteArray := digestRun a.bytes a.length
 
 /-- The attachment's `blobs` entry (= the frozen entry of `a.attachment`). -/
 def metaOf (a : Sourced) : Value := .object [("id", .str a.id), ("bytes", .int a.length),
@@ -73,13 +67,13 @@ def metaWidth (a : Sourced) : Nat :=
 def line (a : Sourced) : ByteArray := (s!"{a.id} {a.length}\n").toUTF8
 
 /-- A `files` row's item with its digest streamed over the file's bytes (premise S: = the frozen
-one-shot digest of a copy). S covers lengths in the wire's number domain alone (≤ `maxNumber`); a
-longer byte list (no store holds 2^53 bytes) keeps the frozen item. -/
+one-shot digest). S covers lengths in the wire's number domain alone (≤ `maxNumber`); a longer
+buffer (no store holds 2^53 bytes) keeps the frozen item. -/
 def fileEmit (n : Nat) (inode : Inode) : Value :=
-  let len := inode.bytes.length
+  let len := inode.bytes.size
   if len ≤ maxNumber then
     .object [("id", .str (DevTransfer.hex32 n)), ("bytes", .int len),
-      ("sha256", .str (Fvapi.Hash.hex (digestList inode.bytes len)))]
+      ("sha256", .str (Fvapi.Hash.hex (digestRun ⟨inode.bytes, 0⟩ len)))]
   else ObservePages.fileItem n inode
 
 /-- A row's printed item: a `files` row's digest streamed, else `Row.build`. -/
@@ -202,7 +196,7 @@ inductive Piece where
   its line, then its bytes. -/
   | atts (n ord : Nat) (rs : List ObserveRows.Row)
   /-- An attachment's remaining bytes: the first `n` of `l`. -/
-  | body (l : List UInt8) (n : Nat)
+  | body (l : Tail) (n : Nat)
   /-- A batched page's object: its members in print order, the lazy ones expanded from the plan. -/
   | objB (lv : Level) (ms : List (String × Value)) (bp : BatchPlan)
   /-- A batched page object's remaining members, each after a comma. -/

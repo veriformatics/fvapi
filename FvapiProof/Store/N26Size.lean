@@ -1,3 +1,4 @@
+import FvapiProof.Bytes
 import FvapiProof.Json.Size
 import FvapiProof.Hash
 import Fvapi.Store.ObserveSize
@@ -604,15 +605,15 @@ theorem images_spec (arena : Fvapi.Store.ModelObserve.Arena) (nodes : List Fvapi
   simpa using key
 
 /-- The distinct bodies after one more (first-use order). -/
-def addBody (bodies : List (List UInt8)) (b : List UInt8) : List (List UInt8) :=
+def addBody (bodies : List ByteArray) (b : ByteArray) : List ByteArray :=
   if b ∈ bodies then bodies else bodies ++ [b]
 
 /-- The distinct bodies after imaging `nodes` from `bodies`. -/
-def bodiesOf (nodes : List Fvapi.Store.Inode) (bodies : List (List UInt8)) : List (List UInt8) :=
+def bodiesOf (nodes : List Fvapi.Store.Inode) (bodies : List ByteArray) : List ByteArray :=
   nodes.foldl (fun bodies n => addBody bodies n.bytes) bodies
 
-theorem bodiesOf_mem : ∀ (nodes : List Fvapi.Store.Inode) (bodies : List (List UInt8))
-    (b : List UInt8), b ∈ bodiesOf nodes bodies ↔ b ∈ bodies ∨ ∃ n ∈ nodes, n.bytes = b
+theorem bodiesOf_mem : ∀ (nodes : List Fvapi.Store.Inode) (bodies : List ByteArray)
+    (b : ByteArray), b ∈ bodiesOf nodes bodies ↔ b ∈ bodies ∨ ∃ n ∈ nodes, n.bytes = b
   | [], bodies, b => by simp [bodiesOf]
   | n :: rest, bodies, b => by
     have ih := bodiesOf_mem rest (addBody bodies n.bytes) b
@@ -641,7 +642,7 @@ theorem bodiesOf_mem : ∀ (nodes : List Fvapi.Store.Inode) (bodies : List (List
         · exact Or.inl (Or.inr h.symm)
         · exact Or.inr h
 
-theorem bodiesOf_nodup : ∀ (nodes : List Fvapi.Store.Inode) (bodies : List (List UInt8)),
+theorem bodiesOf_nodup : ∀ (nodes : List Fvapi.Store.Inode) (bodies : List ByteArray),
     bodies.Nodup → (bodiesOf nodes bodies).Nodup
   | [], _, h => h
   | n :: rest, bodies, h => by
@@ -678,14 +679,13 @@ theorem bodiesOf_perm {xs ys : List Fvapi.Store.Inode} (p : xs.Perm ys) :
     · exact Or.inr ⟨n, p.mem_iff.mpr hn, e⟩
 
 /-- The frozen arena holds the distinct bodies `bodies` (first-use order), ids 34 wide. -/
-structure ArenaInv (arena : Fvapi.Store.ModelObserve.Arena) (bodies : List (List UInt8)) :
+structure ArenaInv (arena : Fvapi.Store.ModelObserve.Arena) (bodies : List ByteArray) :
     Prop where
-  bodies : (Fvapi.Store.ModelObserve.Arena.attachments arena).map
-    (fun a => a.data.data.toList) = bodies
+  bodies : (Fvapi.Store.ModelObserve.Arena.attachments arena).map (·.data) = bodies
   wide : IdsWide (Fvapi.Store.ModelObserve.Arena.attachments arena)
 
 theorem intern_inv (arena : Fvapi.Store.ModelObserve.Arena) (bytes : Fvapi.Store.Bytes)
-    (bodies : List (List UInt8)) (inv : ArenaInv arena bodies) :
+    (bodies : List ByteArray) (inv : ArenaInv arena bodies) :
     ArenaInv (Fvapi.Store.ModelObserve.intern arena bytes).1 (addBody bodies bytes) := by
   have wide := (intern_wide arena bytes inv.wide).1
   refine ⟨?_, wide⟩
@@ -693,7 +693,7 @@ theorem intern_inv (arena : Fvapi.Store.ModelObserve.Arena) (bytes : Fvapi.Store
   split
   · rename_i item found
     have mem := List.mem_of_find?_eq_some found
-    have eq : item.data.data.toList = bytes := by
+    have eq : item.data = bytes := by
       have := List.find?_some found
       simpa using this
     have inside : bytes ∈ bodies := by
@@ -709,16 +709,16 @@ theorem intern_inv (arena : Fvapi.Store.ModelObserve.Arena) (bytes : Fvapi.Store
       have := List.find?_eq_none.mp none_found a ha
       simp [eq] at this
     simp only [addBody, outside, ↓reduceIte, List.map_append, List.map_cons, List.map_nil,
-      inv.bodies, List.toList_data_toByteArray]
+      inv.bodies]
 
 theorem imageArena_inv (arena : Fvapi.Store.ModelObserve.Arena) (node : Fvapi.Store.Inode)
-    (bodies : List (List UInt8)) (inv : ArenaInv arena bodies) :
+    (bodies : List ByteArray) (inv : ArenaInv arena bodies) :
     ArenaInv (imageArena arena node) (addBody bodies node.bytes) := by
   show ArenaInv (Fvapi.Store.ModelObserve.intern arena node.bytes).1 _
   exact intern_inv arena node.bytes bodies inv
 
 theorem arena_fold : ∀ (nodes : List Fvapi.Store.Inode) (arena : Fvapi.Store.ModelObserve.Arena)
-    (bodies : List (List UInt8)), ArenaInv arena bodies →
+    (bodies : List ByteArray), ArenaInv arena bodies →
       ArenaInv (nodes.foldl imageArena arena) (bodiesOf nodes bodies)
   | [], _, _, inv => inv
   | n :: rest, arena, bodies, inv => by
@@ -727,16 +727,16 @@ theorem arena_fold : ∀ (nodes : List Fvapi.Store.Inode) (arena : Fvapi.Store.M
     exact arena_fold rest _ _ (imageArena_inv arena n bodies inv)
 
 /-- The sizer's running counts track the distinct bodies `bodies` (any order). -/
-structure CountInv (c : Count) (bodies : List (List UInt8)) : Prop where
+structure CountInv (c : Count) (bodies : List ByteArray) : Prop where
   seen : ∀ b, c.seen.contains b = true ↔ b ∈ bodies
   distinct : c.distinct = bodies.length
-  metadata : c.metadata = (bodies.map fun b => printSize (metaValue b.length)).sum
-  data : c.data = (bodies.map List.length).sum
+  metadata : c.metadata = (bodies.map fun b => printSize (metaValue b.size)).sum
+  data : c.data = (bodies.map ByteArray.size).sum
 
 theorem count_empty : CountInv {} [] :=
   ⟨fun b => by simp, rfl, rfl, rfl⟩
 
-theorem image_inv (c : Count) (node : Fvapi.Store.Inode) (bodies : List (List UInt8))
+theorem image_inv (c : Count) (node : Fvapi.Store.Inode) (bodies : List ByteArray)
     (inv : CountInv c bodies) : CountInv (image c node) (addBody bodies node.bytes) := by
   unfold image addBody
   by_cases inside : node.bytes ∈ bodies
@@ -758,7 +758,7 @@ theorem image_inv (c : Count) (node : Fvapi.Store.Inode) (bodies : List (List UI
     · simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append, List.sum_cons,
         List.sum_nil, Nat.add_zero, inv.data]
 
-theorem count_fold : ∀ (nodes : List Fvapi.Store.Inode) (c : Count) (bodies : List (List UInt8)),
+theorem count_fold : ∀ (nodes : List Fvapi.Store.Inode) (c : Count) (bodies : List ByteArray),
     CountInv c bodies → CountInv (nodes.foldl image c) (bodiesOf nodes bodies)
   | [], _, _, inv => inv
   | n :: rest, c, bodies, inv => by
@@ -1043,22 +1043,22 @@ theorem charge_count (t : ModelTables.Core) :
     (fileWindows t (liveImages t {}).2.2).2.2 = (liveSeq t ++ fileSeq t).foldl image {} := by
   simp only [fileWindows_eq, liveImages_eq, List.foldl_append]
 
-theorem atts_meta {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List (List UInt8)}
+theorem atts_meta {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List ByteArray}
     (inv : ArenaInv arena bodies) :
     ((Fvapi.Store.ModelObserve.Arena.attachments arena).map fun a =>
         printSize (metaValue a.data.size)).sum =
-      (bodies.map fun b => printSize (metaValue b.length)).sum := by
+      (bodies.map fun b => printSize (metaValue b.size)).sum := by
   rw [← inv.bodies, List.map_map]
   rfl
 
-theorem atts_data {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List (List UInt8)}
+theorem atts_data {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List ByteArray}
     (inv : ArenaInv arena bodies) :
     ((Fvapi.Store.ModelObserve.Arena.attachments arena).map fun a => a.data.size).sum =
-      (bodies.map List.length).sum := by
+      (bodies.map ByteArray.size).sum := by
   rw [← inv.bodies, List.map_map]
   rfl
 
-theorem atts_len {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List (List UInt8)}
+theorem atts_len {arena : Fvapi.Store.ModelObserve.Arena} {bodies : List ByteArray}
     (inv : ArenaInv arena bodies) :
     (Fvapi.Store.ModelObserve.Arena.attachments arena).length = bodies.length := by
   rw [← inv.bodies, List.length_map]
@@ -1100,7 +1100,7 @@ count). -/
 theorem charge_exact (shape : FvapiSpec.Store.Formats.Sha256Output32)
     (machine : Fvapi.Store.ModelIO.MachineOf ModelTables.Tables)
     (small : ∀ b ∈ bodiesOf (liveSeq machine.persistence.core ++ fileSeq machine.persistence.core)
-      [], b.length ≤ maxNumber) :
+      [], b.size ≤ maxNumber) :
     charge machine =
       ((print (observationR (machine.map ModelTables.Tables.project)
           (windowsR (machine.map ModelTables.Tables.project)).1
@@ -1116,10 +1116,10 @@ theorem charge_exact (shape : FvapiSpec.Store.Formats.Sha256Output32)
       (windowsR (machine.map ModelTables.Tables.project)).1, a.data.size ≤ maxNumber := by
     intro a ha
     have inside := arenaInv.bodies ▸ List.mem_map_of_mem
-      (f := fun a : Fvapi.Store.DevProtocol.Attachment => a.data.data.toList) ha
+      (f := fun a : Fvapi.Store.DevProtocol.Attachment => a.data) ha
     exact small _ (perm.mem_iff.mp inside)
-  have hMeta := perm_sum (perm.map fun b => printSize (metaValue b.length))
-  have hData := perm_sum (perm.map List.length)
+  have hMeta := perm_sum (perm.map fun b => printSize (metaValue b.size))
+  have hData := perm_sum (perm.map ByteArray.size)
   have hLen := perm.length_eq
   unfold charge tally tallyBy observationSize
   dsimp only
@@ -1155,7 +1155,7 @@ theorem encode_fits (shape : FvapiSpec.Store.Formats.Sha256Output32)
       else pure none := by
   rw [encode_eq, windows_eq, fits_def, map_byteLimit]
   by_cases hsmall : ∀ b ∈ bodiesOf (liveSeq machine.persistence.core ++
-      fileSeq machine.persistence.core) [], b.length ≤ maxNumber
+      fileSeq machine.persistence.core) [], b.size ≤ maxNumber
   · rw [charge_exact shape machine hsmall]
     by_cases hA : min machine.byteLimit 16777216 <
         (print (observationR (machine.map ModelTables.Tables.project)
@@ -1169,7 +1169,7 @@ theorem encode_fits (shape : FvapiSpec.Store.Formats.Sha256Output32)
       · simp [hB]
       · simp [hA, hB]
   · have big : ∃ b ∈ bodiesOf (liveSeq machine.persistence.core ++
-        fileSeq machine.persistence.core) [], maxNumber < b.length := by
+        fileSeq machine.persistence.core) [], maxNumber < b.size := by
       refine Classical.byContradiction fun none => hsmall fun b hb => ?_
       exact Nat.le_of_not_lt fun lt => none ⟨b, hb, lt⟩
     obtain ⟨b, hb, hbig⟩ := big
@@ -1180,14 +1180,14 @@ theorem encode_fits (shape : FvapiSpec.Store.Formats.Sha256Output32)
       unfold Fvapi.Store.maxNumber
       omega
     have sizer : maxNumber < (charge machine).1 := by
-      have := le_sum_of_mem (List.mem_map_of_mem (f := List.length) hb)
+      have := le_sum_of_mem (List.mem_map_of_mem (f := ByteArray.size) hb)
       unfold charge tally tallyBy
       simp only [countInv.data]
       omega
     have frozen : maxNumber < ((Fvapi.Store.ModelObserve.Arena.attachments
         (windowsR (machine.map ModelTables.Tables.project)).1).map fun a => a.data.size).sum := by
       rw [atts_data arenaInv]
-      have := le_sum_of_mem (List.mem_map_of_mem (f := List.length) (perm.mem_iff.mpr hb))
+      have := le_sum_of_mem (List.mem_map_of_mem (f := ByteArray.size) (perm.mem_iff.mpr hb))
       omega
     have hA : min machine.byteLimit 16777216 <
         (print (observationR (machine.map ModelTables.Tables.project)
@@ -1221,10 +1221,10 @@ open Fvapi.Store in
 theorem small_of_fits (machine : Fvapi.Store.ModelIO.MachineOf ModelTables.Tables)
     (h : fits machine = true) :
     ∀ b ∈ bodiesOf (liveSeq machine.persistence.core ++ fileSeq machine.persistence.core) [],
-      b.length ≤ maxNumber := by
+      b.size ≤ maxNumber := by
   intro b hb
   have countInv := count_inv machine.persistence.core
-  have inside := le_sum_of_mem (List.mem_map_of_mem (f := List.length) hb)
+  have inside := le_sum_of_mem (List.mem_map_of_mem (f := ByteArray.size) hb)
   rw [← countInv.data, ← tally_counts] at inside
   rw [fits_def, charge_tally] at h
   simp only [Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_lt] at h
@@ -1238,14 +1238,14 @@ open Fvapi.Store in
 /-- Small distinct bodies ⇒ small frozen attachments. -/
 theorem atts_small (machine : Fvapi.Store.ModelIO.MachineOf ModelTables.Tables)
     (small : ∀ b ∈ bodiesOf (liveSeq machine.persistence.core ++ fileSeq machine.persistence.core)
-      [], b.length ≤ maxNumber) :
+      [], b.size ≤ maxNumber) :
     ∀ a ∈ Fvapi.Store.ModelObserve.Arena.attachments
       (windowsR (machine.map ModelTables.Tables.project)).1, a.data.size ≤ maxNumber := by
   have arenaInv := arena_inv machine
   have perm := bodiesOf_perm (seq_perm machine.persistence.core)
   intro a ha
   have inside := arenaInv.bodies ▸ List.mem_map_of_mem
-    (f := fun a : Fvapi.Store.DevProtocol.Attachment => a.data.data.toList) ha
+    (f := fun a : Fvapi.Store.DevProtocol.Attachment => a.data) ha
   exact small _ (perm.mem_iff.mp inside)
 
 open Fvapi.Store in
@@ -1254,7 +1254,7 @@ distinct raw bytes, the attachment count, the outer metadata sizes. -/
 theorem tally_exact (shape : FvapiSpec.Store.Formats.Sha256Output32)
     (machine : Fvapi.Store.ModelIO.MachineOf ModelTables.Tables)
     (small : ∀ b ∈ bodiesOf (liveSeq machine.persistence.core ++ fileSeq machine.persistence.core)
-      [], b.length ≤ maxNumber) :
+      [], b.size ≤ maxNumber) :
     (tally machine).1 =
         (print (observationR (machine.map ModelTables.Tables.project)
           (windowsR (machine.map ModelTables.Tables.project)).1
@@ -1274,7 +1274,7 @@ theorem tally_exact (shape : FvapiSpec.Store.Formats.Sha256Output32)
   have hData : (tally machine).2.data = ((Fvapi.Store.ModelObserve.Arena.attachments
       (windowsR (machine.map ModelTables.Tables.project)).1).map fun a => a.data.size).sum := by
     rw [tally_counts, countInv.data, atts_data arenaInv]
-    exact (perm_sum (perm.map List.length)).symm
+    exact (perm_sum (perm.map ByteArray.size)).symm
   have hLen : (tally machine).2.distinct = (Fvapi.Store.ModelObserve.Arena.attachments
       (windowsR (machine.map ModelTables.Tables.project)).1).length := by
     rw [tally_counts, countInv.distinct, atts_len arenaInv]
@@ -1283,7 +1283,7 @@ theorem tally_exact (shape : FvapiSpec.Store.Formats.Sha256Output32)
       (windowsR (machine.map ModelTables.Tables.project)).1).map fun a =>
         printSize (metaValue a.data.size)).sum := by
     rw [tally_counts, countInv.metadata, atts_meta arenaInv]
-    exact (perm_sum (perm.map fun b => printSize (metaValue b.length))).symm
+    exact (perm_sum (perm.map fun b => printSize (metaValue b.size))).symm
   refine ⟨?_, hData, hLen, hMeta⟩
   have first := congrArg Prod.fst exact
   simp only at first

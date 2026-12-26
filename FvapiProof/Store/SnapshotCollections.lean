@@ -906,9 +906,11 @@ theorem cache_world_ascend (cache : Fvapi.Store.ReadCache) (ref : Fvapi.Store.An
     | ok actual =>
       simp [selected, decoded] at found
       cases found
-      have outcome : EnvelopeOutcome (Convert.kind ref.kind) entry.bytes (.ok payload) :=
-        (FvapiProof.Store.Formats.decode_record_exact ref.kind entry.bytes (.ok payload)).mp
-          (by rw [decoded]; rfl)
+      have outcome : EnvelopeOutcome (Convert.kind ref.kind)
+          (FvapiSpec.StoreModel.toBytes entry.bytes) (.ok payload) :=
+        (FvapiProof.Store.Formats.decode_record_exact ref.kind
+          (FvapiSpec.StoreModel.toBytes entry.bytes) (.ok payload)).mp
+          (by rw [FvapiSpec.StoreModel.bytesRoundTrip, decoded]; rfl)
       cases outcome with
       | @ok v generic _ _ =>
         have ordered := generic.2.1.2.2.2

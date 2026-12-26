@@ -33,7 +33,7 @@ private def imageFile (window : FileWindow) (value : Value)
     let some shape := window.Values.getLast? | throw ()
     let some attachment := attachments.find? (fun item => item.id == textAt value "image") |
       throw ()
-    return some { shape with bytes := attachment.data.data.toList }
+    return some { shape with bytes := attachment.data }
 
 /-- One choice per file window in id order: the chosen inodes. -/
 def decodeFiles (p : Persistence) (files : List Value) (attachments : List DevProtocol.Attachment) :

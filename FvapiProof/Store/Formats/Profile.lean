@@ -4,6 +4,7 @@ import FvapiProof.Store.Formats.Graph
 namespace FvapiProof.Store.Formats
 
 open FvapiSpec.Store.Formats FvapiSpec.Store Fvapi.Json
+open FvapiSpec.StoreModel (toBytes fromBytes)
 
 theorem target_names_exact (raw : Value) :
     Fvapi.Store.canonicalTargetNames raw = canonicalTargetNames raw := by
@@ -26,40 +27,40 @@ theorem execution_schema :
 
 theorem targets_schema : Convert.schema Fvapi.Store.targetsBlobSchema = targetsBlobSchema := rfl
 
-theorem canonical_bytes_exact (bytes : Bytes) (value : Value) :
-    (match Fvapi.Json.decode bytes.toByteArray with
-     | .ok decoded => if bytes = (Fvapi.Json.print decoded).data.toList then some decoded else none
+theorem canonical_bytes_exact (bytes : Fvapi.Store.Bytes) (value : Value) :
+    (match Fvapi.Json.decode bytes with
+     | .ok decoded => if bytes = Fvapi.Json.print decoded then some decoded else none
      | _ => none) =
-        some value ↔ FvapiSpec.Json.Outcome bytes (.ok value) ∧ FvapiSpec.Json.Valid value ∧
-          bytes = FvapiSpec.Json.canonical value := by
-  cases decoded : Fvapi.Json.decode bytes.toByteArray with
+        some value ↔ FvapiSpec.Json.Outcome (toBytes bytes) (.ok value) ∧
+          FvapiSpec.Json.Valid value ∧ toBytes bytes = FvapiSpec.Json.canonical value := by
+  cases decoded : Fvapi.Json.decode bytes with
   | error error =>
-    have absent : ¬ FvapiSpec.Json.Outcome bytes (.ok value) := by
+    have absent : ¬ FvapiSpec.Json.Outcome (toBytes bytes) (.ok value) := by
       intro good
-      have actual : Fvapi.Json.decode bytes.toByteArray = .ok value := by
-        apply (FvapiProof.Json.decode_exact _ _).mpr
-        simpa only [List.toList_data_toByteArray] using good
+      have actual : Fvapi.Json.decode bytes = .ok value :=
+        (FvapiProof.Json.decode_exact _ _).mpr good
       rw [decoded] at actual
       cases actual
     simp [absent]
   | ok actual =>
-    have outcome : FvapiSpec.Json.Outcome bytes (.ok actual) := by
-      simpa only [List.toList_data_toByteArray] using
-        (FvapiProof.Json.decode_exact _ _).mp decoded
+    have outcome : FvapiSpec.Json.Outcome (toBytes bytes) (.ok actual) :=
+      (FvapiProof.Json.decode_exact _ _).mp decoded
     have valid := FvapiProof.Json.decode_valid _ _ decoded
-    by_cases canonical : bytes = (Fvapi.Json.print actual).data.toList
+    by_cases canonical : bytes = Fvapi.Json.print actual
     · simp only [ite_eq_left canonical, Option.some.injEq]
       constructor
       · intro same
         cases same
-        exact ⟨outcome, valid, canonical.trans (FvapiProof.Json.print_exact _)⟩
+        exact ⟨outcome, valid,
+          (congrArg toBytes canonical).trans (FvapiProof.Json.print_exact _)⟩
       · rintro ⟨other, _, _⟩
         exact json_decode_unique outcome other
     · simp only [ite_eq_right canonical, reduceCtorEq, false_iff]
       rintro ⟨other, _, encoded⟩
       have same := json_decode_unique outcome other
       cases same
-      exact canonical (encoded.trans (FvapiProof.Json.print_exact _).symm)
+      exact canonical (FvapiProof.Bytes.toList_inj.mp
+        (encoded.trans (FvapiProof.Json.print_exact _).symm))
 
 theorem canonical_blob_exact (world : Fvapi.Store.World) (reference value : Value) :
     Fvapi.Store.canonicalBlob? world reference = some value ↔
@@ -82,7 +83,7 @@ theorem canonical_blob_exact (world : Fvapi.Store.World) (reference value : Valu
         simp [CanonicalBlobValue, ← projected, Convert.world, Convert.objectBack,
           blob_roundtrip_prod, bytesAt]
       | some bytes =>
-        cases decoded : Fvapi.Json.decode bytes.toByteArray with
+        cases decoded : Fvapi.Json.decode bytes with
         | error error =>
           simpa [CanonicalBlobValue, ← projected, Convert.world, Convert.objectBack,
             blob_roundtrip_prod, bytesAt, decoded] using canonical_bytes_exact bytes value
@@ -132,14 +133,13 @@ theorem profile_details_exact (world : Fvapi.Store.World) (descriptor raw value 
 #print axioms canonical_blob_exact
 
 theorem outcome_decode_bytes (bytes : Bytes) (result : Except DecodeError Value) :
-    FvapiSpec.Json.Outcome bytes result ↔ Fvapi.Json.decode bytes.toByteArray = result := by
-  simpa only [List.toList_data_toByteArray] using
-    (FvapiProof.Json.decode_exact bytes.toByteArray result).symm
+    FvapiSpec.Json.Outcome bytes result ↔ Fvapi.Json.decode (fromBytes bytes) = result :=
+  (FvapiProof.Json.decode_exact (fromBytes bytes) result).symm
 
 theorem hash_print_exact (hash : Fvapi.Store.Hash) (value : Value) :
     (Convert.hash hash (FvapiSpec.Json.canonical value)).hex =
-      (hash (Fvapi.Json.print value).data.toList).hex := by
-  rw [FvapiProof.Json.print_exact]
+      (hash (Fvapi.Json.print value)).hex := by
+  rw [← FvapiProof.Json.print_exact]
   rfl
 
 theorem profile_raw_exact (hash : Fvapi.Store.Hash) (world : Fvapi.Store.World)
@@ -165,7 +165,7 @@ theorem profile_raw_exact (hash : Fvapi.Store.Hash) (world : Fvapi.Store.World)
       | none =>
         simp [← projected, Convert.world, Convert.objectBack, blob_roundtrip_prod, bytesAt]
       | some bytes =>
-        cases decoded : Fvapi.Json.decode bytes.toByteArray with
+        cases decoded : Fvapi.Json.decode bytes with
         | error error =>
           simp [← projected, Convert.world, Convert.objectBack, blob_roundtrip_prod, bytesAt,
             decoded]
@@ -180,7 +180,7 @@ theorem profile_raw_exact (hash : Fvapi.Store.Hash) (world : Fvapi.Store.World)
                   Fvapi.Store.textAt descriptor "profile_id" ∧
                 Fvapi.Store.textAt descriptor "profile_id" = "sha256:" ++
                   (hash (Fvapi.Json.print
-                    (.obj (members.filter fun kv => kv.1 != "id"))).data.toList).hex
+                    (.obj (members.filter fun kv => kv.1 != "id")))).hex
             · by_cases same : value = .obj members
               · subst value
                 simpa [← projected, Convert.world, Convert.objectBack, blob_roundtrip_prod,

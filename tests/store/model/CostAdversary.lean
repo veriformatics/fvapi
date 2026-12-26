@@ -13,9 +13,9 @@ private def envelope (kind : Kind) (payload : Value) : Value :=
     ("payload", payload), ("requires", .arr []), ("version", .int 1)]
 
 private def report (label : String) (kind : Kind) (bytes : Bytes) : IO Unit := do
-  let ref : ObjectRef := .record ⟨kind, sha256 bytes, bytes.length⟩
+  let ref : ObjectRef := .record ⟨kind, sha256 bytes, bytes.size⟩
   let c := readObjectCharge payloadAdmissibleCharge ref (.bytes bytes) false
-  let n := bytes.length
+  let n := bytes.size
   let per (x : Nat) : String := toString (x * 100 / n)
   let decoded := match decodeRecord kind bytes with
     | .ok _ => "ok"
@@ -27,7 +27,7 @@ private def report (label : String) (kind : Kind) (bytes : Bytes) : IO Unit := d
     s!"bound={b.objects}/{b.others}/{b.bytes} {if covers then "covers" else "BOUND<MODEL"}")
 
 private def canonical (kind : Kind) (payload : Value) : Bytes :=
-  (print (envelope kind payload)).data.toList
+  (print (envelope kind payload))
 
 private def cols (b m : Charge) : String := s!"{b.objects}:{m.objects}:{b.bytes}:{m.bytes}"
 
@@ -36,11 +36,10 @@ then bytes), to locate the bound's slack. -/
 private def breakdownLine (label : String) (raw : ByteArray) : IO Unit := do
   let .ok v := Fvapi.Json.decode raw | return
   let some kind := kindOfName (textAt v "kind") | return
-  let bytes := raw.toList
-  let n := bytes.length
+  let n := raw.size
   let p := field v "payload"
-  let ref : ObjectRef := .record ⟨kind, sha256 bytes, n⟩
-  let total := readObjectCharge payloadAdmissibleCharge ref (.bytes bytes) false +
+  let ref : ObjectRef := .record ⟨kind, sha256 raw, n⟩
+  let total := readObjectCharge payloadAdmissibleCharge ref (.bytes raw) false +
     valueEdgesCharge (.record kind p)
   let schema := denotesCharge (envelopeSchema .object) v + denotesCharge (payloadSchema kind) p
   let admissible := Decidable.decide (PayloadAdmissible kind p)
@@ -66,11 +65,11 @@ private def breakdown (dir : System.FilePath) : IO Unit := do
 record (the edge rate's adversary: the corpus sits ≥ 6× below it). -/
 private def edgesReport (label : String) (kind : Kind) (p : Value) : IO Unit := do
   let bytes := canonical kind p
-  let ref : ObjectRef := .record ⟨kind, sha256 bytes, bytes.length⟩
+  let ref : ObjectRef := .record ⟨kind, sha256 bytes, bytes.size⟩
   let c := valueEdgesCharge (.record kind p)
   let b := edgesBound ref
   let covers := c.objects ≤ b.objects && c.others ≤ b.others && c.bytes ≤ b.bytes
-  IO.println (s!"cost-adversary: edges.{label} n={bytes.length} payload={(print p).size} " ++
+  IO.println (s!"cost-adversary: edges.{label} n={bytes.size} payload={(print p).size} " ++
     s!"model={c.objects}/{c.others}/{c.bytes} bound={b.objects}/{b.others}/{b.bytes} " ++
     s!"{if covers then "covers" else "BOUND<MODEL"}")
 
@@ -81,7 +80,7 @@ def main (args : List String) : IO UInt32 := do
   let n := (args.head? >>= String.toNat?).getD 65536
   -- Raw DEL bytes in a string: decodes, prints as `\u007f` (6×), fails `bytes = print`.
   let del := "{\"format\":\"" ++ "".pushn '\x7f' n ++ "\"}"
-  report "del" .rowOrigin del.toUTF8.data.toList
+  report "del" .rowOrigin del.toUTF8
   let ones := Value.arr (List.replicate (n / 2) (.int 1))
   report "ones" .rowOrigin (canonical .rowOrigin (Value.object [("x", ones)]))
   let empties := Value.arr (List.replicate (n / 3) (.arr []))
@@ -93,7 +92,7 @@ def main (args : List String) : IO UInt32 := do
   let ints := Value.arr (List.replicate (n / 17) (.int 9007199254740991))
   report "maxInts" .rowOrigin (canonical .rowOrigin (Value.object [("x", ints)]))
   let escapes := "{\"format\":\"" ++ String.join (List.replicate (n / 6) "\\u0041") ++ "\"}"
-  report "escapes" .rowOrigin escapes.toUTF8.data.toList
+  report "escapes" .rowOrigin escapes.toUTF8
   -- A corpus-free row origin reaching its `statement_digest` with a colon run (splitOn parts).
   let keys := Value.object [("statement_digest", .str ("".pushn ':' n))]
   let origin := Value.object [("caller_id", .str "founder"),
@@ -139,7 +138,7 @@ def main (args : List String) : IO UInt32 := do
   for (label, chunk) in [("v1-historical", v1Chunk), ("v2", v2Chunk (List.range 8)),
       ("v2-order-late", v2Chunk ([0, 1, 2, 3, 4, 5, 7, 6]))] do
     let bytes := canonical .indexChunk chunk
-    breakdownLine s!"synthetic.index-chunk.idempotency.{label}" bytes.toByteArray
+    breakdownLine s!"synthetic.index-chunk.idempotency.{label}" bytes
     report s!"synthetic.index-chunk.idempotency.{label}" .indexChunk bytes
   -- Each kind's schema rate (envelope + payload) + local bound at 1 KiB: what dominates B.
   for kind in [Kind.entryRevision, .rowOrigin, .rowRevision, .rowAttempt, .requestContent,

@@ -13,7 +13,7 @@ open Fvapi.Json ModelIO
 /-- First-use attachments + the exact-byte index body → id. -/
 structure Arena where
   attachments : Array DevProtocol.Attachment := #[]
-  index : Std.HashMap (List UInt8) String := {}
+  index : Std.HashMap Bytes String := {}
 
 /-- The body's id: its first use's ordinal (as the frozen intern), found by key. -/
 def intern (arena : Arena) (bytes : Bytes) : Arena × String :=
@@ -23,7 +23,7 @@ def intern (arena : Arena) (bytes : Bytes) : Arena × String :=
     let number := arena.attachments.size + 1
     let key := Fvapi.Hash.hex ((List.range 16).map fun index =>
       UInt8.ofNat (number / 256 ^ (15 - index) % 256)).toByteArray
-    (⟨arena.attachments.push ⟨key, bytes.toByteArray⟩, arena.index.insert bytes key⟩, key)
+    (⟨arena.attachments.push ⟨key, bytes⟩, arena.index.insert bytes key⟩, key)
 
 def image (arena : Arena) (inode : Inode) : Arena × Value :=
   let interned := intern arena inode.bytes

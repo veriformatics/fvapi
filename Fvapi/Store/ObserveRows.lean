@@ -77,7 +77,7 @@ built, measured and dropped. E-A28 covers lengths in the wire's number domain al
 no premise bounds file lengths. -/
 def Row.width : Row → Nat
   | .file n inode =>
-    let len := inode.bytes.length
+    let len := inode.bytes.size
     if len ≤ maxNumber then fileWidth n len else printSize (fileItem n inode)
   | r => printSize r.build
 
@@ -245,7 +245,7 @@ def filesRows (t : ModelTables.Core) (live stable p k : Nat) : List Row :=
   a ++ b ++ c
 
 /-- Data rows for chunks `j, j + 1, …` (`count` of them) of file ordinal `ord` (`chunkRun`). -/
-def chunkRunR (ord length size n : Nat) : List UInt8 → Nat → Nat → List Row
+def chunkRunR (ord length size n : Nat) : Tail → Nat → Nat → List Row
   | _, _, 0 => []
   | rest, j, count + 1 =>
     .data ord (j * size) (n + j + 1) (rest, min size (length - j * size)) ::
@@ -253,14 +253,14 @@ def chunkRunR (ord length size n : Nat) : List UInt8 → Nat → Nat → List Ro
 
 /-- File `inode`'s data rows for its chunks `[a, b)` (`chunkItems`). -/
 def chunkRowsR (ord : Nat) (inode : Inode) (size n a b : Nat) : List Row :=
-  if inode.bytes.length = 0 ∨ size = 0 then
-    if a = 0 ∧ 0 < b then [.data ord 0 (n + 1) (inode.bytes, inode.bytes.length)] else []
+  if inode.bytes.size = 0 ∨ size = 0 then
+    if a = 0 ∧ 0 < b then [.data ord 0 (n + 1) (⟨inode.bytes, 0⟩, inode.bytes.size)] else []
   else
-    chunkRunR ord inode.bytes.length size n (inode.bytes.drop (a * size)) a (b - a)
+    chunkRunR ord inode.bytes.size size n ⟨inode.bytes, a * size⟩ a (b - a)
 
 /-- A bucket's files' data rows `[a, b)` (`filesChunks`). -/
 def filesChunksR (size fbase pbase : Nat) (files : List Inode) (s c a b : Nat) : List Row :=
-  ObserveWindow.flatCL (files.map fun f => ((), f)) (fun _ f => chunkCount f.bytes.length size)
+  ObserveWindow.flatCL (files.map fun f => ((), f)) (fun _ f => chunkCount f.bytes.size size)
     (fun _ _ => 1)
     (fun _ f s' c' a' b' => chunkRowsR (fbase + c + c') f size (pbase + s + s') a' b') a (b - a)
 
@@ -268,7 +268,7 @@ def filesChunksR (size fbase pbase : Nat) (files : List Inode) (s c a b : Nat) :
 `fbase + c + t.1`, part ordinals from `pbase + s + t.2.1`; window `[a, e)`). -/
 def imageAt (size fbase pbase s c a e : Nat) (t : Nat × Nat × Inode) : List Row :=
   chunkRowsR (fbase + c + t.1) t.2.2 size (pbase + s + t.2.1) (a - t.2.1)
-    (min (chunkCount t.2.2.bytes.length size) (e - t.2.1))
+    (min (chunkCount t.2.2.bytes.size size) (e - t.2.1))
 
 /-- SW-N26s c2b: a file bucket's pending images' `data` rows `[a, b)` without the history copy
 (`filesChunksR … (pendingImages bucket)`'s twin: `FvapiProof.Store.N26Rows.pendingChunksB_eq`). -/
@@ -276,7 +276,7 @@ def pendingChunksB (size fbase pbase : Nat) (bucket : List (ModelTables.FileSlot
     (s c a b : Nat) : List Row :=
   match bucket with
   | (slot, _) :: _ =>
-    (ObserveWindow.spineMeet (fun f => chunkCount f.bytes.length size) a (a + (b - a))
+    (ObserveWindow.spineMeet (fun f => chunkCount f.bytes.size size) a (a + (b - a))
       slot.pending.newest slot.pending.size (pendingChunks size bucket) []).flatMap
       (imageAt size fbase pbase s c a (a + (b - a)))
   | [] => []

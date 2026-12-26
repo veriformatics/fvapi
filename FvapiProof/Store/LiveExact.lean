@@ -231,7 +231,7 @@ theorem backing_foldl_add_mem (found : List LiveNew) :
 theorem totals_foldl_add (found : List LiveNew) :
     ∀ live : LiveSet,
       (found.foldl LiveSet.add live).bytes =
-          live.bytes + (found.map fun item => item.bytes.length).sum ∧
+          live.bytes + (found.map fun item => item.bytes.size).sum ∧
         (found.foldl LiveSet.add live).objects = live.objects + found.length ∧
         (found.foldl LiveSet.add live).edges =
           live.edges + (found.map fun item => item.edges.length).sum := by

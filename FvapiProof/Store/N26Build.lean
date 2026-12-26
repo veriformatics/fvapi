@@ -257,9 +257,9 @@ open private Fvapi.Store.ModelObserve.Arena Fvapi.Store.ModelObserve.intern
 the frozen first-match scan. -/
 structure Sim (b : ObserveBuild.Arena) (a : Fvapi.Store.ModelObserve.Arena) : Prop where
   attachments : b.attachments.toList = Fvapi.Store.ModelObserve.Arena.attachments a
-  index : ∀ bytes : List UInt8, b.index[bytes]? =
+  index : ∀ bytes : ByteArray, b.index[bytes]? =
     ((Fvapi.Store.ModelObserve.Arena.attachments a).find?
-      (fun item => item.data.data.toList == bytes)).map (·.id)
+      (fun item => item.data == bytes)).map (·.id)
 
 theorem sim_empty : Sim {} (Fvapi.Store.ModelObserve.Arena.mk []) :=
   ⟨rfl, fun bytes => by simp⟩
@@ -274,7 +274,7 @@ theorem intern_sim {b : ObserveBuild.Arena} {a : Fvapi.Store.ModelObserve.Arena}
     rw [← sim.attachments, Array.length_toList]
   unfold ObserveBuild.intern Fvapi.Store.ModelObserve.intern
   cases scan : (Fvapi.Store.ModelObserve.Arena.attachments a).find?
-      (fun item => item.data.data.toList == bytes) with
+      (fun item => item.data == bytes) with
   | some item =>
     rw [scan] at found
     simp only [Option.map_some] at found

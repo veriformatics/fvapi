@@ -102,8 +102,7 @@ theorem print_compare_beq (v w : Fvapi.Json.Value) :
   simp only [beq_iff_eq, decide_eq_true_eq]
   constructor
   · intro h
-    exact FvapiProof.Store.F2Codec.print_injective
-      (congrArg (fun bytes : ByteArray => bytes.data.toList) (Std.LawfulEqCmp.eq_of_compare h))
+    exact FvapiProof.Store.F2Codec.print_injective (Std.LawfulEqCmp.eq_of_compare h)
   · rintro rfl
     exact Std.ReflCmp.compare_self
 

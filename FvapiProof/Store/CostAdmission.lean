@@ -29,7 +29,7 @@ theorem recordView_fst (data : CandidateData) (k : ObjectKey) :
     · rfl
     · rfl
     · dsimp only
-      rcases hdec : Fvapi.Json.decode b.toByteArray with e | v <;> rfl
+      rcases hdec : Fvapi.Json.decode b with e | v <;> rfl
 
 theorem ownedSource_le (data : CandidateData) (owned : Std.HashSet ObjectKey) (k : ObjectKey) :
     DevBudget.ownedSource data.observe owned k ≤ Fvapi.Store.DevBudget.sourceBytes data k := by
@@ -102,7 +102,7 @@ theorem traverse_mismatch (hash : Hash) (observed : ObjectObservations) (fuel : 
     (readsRev : List ObjectKey) (bytes : Bytes) (valid : reference.Valid)
     (hc : cached cache (objectKey reference) = none)
     (hobs : observed (objectKey reference) = .bytes bytes)
-    (hlen : bytes.length ≠ reference.bytes) :
+    (hlen : bytes.size ≠ reference.bytes) :
     traverse hash observed fuel cache (.enter reference :: rest) readsRev =
       (.error (.corrupt .length), (objectKey reference :: readsRev).reverse) := by
   have hread : readObject hash reference (.bytes bytes) = .error (.corrupt .length) := by

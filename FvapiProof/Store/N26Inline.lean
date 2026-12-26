@@ -18,6 +18,7 @@ open FvapiProof.Json.Emit
 open FvapiSpec.Json (canonical)
 open FvapiProof.Store.N26Size (entries_fold liveSeq)
 open FvapiProof.Store.N26Emit (StreamedSha PartOK frameBytes)
+open FvapiProof.Bytes (listOf size_toList)
 
 open private Fvapi.Store.DevProtocol.attachmentMeta from Fvapi.Store.DevProtocol
 
@@ -142,9 +143,9 @@ theorem fileWindows_arena (t : Core) :
 
 /-- Every id the first arena knows, the second knows alike. -/
 def Extends (a a' : ObserveBuild.Arena) : Prop :=
-  ∀ (x : List UInt8) (id : String), a.index[x]? = some id → a'.index[x]? = some id
+  ∀ (x : ByteArray) (id : String), a.index[x]? = some id → a'.index[x]? = some id
 
-theorem extends_intern (a : ObserveBuild.Arena) (bytes : List UInt8) :
+theorem extends_intern (a : ObserveBuild.Arena) (bytes : ByteArray) :
     Extends a (ObserveBuild.intern a bytes).1 := by
   intro x id known
   unfold ObserveBuild.intern
@@ -163,7 +164,7 @@ theorem extends_grow : ∀ (l : List Inode) (a : ObserveBuild.Arena), Extends a 
   | [], _ => fun _ _ known => known
   | i :: l, a => fun x id known => extends_grow l _ x id (extends_intern a i.bytes x id known)
 
-theorem intern_known (a : ObserveBuild.Arena) (bytes : List UInt8) :
+theorem intern_known (a : ObserveBuild.Arena) (bytes : ByteArray) :
     (ObserveBuild.intern a bytes).1.index[bytes]? = some (ObserveBuild.intern a bytes).2 := by
   unfold ObserveBuild.intern
   cases found : a.index[bytes]? with
@@ -248,15 +249,15 @@ theorem windows_values (a' : ObserveBuild.Arena) : ∀ (xs : List ((Nat × FileS
 /-! ## The index the reply holds = the arena's -/
 
 structure Sim (b : Bodies) (a : ObserveBuild.Arena) : Prop where
-  index : ∀ x : List UInt8, b.index[x]? = a.index[x]?
+  index : ∀ x : ByteArray, b.index[x]? = a.index[x]?
   list : b.list.toList.map (fun e => e.1.attachment) = a.attachments.toList
-  whole : ∀ e ∈ b.list.toList, e.2 = metaOf e.1 ∧ e.1.length = e.1.bytes.length
+  whole : ∀ e ∈ b.list.toList, e.2 = metaOf e.1 ∧ e.1.bytes.start = 0 ∧
+    e.1.length = e.1.bytes.source.size
 
-theorem partBytes_whole (l : List UInt8) :
-    DevTransfer.partBytes (l, l.length) = l.toByteArray := by
-  apply ByteArray.ext
-  apply Array.toList_inj.mp
-  rw [FvapiProof.Store.N26Emit.partBytes_data, List.take_length, List.toList_data_toByteArray]
+theorem partBytes_whole (b : ByteArray) : DevTransfer.partBytes (⟨b, 0⟩, b.size) = b :=
+  FvapiProof.Bytes.toList_inj.mp (by
+    rw [FvapiProof.Store.N26Emit.partBytes_data, FvapiProof.Bytes.listOf_whole,
+      FvapiProof.Bytes.size_toList, List.take_length])
 
 theorem sim_add {b : Bodies} {a : ObserveBuild.Arena} (sim : Sim b a) (inode : Inode) :
     Sim (b.add inode) (ObserveBuild.intern a inode.bytes).1 := by
@@ -280,7 +281,7 @@ theorem sim_add {b : Bodies} {a : ObserveBuild.Arena} (sim : Sim b a) (inode : I
       rw [Array.toList_push, List.mem_append, List.mem_singleton] at he
       rcases he with he | rfl
       · exact sim.whole e he
-      · exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl⟩
 
 theorem sim_foldl : ∀ (l : List Inode) {b : Bodies} {a : ObserveBuild.Arena}, Sim b a →
     Sim (l.foldl Bodies.add b) (grow a l)
@@ -293,7 +294,7 @@ theorem sim_of (t : Core) : Sim (Bodies.of t) (arenaOf t) := by
 
 /-- Each held body is some image's. -/
 theorem bodies_mem : ∀ (l : List Inode) (b : Bodies), ∀ e ∈ (l.foldl Bodies.add b).list.toList,
-    e ∈ b.list.toList ∨ ∃ i ∈ l, i.bytes = e.1.bytes
+    e ∈ b.list.toList ∨ ∃ i ∈ l, (⟨i.bytes, 0⟩ : Tail) = e.1.bytes
   | [], _, _, he => Or.inl he
   | i :: l, b, e, he => by
     rcases bodies_mem l _ e he with he | ⟨j, hj, same⟩
@@ -313,8 +314,10 @@ theorem partOK_of_fits {machine : ModelIO.Machine} (fits : ObserveSize.fitsCut m
   rw [of_eq] at he
   rcases bodies_mem _ _ e he with none_ | ⟨i, hi, same⟩
   · simp at none_
-  refine ⟨Nat.le_of_eq whole, ?_⟩
-  rw [whole, ← same]
+  have size : (listOf e.1.bytes).length = e.1.bytes.source.size := by
+    rw [listOf, whole.1, List.drop_zero, ← FvapiProof.Bytes.size_toList]
+  refine ⟨Nat.le_of_eq (whole.2.trans size.symm), ?_⟩
+  rw [whole.2, ← same]
   rw [FvapiProof.Store.N26Size.fitsCut_eq] at fits
   refine FvapiProof.Store.N26Size.small_of_fits machine fits _
     ((FvapiProof.Store.N26Size.bodiesOf_mem _ _ _).mpr (Or.inr ⟨i, ?_, rfl⟩))
@@ -573,11 +576,11 @@ theorem prints_header (S : StreamedSha) (r : Inline) : ∃ complete,
 /-! ## The frame -/
 
 theorem attachments_text : ∀ l : List (Sourced × Value), text (attachments l) =
-    (l.map Prod.fst).flatMap fun a => (line a).data.toList ++ a.bytes.take a.length
+    (l.map Prod.fst).flatMap fun a => (line a).data.toList ++ (listOf a.bytes).take a.length
   | [] => rfl
   | (a, _) :: l => by
     simp only [attachments, text, attachments_text l, List.map_cons, List.flatMap_cons,
-      List.append_assoc]
+      List.append_assoc, listOf]
 
 /-- The bytes `Reply.write` writes for an inline reply; `none` = it throws before writing (a header
 over 16 MiB). -/

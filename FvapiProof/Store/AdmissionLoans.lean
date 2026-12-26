@@ -33,7 +33,7 @@ theorem decodePayload_ok {e : Kind} {v p : Value} (h : decodePayload e v = .ok p
             · cases h
 
 theorem decodeRecord_ok {kind : Kind} {b : Bytes} {p : Value} (h : decodeRecord kind b = .ok p) :
-    ∃ v, Fvapi.Json.decode b.toByteArray = .ok v ∧ p = field v "payload" := by
+    ∃ v, Fvapi.Json.decode b = .ok v ∧ p = field v "payload" := by
   unfold decodeRecord at h
   split at h
   · cases h
@@ -43,7 +43,7 @@ theorem decodeRecord_ok {kind : Kind} {b : Bytes} {p : Value} (h : decodeRecord 
     · cases h
 
 theorem readObject_ok_len {hash : Hash} {a : ObjectRef} {b : Bytes} {v : ObjectValue}
-    (h : readObject hash a (.bytes b) = .ok v) : b.length = a.bytes := by
+    (h : readObject hash a (.bytes b) = .ok v) : b.size = a.bytes := by
   unfold readObject at h
   split at h
   · cases h
