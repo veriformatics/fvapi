@@ -88,9 +88,9 @@ plant other-time apart "$EN" '      if !session.carried.isEmpty then
 plant clock-back clock "$EN" 'let now := max latest wall' 'let now := if latest = 0 then latest else wall'
 plant poison-unseen poison "$EN" '{ cell with root, poisoned := session.state.poisoned }' '{ cell with root }'
 plant poison-late poison "$EN" 'if poisoned then return' 'if false && poisoned then return'
-plant charge-kept inbox "$EN" 'bytes := inbox.bytes - ticket.charge }' 'bytes := inbox.bytes - 0 * ticket.charge }'
-plant place-freed inbox "$EN" '(some ticket, { inbox with entries })' \
-  '(some ticket, { inbox with entries, count := inbox.count - 1 })' \
+plant charge-kept inbox "$EN" 'bytes := inbox.bytes - charge, hand' 'bytes := inbox.bytes - 0 * charge, hand'
+plant place-freed inbox "$EN" '(some ticket, { inbox with entries, hand' \
+  '(some ticket, { inbox with entries, count := inbox.count - 1, hand' \
   '{ inbox with count := inbox.count - 1, bytes' '{ inbox with bytes'
 plant other-kind sources "$SE" '(root.live.find? key).any (·.ref == reference)' 'root.live.contains key'
 plant passing-kept sources "$SE" '!passing reference && ' ''
