@@ -46,7 +46,7 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
 | N | v3.1 graded on driver 99ba4fc1 (19 series flat, plants fired) | § 3.7 | — |
 | E | formula, certificate, site theorems (reviewer-63 r2) | § 3.8 | coefficients after packing → U4B; `c1-roots`, C8a, C8b + the proof → U19P |
 
-## 3 Owed in U4A
+## 3 Owed in U4A (all done)
 
 1. (done, lane 58ba7fbe) Section A debts (consultant-75), each = a case the shipped code passes + a planted variant it fails:
    A2 T3 a refused miss leaks its row id to the rest of the batch; A1 T9 overflow answered before the stale revision +
@@ -82,8 +82,12 @@ place of the cells) refused by consultant-87 + scientist-34; v1 = their replacem
    Mutation of the store's files (`U2-P7b-mutation.md` N4 set it at this close) runs after U4B: packing the bytes stales
    nearly every one of its cells, a run now would be taken twice. Moved by name, not waived: the harness lists the files as
    pending (path prefix, owner unit, reason; `check` prints them) + the list is empty at IMPLEMENT's close.
-7. N's registered runs (memory six kinds + repeat + plants, starts, cases, pages, writer, readers) + `model1025`, once, on the
-   landing binary. `model1025` (≈ 9.6 h) stays outside the gate: row in `.agent/deferred.md`.
+7. (done) N's registered runs (memory six kinds + repeat + plants, starts, cases, pages, writer, readers) on the landing binary
+   8b879822: green. `model1025`: the landing binary did not end it within the case's 86,400 s (vflab shared with other gates); it
+   passed on the cost close's driver of step C5 (sha256 6b0ee90f…, 29,368 s) = U4A's text + U4B's ruled errata (E-A64 … E-A81) +
+   functions proved equal to the ones they replace ⇒ evidence about the current text, none about the landing binary. It runs once
+   more on the cost close's final driver + stays outside the gate: row in `.agent/deferred.md`. Real replay of every registered
+   claim, the ten store claims included, on the tree cc9b683e: 41 of 41 pass, 246 of 246 kernel runs accept, within 120 s each.
 8. (done) E § 7 (T1–T4, threshold scripts) on the closing driver; numbers = `.claude/rules/active-work.md`.
 
 ## 4 Cost close (the moved cells, by name)
