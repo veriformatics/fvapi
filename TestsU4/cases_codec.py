@@ -71,7 +71,7 @@ def scalar_values(schema: Scalar) -> list[tuple[str, Any]]:
         if schema.name == "spdx":
             values += [("space-interior", "a b"), ("space-first", " a"), ("space-last", "a ")]
         if schema.name == "source":
-            values += [("whitespace-only", " \t\r\n"), ("unicode-space", " "),
+            values += [("whitespace-only", " \t\r\n"), ("unicode-space", "\u00a0"),
                        ("multibyte-high", "é" * 32768), ("multibyte-above", "é" * 32768 + "x")]
     return values
 
@@ -139,7 +139,7 @@ def _variants(samples: dict[str, dict[str, Any]]) -> list[tuple[str, str, dict[s
     result.append(("audit-content-free-seam", "request-record", p))
     for kind, member in (("title", "entry-revision"), ("claim", "entry-revision"), ("statement", "row-origin")):
         p = copy.deepcopy(samples[member])
-        p[kind] = 'raw / " \\ \b\f\n\r\t\x00\x1f\x7f  ﻿\U0001f9ea'
+        p[kind] = 'raw / " \\ \b\f\n\r\t\x00\x1f\x7f\u2028\u2029\ufeff\U0001f9ea'
         if kind == "statement":
             p[kind] = p[kind].replace("\0", "")
         result.append((f"canonical-escapes-{kind}", member, p))

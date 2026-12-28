@@ -53,7 +53,7 @@ def bytes (seed : UInt64) (n : Nat) : ByteArray := Id.run do
   return out
 
 private def alphabet : Array String := #["", "a", "A", "a\x00b", "é", "é", "𝄞", " ", " ",
-  "\x7f", "\x08\x0c\n\r\t", "\\\"/", "", "𐀀", "﻿", "﷐", "￿"]
+  "\x7f", "\x08\x0c\n\r\t", "\\\"/", "\ue000", "𐀀", "\ufeff", "\ufdd0", "\uffff"]
 
 partial def generated (seed : UInt64) (depth : Nat := 4) : Value :=
   let s := next seed
