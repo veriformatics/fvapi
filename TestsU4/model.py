@@ -188,8 +188,23 @@ class SerialOracle:
                 issuance = self.supplied(command["issuance"])
                 expected_outcome = "hit" if kind == "lookup-hit" else "verification_failed" if command["verification"]["status"] == "failed" else command["verdict"]
                 expected_audit = self.audit(command, "lookup" if kind == "lookup-hit" else "check", 200, expected_outcome)
+                actor = context["actor"]
                 if (not isinstance(issuance, dict) or issuance["request"] != reference("request-record", expected_audit)
-                        or issuance["entry"] != command["entry"] or issuance["caller_id"] != caller):
+                        or issuance["entry"] != command["entry"] or issuance["caller_id"] != caller
+                        or any(issuance[k] != actor[k] for k in ("principal", "credential_id", "scope", "policy"))):
+                    return Expected(failure=error("caller_reference"))
+                # E-A87: lookup-hit / uncertified check offer archive alone; certified check offers [archive, cert]
+                # with answer optional (absent or matching this command's own answer).
+                cert_check = kind == "check-answer" and command["verification"]["status"] == "kernel_certificate"
+                if cert_check:
+                    if len(issuance["offered"]) != 2 or issuance["offered"][1] != command["verification"]["certificate"]:
+                        return Expected(failure=error("caller_reference"))
+                elif len(issuance["offered"]) != 1:
+                    return Expected(failure=error("caller_reference"))
+                entry_p = s.entries.get((command["entry"]["id"], command["entry"]["revision"]))
+                if entry_p is not None and (issuance["offered"][0] != entry_p["archive"] or issuance["terms"] != entry_p["terms"]):
+                    return Expected(failure=error("caller_reference"))
+                if "answer" in issuance and any(reference("answer", a) == issuance["answer"] for a in s.answers):
                     return Expected(failure=error("caller_reference"))
             basis = command["basis"]
             prefix, source_generation = basis["operation"], basis["generation"]
@@ -246,10 +261,13 @@ class SerialOracle:
                 "operation": "check", **{key: command[key] for key in ("entry", "spec_id", "input", "output", "verdict", "coverage", "verification")}}
             if kind == "lookup-hit":
                 result["entry"] = command["entry"]
-            if kind in ("lookup-hit", "check-answer"):
-                s.receipts.add(command["issuance"]["sha256"])
             answer = {"caller_id": caller, "id": answer_id, "at_ms": now, "request": reference("request-record", audit),
                       "basis": copy.deepcopy(command["basis"]), "result": result}
+            if kind in ("lookup-hit", "check-answer"):
+                issuance = self.supplied(command["issuance"])
+                if isinstance(issuance, dict) and "answer" in issuance and issuance["answer"] != reference("answer", answer):
+                    return Expected(failure=error("caller_reference"))
+                s.receipts.add(command["issuance"]["sha256"])
             effect_tag = "lookup-hit" if kind == "lookup-hit" else "check-answer"
             if kind == "lookup-miss":
                 assert isinstance(row_id, str)
@@ -333,8 +351,29 @@ class SerialOracle:
             payload = self.supplied(receipt)
             if payload is None:
                 return Expected(failure=error("corrupt", stage="node"))
-            if (not isinstance(payload, dict) or "entry" not in payload
+            if (not isinstance(payload, dict) or payload.get("caller_id") != caller
+                    or "entry" not in payload
                     or (payload["entry"]["id"], payload["entry"]["revision"]) not in s.entries):
+                return Expected(failure=error("caller_reference"))
+            # E-A87 (CertificateNamed): C07 with two offers must name its answer at caller_reference rank,
+            # before duplicate, owner_rejected and candidate DFS.
+            if len(payload["offered"]) == 2 and "answer" not in payload:
+                return Expected(failure=error("caller_reference"))
+            entry_p = s.entries[(payload["entry"]["id"], payload["entry"]["revision"])]
+            if payload["terms"] != entry_p["terms"]:
+                return Expected(failure=error("caller_reference"))
+            if "answer" in payload:
+                ans = next((a for a in s.answers if reference("answer", a) == payload["answer"]), None)
+                if (ans is None or ans["caller_id"] != caller or ans["request"] != payload["request"]
+                        or ans["result"].get("entry") != payload["entry"]):
+                    return Expected(failure=error("caller_reference"))
+                res = ans["result"]
+                expected_offers = ([entry_p["archive"], res["verification"]["certificate"]]
+                                   if res["operation"] == "check" and res["verification"]["status"] == "kernel_certificate"
+                                   else [entry_p["archive"]])
+                if payload["offered"] != expected_offers:
+                    return Expected(failure=error("caller_reference"))
+            elif payload["offered"] != [entry_p["archive"]]:
                 return Expected(failure=error("caller_reference"))
             if receipt["sha256"] in s.receipts:
                 return Expected(failure=error("duplicate"))

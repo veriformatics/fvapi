@@ -22,14 +22,6 @@ def IndexSizes.get (sizes : IndexSizes) : IndexKind → ChunkSizes
   | .digest => sizes.digest | .subject => sizes.subject | .rows => sizes.rows
   | .openMiss => sizes.openMiss | .idempotency => sizes.idempotency
 
-def IndexSizes.set (sizes : IndexSizes) (kind : IndexKind) (map : ChunkSizes) : IndexSizes :=
-  match kind with
-  | .entries => { sizes with entries := map } | .entryHeads => { sizes with entryHeads := map }
-  | .spec => { sizes with spec := map } | .digest => { sizes with digest := map }
-  | .subject => { sizes with subject := map } | .rows => { sizes with rows := map }
-  | .openMiss => { sizes with openMiss := map }
-  | .idempotency => { sizes with idempotency := map }
-
 /-- A part's block count: a clean part's cached count, else its item list's length (a dirty part
 is encoded, so its walk is paid there; a clean part absent from the map = the first crossing after
 an open). -/

@@ -1,7 +1,7 @@
 import Fvapi.Store.Candidates
-import Fvapi.Store.CostJson
-import Fvapi.Store.CostTree
-import Fvapi.Store.CostPut
+import FvapiRef.Store.CostJson
+import FvapiRef.Store.CostTree
+import FvapiRef.Store.CostPut
 
 /-! E-A40 slice 2a probe (graph seam): compiled allocation of the store's TreeMap inserts on a
 shared CandidateData (n staged objects), the JSON decoder by input shape + size, and record
@@ -298,10 +298,6 @@ private def putResult : Except ReadError (CandidateData × AnyRecordRef) → Nat
 /-- Record insert (`CandidateData.putRecord`, payload re-encoded). -/
 private def putWindow (data : CandidateData) (kind : Kind) (payload : Value) : IO Nat :=
   window (data, kind, payload) (fun (d, k, p) => d.putRecord sha256 k p) putResult
-
-/-- `objectCompare` (Candidates.lean, private) on the mirror's (record?, hex) keys. -/
-private def addressCompare (a b : Bool × String) : Ordering :=
-  if a.1 = b.1 then compare a.2 b.2 else if a.1 then .gt else .lt
 
 private structure PutTally where
   rows : Nat := 0

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""E-A40 C2 native controls for the μ input charge (`Fvapi/Store/CostInput.lean`; vflab: sudo bpftrace; run
+"""E-A40 C2 native controls for the μ input charge (`FvapiRef/Store/CostInput.lean`; vflab: sudo bpftrace; run
 from the repo root). The blind suite's `TestsU4` comes from BLIND_DIR by path; PROBE = exe
 `fvapi-store-input-probe`; the observer = `fresh-observe.py`. argv: DRIVER BLIND_DIR PROBE OUT_DIR MODE …:
   frame FORM K S BACKEND — one batch on a default profile (FORM created: K requests with S-char statements;
     retained: the blind `retained_command` shape; noop), the observer (region `decode`) attached by pid before
     the frame. An idle driver already sits inside `readFrame`, so row #0 = the frame header's decode. M1:
-    fresh_ret(#0) ≤ the probe's decode bound; for created S = 65,536 the plant (strings without growth slack)
-    must fall below fresh_ret. M3: the probe's input charge parts + `DevBudget.retainedBytes` on the recorded
+    fresh_ret(#0) ≤ the probe's decode bound; for created S = 65,536 the plant (a string = its characters,
+    no object) must fall below fresh_ret. M3: the probe's input charge parts + `DevBudget.retainedBytes` on the recorded
     staged objects + header (genesis selected: exact for a session's first batch).
   shapes BACKEND — M1 over decoded shapes sent as staged record attachments (the same `Json.decode`; the
     driver answers an error and continues): row #1 of each window (row #0 = the stage frame's own header) ≤
@@ -15,7 +15,7 @@ from the repo root). The blind suite's `TestsU4` comes from BLIND_DIR by path; P
   stage BACKEND — M2: fresh sessions staging N ∈ {64, 128} distinct blobs of m ∈ {1,024, 8,192} bytes under
     the observer (region = the driver's `stage` op; G = FINAL live): G(128, m) − G(64, m) ≤ 64 · sourceHeld m + n₀ · treeNode, n₀ =
     the genesis objects + the World's 2 staged blobs; the plant (sourceHeld m = m bytes) must fall below.
-`--plant` grades every M1 row against its plant (strings without growth slack) and M2 against
+`--plant` grades every M1 row against its plant (a string = its characters alone) and M2 against
 `sourceHeld m = m`: rc 1 + FAIL lines on `frame created 2 65536` + `stage` (the firing record).
 rc 1 on a failed check, a silent required plant, a missing row or a fail-closed observer finding."""
 
@@ -35,7 +35,8 @@ assert spec is not None and spec.loader is not None
 observe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(observe)
 DECODE = ("decode", "lp_fvapi_Fvapi_Json_decode")
-STAGE = ("stage", "lp_fvapi___private_Fvapi_Store_DevRuntime_0__Fvapi_Store_DevRuntime_stage")
+STAGE = "lp_fvapi___private_Fvapi_Store_DevRuntime_0__Fvapi_Store_DevRuntime_stage"
+SERVE = "_DevRuntime_serve___at___"  # the pure + model backends' step: the native one has a `stage` of its own
 SHAPES: dict[str, Any] = {
     "short-strings": {"s": ["ab"] * 1000},
     "escapes": {"e": ["line\nbreak", "tab\there", 'quote"q', "back\\slash", "é", "日本", "😀"] * 64},
@@ -197,7 +198,9 @@ def stage_mode(suite: Suite, driver: str, probe_exe: str, out_dir: Path, backend
             out = str(work / f"n{n}-m{m}.out")
             with suite.harness(Path(driver), timeout=3600.0).session(backend) as session:
                 suite.world(session, configuration=configuration)
-                proc, probes = observe.attach(session.process.pid, str(Path(driver).resolve()), [STAGE], out)
+                exe = str(Path(driver).resolve())
+                region = ("stage", observe.compiled(exe, STAGE, SERVE))
+                proc, probes = observe.attach(session.process.pid, exe, [region], out)
                 for i in range(n):
                     session.stage(i.to_bytes(4, "big") * (m // 4))
                 text, problems = observe.detach(proc, out, probes)

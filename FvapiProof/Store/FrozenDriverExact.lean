@@ -6,10 +6,8 @@ open private Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith
   Fvapi.Store.DevRuntime.runBatch Fvapi.Store.DevRuntime.batch
   Fvapi.Store.DevRuntime.batchEvaluation Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.pureDrainPrefix
-  Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.closeQueue
-  Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.finishExport
-  Fvapi.Store.DevRuntime.dispatchOperation
-  Fvapi.Store.DevRuntime.commandParserBy
+  Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.closeQueue Fvapi.Store.DevRuntime.closeStore
+  Fvapi.Store.DevRuntime.dispatchOperation Fvapi.Store.DevRuntime.commandParserBy
   from Fvapi.Store.DevRuntime
 
 /-! Tier B C3, the configured development driver: on every state a session reaches, for every frame
@@ -24,17 +22,20 @@ open Fvapi.Store Fvapi.Store.DevRuntime Fvapi.Json
 open FvapiProof.Store.G4Step FvapiProof.Store.G4Driver FvapiProof.Store.G4Model
 open FvapiProof.Store.G4Machine FvapiProof.Store.G4ModelDriver FvapiProof.Store.N6Index
 
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
+
 /-! ### The shipped decisions = the frozen ones under the writer invariant -/
 
 section Decisions
 
 variable {st : State} {config : DevConfig.Config} {root : SealedRoot}
 
-theorem apply_decision (inv : RootInv root) (grows : DataGrows root.data st.staged)
+theorem apply_decision (inv : RootInv hash root) (grows : DataGrows root.data st.staged)
     (command : Command) :
-    decidePreparedFastBy a3Source (constructionValidA1 root.gens root.state) config.policy sha256
+    decidePreparedFastBy a3Source (constructionValidA1 root.gens root.state) config.policy hash
         root.state (A3Overlay.ofRoot root) command ⟨config.clock, config.ids⟩ st.staged
-        (prepareRecordsA7 root.gens root.state st.founder sha256 (A3Overlay.ofRoot root)
+        (prepareRecordsA7 root.gens root.state st.founder hash (A3Overlay.ofRoot root)
           root.state) =
       applyDecision st config root command := by
   unfold applyDecision
@@ -45,13 +46,13 @@ theorem apply_decision (inv : RootInv root) (grows : DataGrows root.data st.stag
     FvapiProof.Store.N6Loop.decidePreparedFastWith_eq inv.gens inv.rows (extends_refl _),
     decidePrepared_eq_fast]
 
-theorem batch_decision (inv : RootInv root) (grows : DataGrows root.data st.staged)
+theorem batch_decision (inv : RootInv hash root) (grows : DataGrows root.data st.staged)
     (commands : List Value) :
-    decideBatchPreparedBy a3Source (constructionValidA1 root.gens root.state) config.policy sha256
+    decideBatchPreparedBy a3Source (constructionValidA1 root.gens root.state) config.policy hash
         root.state (A3Overlay.ofRoot root) config.clock config.ids st.staged commands
-        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 overlay) pre)
+        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy hash (latestRowA3 overlay) pre)
         (fun pre overlay =>
-          prepareRecordsA7 root.gens root.state st.founder sha256 overlay pre) =
+          prepareRecordsA7 root.gens root.state st.founder hash overlay pre) =
       batchDecision st config root commands := by
   unfold batchDecision
   rw [FvapiProof.Store.A3Driver.batch_eq inv config.policy (allowPolicy config.allow)
@@ -62,13 +63,13 @@ theorem batch_decision (inv : RootInv root) (grows : DataGrows root.data st.stag
       (by rw [delivery_keeps inv.valid inv.roots grows.2]; exact inv.delivery),
     FvapiProof.Store.N6Loop.decideBatchPreparedWith_eq inv.gens inv.rows]
 
-theorem demand_decision (inv : RootInv root) (grows : DataGrows root.data st.staged)
+theorem demand_decision (inv : RootInv hash root) (grows : DataGrows root.data st.staged)
     (facts : Facts.Valid ⟨config.clock, config.ids⟩) (commands : List Value) :
     decideBatchPreparedDemandBy a3Source (constructionValidA1 root.gens root.state) config.policy
-        sha256 root.state (A3Overlay.ofRoot root) ⟨config.clock, config.ids⟩ st.staged commands
-        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 overlay) pre)
+        hash root.state (A3Overlay.ofRoot root) ⟨config.clock, config.ids⟩ st.staged commands
+        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy hash (latestRowA3 overlay) pre)
         (fun pre overlay =>
-          prepareRecordsA7 root.gens root.state st.founder sha256 overlay pre) =
+          prepareRecordsA7 root.gens root.state st.founder hash overlay pre) =
       demandDecision st config root commands := by
   unfold demandDecision
   rw [FvapiProof.Store.A3Driver.batchDemand_eq inv config.policy (allowPolicy config.allow)
@@ -114,7 +115,8 @@ theorem apply_pure (inv : PureInv st) (rootIs : st.root = some root) :
   obtain ⟨rootInv, -, grows⟩ := inv.driver root rootIs
   unfold Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith applyFrozen
   shared_names
-  simp only [FvapiProof.Store.A3Driver.root_parser rootInv, apply_decision rootInv grows] <;> rfl
+  simp only [FvapiProof.Store.A3Driver.root_parser rootInv.toRootInv,
+    apply_decision rootInv.toRootInv grows] <;> rfl
 
 theorem runBatch_pure (inv : PureInv st) (rootIs : st.root = some root) (commands : List Value) :
     Fvapi.Store.DevRuntime.runBatch st config root header commands =
@@ -122,7 +124,7 @@ theorem runBatch_pure (inv : PureInv st) (rootIs : st.root = some root) (command
   obtain ⟨rootInv, -, grows⟩ := inv.driver root rootIs
   unfold Fvapi.Store.DevRuntime.runBatch runBatchFrozen
   shared_names
-  rw [batch_decision rootInv grows] <;> rfl
+  rw [batch_decision rootInv.toRootInv grows] <;> rfl
 
 theorem batch_pure (inv : PureInv st) (rootIs : st.root = some root) :
     Fvapi.Store.DevRuntime.batch st config root header = batchFrozen st config root header := by
@@ -147,7 +149,7 @@ theorem drain_pure (inv : PureInv st) (rootIs : st.root = some root) (request : 
   shared_names
   simp only [Bool.false_eq_true, ↓reduceIte, pureDrainPrefix_pure inv rootIs] <;> rfl
 
-theorem closeQueue_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat) :
+theorem closeQueue_pure (shape : FvapiSpec.Store.Formats.HashShape hash) (n : Nat) :
     ∀ {st : State}, PureInv st →
       Fvapi.Store.DevRuntime.closeQueue n st = closeQueueFrozen n st := by
   induction n with
@@ -176,13 +178,13 @@ theorem closeQueue_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Na
           rename_i ran _
           exact ih (drain_inv shape inv rootIs ((drain_pure inv rootIs _).trans ran))
 
-theorem closeStore_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv : PureInv st) :
+theorem closeStore_pure (shape : FvapiSpec.Store.Formats.HashShape hash) (inv : PureInv st) :
     Fvapi.Store.DevRuntime.closeStore st header = closeStoreFrozen st header := by
   unfold Fvapi.Store.DevRuntime.closeStore closeStoreFrozen
   shared_names
   rw [closeQueue_pure shape _ inv] <;> same_text
 
-theorem dispatchOperation_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv : PureInv st)
+theorem dispatchOperation_pure (shape : FvapiSpec.Store.Formats.HashShape hash) (inv : PureInv st)
     (frame : DevProtocol.Frame) :
     Fvapi.Store.DevRuntime.dispatchOperation .pure st frame =
       dispatchOperationFrozen .pure st frame := by
@@ -212,7 +214,7 @@ theorem batchEvaluation_model (inv : ModelInv st) (cfgIs : st.config = some conf
   have cfg := inv.config config cfgIs
   unfold Fvapi.Store.DevRuntime.batchEvaluation batchEvaluationFrozen
   shared_names
-  rw [demand_decision (inv.view.roots root rootIs) (inv.view.ready opened root rootIs).2
+  rw [demand_decision (inv.view.roots root rootIs).toRootInv (inv.view.ready opened root rootIs).2
     ⟨cfg.clock, cfg.ids⟩] <;> rfl
 
 theorem modelBatch_model (inv : ModelInv st) (cfgIs : st.config = some config)
@@ -243,7 +245,7 @@ theorem drain_model (inv : ModelInv st) (cfgIs : st.config = some config)
   shared_names
   simp only [↓reduceIte, modelDrainPrefix_model inv cfgIs opened rootIs] <;> rfl
 
-theorem closeQueue_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat) :
+theorem closeQueue_model (shape : FvapiSpec.Store.Formats.HashShape hash) (n : Nat) :
     ∀ {st : State}, ModelInv st →
       Fvapi.Store.DevRuntime.closeQueue n st = closeQueueFrozen n st := by
   induction n with
@@ -274,7 +276,7 @@ theorem closeQueue_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : N
           exact ih (closeDrain_minv shape ((drain_model inv cfgIs opened rootIs _ _).trans ran)
             inv cfgIs opened rootIs)
 
-theorem closeStore_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv : ModelInv st)
+theorem closeStore_model (shape : FvapiSpec.Store.Formats.HashShape hash) (inv : ModelInv st)
     (header : Value) :
     Fvapi.Store.DevRuntime.closeStore st header = closeStoreFrozen st header := by
   unfold Fvapi.Store.DevRuntime.closeStore closeStoreFrozen
@@ -284,27 +286,27 @@ theorem closeStore_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (inv :
 /-- A resumed operation's finish may be replaced by one equal on every state the resume can
 answer with. -/
 theorem continue_congr (inv : ModelInv st) (header : Value)
-    {f g : DevRuntime.Deferred → Response → Except Trap Response}
-    (same : ∀ pending response, ModelInv response.state →
-      f pending response = g pending response) :
+    {f g : (Value → Value) → DevRuntime.Deferred → Response → Except Trap Response}
+    (same : ∀ wrap pending response, ModelInv response.state →
+      f wrap pending response = g wrap pending response) :
     ModelOps.continueOperation st header f = ModelOps.continueOperation st header g := by
   unfold DevRuntime.ModelOps.continueOperation
   repeat' first
     | with_reducible rfl
-    | (rw [same _ _ (resume_inv machineLaws inv.view (inv.pending _ ‹_›)
+    | (rw [same _ _ _ (resume_inv machineLaws inv.view (inv.pending _ ‹_›)
         (stopped_ok (inv.machine _ ‹_›)) ‹_›)])
     | (apply bind_congr
        intro _ _)
     | split
 
-theorem dispatchOperation_model (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem dispatchOperation_model (shape : FvapiSpec.Store.Formats.HashShape hash)
     (inv : ModelInv st) (frame : DevProtocol.Frame) :
     Fvapi.Store.DevRuntime.dispatchOperation .model st frame =
       dispatchOperationFrozen .model st frame := by
   unfold Fvapi.Store.DevRuntime.dispatchOperation dispatchOperationFrozen
   shared_names
   have finish := continue_congr inv frame.header (f := finishRun) (g := finishRunFrozen)
-    fun pending response held => by
+    fun wrap pending response held => by
       unfold DevRuntime.finishRun finishRunFrozen
       rw [closeStore_model shape held]
   simp only [closeStore_model shape inv, finish]
@@ -331,7 +333,7 @@ section Session
 
 /-- Pure backend: on every state the session reaches, one `dispatch` step = the frozen driver's,
 whole response (state, reply) or trap. -/
-theorem dispatch_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : State}
+theorem dispatch_pure (shape : FvapiSpec.Store.Formats.HashShape hash) {st : State}
     (reached : Reached st) (frame : DevProtocol.Frame) :
     DevRuntime.dispatch .pure st frame = dispatchFrozen .pure st frame := by
   have inv := reached_inv shape reached
@@ -347,7 +349,7 @@ theorem dispatch_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : Sta
 
 /-- Model backend: the same, the paused operation's continuation, the forecast + the persistent
 drain included. -/
-theorem dispatch_model (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : State}
+theorem dispatch_model (shape : FvapiSpec.Store.Formats.HashShape hash) {st : State}
     (reached : ModelReached st) (frame : DevProtocol.Frame) :
     DevRuntime.dispatch .model st frame = dispatchFrozen .model st frame := by
   have inv := modelReached_inv shape reached
@@ -370,7 +372,7 @@ inductive FrozenReached (backend : Backend) : State → Prop
       FrozenReached backend st → dispatchFrozen backend st frame = .ok r →
       FrozenReached backend { r.state with transferNext := next }
 
-theorem reached_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (st : State) :
+theorem reached_pure (shape : FvapiSpec.Store.Formats.HashShape hash) (st : State) :
     Reached st ↔ FrozenReached .pure st := by
   constructor
   · intro reached
@@ -382,7 +384,7 @@ theorem reached_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) (st : Stat
     | empty => exact .empty
     | step next _ ran ih => exact .step next ih ((dispatch_pure shape ih _).trans ran)
 
-theorem reached_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (st : State) :
+theorem reached_model (shape : FvapiSpec.Store.Formats.HashShape hash) (st : State) :
     ModelReached st ↔ FrozenReached .model st := by
   constructor
   · intro reached
@@ -395,7 +397,7 @@ theorem reached_model (shape : FvapiSpec.Store.Formats.Sha256Output32) (st : Sta
     | step next _ ran ih => exact .step next ih ((dispatch_model shape ih _).trans ran)
 
 /-- The streamed step the session loop runs (`DevRuntime.serve`), either backend. -/
-theorem dispatchStreamed_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : State}
+theorem dispatchStreamed_pure (shape : FvapiSpec.Store.Formats.HashShape hash) {st : State}
     (reached : Reached st) (batch : Nat) (frame : DevProtocol.Frame) :
     DevRuntime.dispatchStreamed .pure batch st frame =
       dispatchStreamedFrozen .pure batch st frame := by
@@ -403,7 +405,7 @@ theorem dispatchStreamed_pure (shape : FvapiSpec.Store.Formats.Sha256Output32) {
   shared_names
   rw [dispatch_pure shape reached] <;> rfl
 
-theorem dispatchStreamed_model (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : State}
+theorem dispatchStreamed_model (shape : FvapiSpec.Store.Formats.HashShape hash) {st : State}
     (reached : ModelReached st) (batch : Nat) (frame : DevProtocol.Frame) :
     DevRuntime.dispatchStreamed .model batch st frame =
       dispatchStreamedFrozen .model batch st frame := by

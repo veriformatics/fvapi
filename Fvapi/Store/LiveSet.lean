@@ -1,5 +1,4 @@
 import Fvapi.Store.Candidates
-import Std.Data.TreeMap
 
 /-! Store walks SW-K1 (`docs/contracts/U4A-storewalk.md`): the installed root's live closure as a
 persistent map, so a seal visits only NEW objects. The frozen seal (`Seal.finish`) re-walked the
@@ -8,7 +7,8 @@ memo hits skipped only the hash + decode. Per live key: its validated reference,
 references (a drop cascades without a decode) and `count` = edge occurrences from live objects +
 the root mark. `backing` = the live objects' bytes (the candidate's own byte objects, shared) in
 `CandidateData` shape: a pin reads through it with no copy (`CandidateData.over`). Persistent
-(`TreeMap` path copying): an old root keeps its version without a whole-map copy. Exactness is
+(`ExtTreeMap` path copying): an old root keeps its version without a whole-map copy, and two sets
+with the same lookups are equal, whatever order built them. Exactness is
 the external invariant `LiveExact` (proof library); this module carries no proof field. -/
 namespace Fvapi.Store
 
@@ -29,12 +29,8 @@ structure LiveNew where
 /-- `CandidateData`'s object address (space, digest), compared the same way. -/
 def liveAddress (key : ObjectKey) : Bool × String := (key.space == .record, key.digest.hex)
 
-def liveCompare (first second : Bool × String) : Ordering :=
-  if first.1 = second.1 then compare first.2 second.2
-  else if first.1 then .gt else .lt
-
 structure LiveSet where
-  map : Std.TreeMap (Bool × String) LiveEntry liveCompare := {}
+  map : Std.ExtTreeMap (Bool × String) LiveEntry addressCompare := {}
   backing : CandidateData := {}
   bytes : Nat := 0
   objects : Nat := 0
@@ -113,9 +109,9 @@ def traverseLive (hash : Hash) (observed : ObjectObservations) (live : LiveSet) 
       | none =>
         match cache.find? key with
         | some entry =>
-          match readObject hash reference (.bytes entry.bytes) with
+          match cache.recheck hash reference entry.bytes with
           | .error error => (.error error, found.reverse)
-          | .ok _ =>
+          | .ok cache =>
             if entry.shade = .gray then (.error (.corrupt .graph), found.reverse)
             else traverseLive hash observed live fuel cache rest found
         | none =>
@@ -149,6 +145,137 @@ def LiveSet.advance (live : LiveSet) (found : List LiveNew)
   | some key => LiveSet.release (rooted.edges + rooted.objects + 1) rooted [key]
   | none => rooted
 
+/-! ### Renewals (cost close C2)
+
+A commit writes the last path of each history directory again: up to 128 references a node, all
+but the last the ones its old version holds. The full walk reads each such node back and looks up
+every reference, `advance` counts them all up and `release` counts the old node's down again. A
+renewal names the old version: the walk enters the references past the shared ones alone, and the
+counting moves the shared ones over as they are. -/
+
+/-- A NEW object. `old` = the live object whose place it takes; the references of both start alike:
+`changed` = its own past the shared ones, `gone` = the old one's (none ⇒ all its own + none). -/
+structure Renewal where
+  item : LiveNew
+  old : Option ObjectKey
+  changed : List ObjectRef
+  gone : List ObjectRef
+
+/-- Both lists from their first difference on. -/
+def pastShared : List ObjectRef → List ObjectRef → List ObjectRef × List ObjectRef
+  | next :: nexts, old :: olds =>
+    if next = old then pastShared nexts olds else (next :: nexts, old :: olds)
+  | nexts, olds => (nexts, olds)
+
+def LiveNew.whole (item : LiveNew) : Renewal := ⟨item, none, item.edges, []⟩
+
+/-- `item` as the next version of the object at `old`, where that is live. -/
+def LiveSet.renewal (live : LiveSet) (item : LiveNew) (old : Option ObjectKey) : Renewal :=
+  match old with
+  | none => item.whole
+  | some old => match live.find? old with
+    | none => item.whole
+    | some entry =>
+      let (changed, gone) := pastShared item.edges entry.edges
+      ⟨item, some old, changed, gone⟩
+
+/-- `traverseLive` where the writer hands over the nodes it has just made (`known`): a known node's
+bytes + references come from there, and of its references only the changed ones are entered (each
+shared one is its live entry's own ⇒ the full walk passes it without work). `share` = the identity:
+what stays in the live set takes the texts of the objects' own keys (`CandidateData.shareRef`). -/
+def traverseRenewed (hash : Hash) (observed : ObjectObservations) (share : ObjectRef → ObjectRef)
+    (live : LiveSet) (known : List Renewal) (fuel : Nat) (cache : FastCache)
+    (tasks : List VisitTask) (found : List Renewal) :
+    Except ReadError FastCache × List Renewal :=
+  match tasks with
+  | [] => (.ok cache, found.reverse)
+  | .finish key :: rest =>
+    traverseRenewed hash observed share live known fuel (cache.blacken key) rest found
+  | .enter reference :: rest =>
+    if ¬ reference.Valid then (.error (.corrupt .reference), found.reverse)
+    else
+      let key := objectKey reference
+      match live.find? key with
+      | some entry =>
+        if entry.ref = reference then
+          traverseRenewed hash observed share live known fuel cache rest found
+        else
+          match readObject hash reference (live.backing.observe key) with
+          | .error error => (.error error, found.reverse)
+          | .ok _ => traverseRenewed hash observed share live known fuel cache rest found
+      | none =>
+        match cache.find? key with
+        | some entry =>
+          match cache.recheck hash reference entry.bytes with
+          | .error error => (.error error, found.reverse)
+          | .ok cache =>
+            if entry.shade = .gray then (.error (.corrupt .graph), found.reverse)
+            else traverseRenewed hash observed share live known fuel cache rest found
+        | none =>
+          match known.find? (fun renewal => renewal.item.ref == reference) with
+          | some renewal =>
+            match fuel with
+            | 0 => (.error (.corrupt .graph), found.reverse)
+            | remaining + 1 =>
+              traverseRenewed hash observed share live known remaining
+                (cache.push key renewal.item.bytes)
+                (renewal.changed.map VisitTask.enter ++ .finish key :: rest) (renewal :: found)
+          | none =>
+            let source := observed key
+            match readObject hash reference source with
+            | .error error => (.error error, found.reverse)
+            | .ok value =>
+              match source with
+              | .bytes bytes =>
+                match fuel with
+                | 0 => (.error (.corrupt .graph), found.reverse)
+                | remaining + 1 =>
+                  let edges := (valueEdges value).map share
+                  traverseRenewed hash observed share live known remaining (cache.push key bytes)
+                    (edges.map VisitTask.enter ++ .finish key :: rest)
+                    (LiveNew.whole ⟨key, reference, bytes, edges⟩ :: found)
+              | _ => (.error (.corrupt .graph), found.reverse)
+termination_by (fuel, tasks.length)
+decreasing_by all_goals simp_wf; omega
+
+/-- `release`'s last step on a present key: the entry leaves, its references stay to be counted. -/
+def LiveSet.drop (live : LiveSet) (key : ObjectKey) : LiveSet :=
+  match live.find? key with
+  | none => live
+  | some entry =>
+    { map := live.map.erase (liveAddress key)
+      backing := live.backing.liveErase key
+      bytes := live.bytes - entry.ref.bytes
+      objects := live.objects - 1
+      edges := live.edges - entry.edges.length }
+
+/-- Whether the old root + the replaced objects (`olds`) leave together: each has one holder, that
+holder leaves too (the old root, or a replaced object by a reference that its next version no longer
+has), and nothing new refers to them. Then their shared references pass to the next versions. -/
+def LiveSet.replaceable (live : LiveSet) (found : List Renewal) (newRoot oldRoot : ObjectKey)
+    (olds gone : List ObjectKey) : Bool :=
+  let leaving := oldRoot :: olds
+  let single (key : ObjectKey) : Bool := (live.find? key).any fun entry => entry.count ≤ 1
+  let held := ((live.find? oldRoot).map LiveEntry.edges).getD []
+  decide leaving.Nodup && !leaving.contains newRoot && leaving.all single &&
+    (olds.all fun old => gone.contains old || held.any fun ref => objectKey ref == old) &&
+    found.all fun renewal => renewal.changed.all fun ref => !leaving.contains (objectKey ref)
+
+/-- `advance` with the shared references passed over: the replaced objects leave, the NEW ones come
+in, the changed references are counted, then the old root's mark + the replaced objects' other
+references are released. Where the replaced objects stay in use: `advance`. -/
+def LiveSet.advanceRenewed (live : LiveSet) (found : List Renewal) (newRoot oldRoot : ObjectKey) :
+    LiveSet :=
+  let olds := found.filterMap Renewal.old
+  let gone := found.flatMap fun renewal => renewal.gone.map objectKey
+  if live.replaceable found newRoot oldRoot olds gone then
+    let added := found.foldl (fun acc renewal => acc.add renewal.item) (olds.foldl drop live)
+    let counted := found.foldl (fun acc renewal =>
+      renewal.changed.foldl (fun acc ref => acc.bump (objectKey ref)) acc) added
+    let rooted := counted.bump newRoot
+    release (rooted.edges + gone.length + 1) rooted (oldRoot :: gone)
+  else live.advance (found.map Renewal.item) (some newRoot) (some oldRoot)
+
 /-- A cached (visited) object over `bytes`: its reference + references re-derived from the bytes
 (the visit validated them: a record's envelope names its kind, `decodeRecord` returns the
 envelope's `payload`). -/
@@ -161,15 +288,5 @@ def liveNewOf (key : ObjectKey) (bytes : Bytes) : Option LiveNew :=
     | .ok envelope => (kindOfName (textAt envelope "kind")).map fun kind =>
         ⟨key, .record ⟨kind, key.digest, bytes.size⟩, bytes,
           payloadEdges kind (field envelope "payload")⟩
-
-/-- Startup's live set from its closure visit (both startup routes): every cached object over
-the installed candidate's own bytes (`data.observe`), counts = every edge occurrence + the root
-mark. -/
-def LiveSet.ofCache (cache : ReadCache) (data : CandidateData) (root : AnyRecordRef) : LiveSet :=
-  let found := cache.filterMap fun item =>
-    match data.observe item.key with
-    | .bytes bytes => liveNewOf item.key bytes
-    | _ => none
-  LiveSet.advance {} found (some (objectKey (.record root))) none
 
 end Fvapi.Store

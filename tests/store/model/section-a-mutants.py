@@ -18,9 +18,9 @@ import sys
 import time
 from pathlib import Path
 
-O, PS, ST, SE, G, AF, BI, DP, PB = (
+O, PS, ST, SE, G, AF, BI, DP, PB, GC = (
     f"Fvapi/Store/{name}.lean" for name in ("A3Overlay", "PointSidecars", "Startup", "Seal", "GraphBy", "AttemptFacts",
-                                            "BasisIndex", "DescriptorPoints", "ProposalBy"))
+                                            "BasisIndex", "DescriptorPoints", "ProposalBy", "GraphChecks"))
 SEAMS = ("a1", "a5", "a7", "a8")
 EXT_PTS = "    ov.points.extend delta,\n"
 SEAL_PTS = "      points := before.points.extend (StateDelta.of before.state state)\n"
@@ -56,13 +56,13 @@ MUTANTS: dict[str, dict[str, tuple[str, list[tuple[str, str]]]]] = {
         "prefix": (PS, [("      | .eq => bytesCompareFrom a b (i + 1)\n",
                          "      | .eq => if i = 0 then .eq else bytesCompareFrom a b (i + 1)\n")]),
         # P17 without terms | without the offered archive | a missed tuple passes; C07's parse miss passes
-        "terms": (O, [('    Decidable.decide (entryValue entry.identity = field payload "entry" ∧\n'
-                       '      textAt entry.payload "terms" = textAt payload "terms") &&\n',
-                       '    Decidable.decide (entryValue entry.identity = field payload "entry") &&\n')]),
-        "offer": (O, [('    ((Decidable.decide (field payload "offered" = .arr [field entry.payload "archive"]) &&\n',
-                       "    ((true &&\n")]),
-        "p17miss": (O, [('  ((entryKeyOf? (field payload "entry")).bind entries).any fun entry =>\n',
-                         '  ((entryKeyOf? (field payload "entry")).bind entries).all fun entry =>\n')]),
+        "terms": (GC, [('  decide (entryValue entry.identity = field payload "entry" ∧\n'
+                       '    textAt entry.payload "terms" = textAt payload "terms") &&\n',
+                       '  decide (entryValue entry.identity = field payload "entry") &&\n')]),
+        "offer": (GC, [('  ((decide (field payload "offered" = .arr [field entry.payload "archive"]) &&\n',
+                       "  ((true &&\n")]),
+        "p17miss": (O, [('  ((entryKeyOf? (field payload "entry")).bind entries).any (receiptBinds world payload)\n',
+                         '  ((entryKeyOf? (field payload "entry")).bind entries).all (receiptBinds world payload)\n')]),
         "c07miss": (O, [("  | some key => ov.points.entries.contains key\n  | none => false\n",
                          "  | some key => ov.points.entries.contains key\n  | none => true\n")]),
         # startup's fold without entries | receipts; the newest entry of an identity wins

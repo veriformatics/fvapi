@@ -2,7 +2,7 @@ import FvapiProof.Store.LiveSeal
 import FvapiProof.Store.TraversalComplete
 import FvapiProof.Store.SurfacePrivate
 
-open private Fvapi.Store.objectCompare Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
+open private Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
 
 /-! Store walks SW-K1: the live set's operations (`add`, `bump`, the release cascade) and the
@@ -13,39 +13,19 @@ open Fvapi.Store FvapiProof.Store.LiveWalk
 
 /-! ### The backing map -/
 
-private instance : Ord (Bool × String) := lexOrd
-
-private theorem object_compare_pair (first second : Bool × String) :
-    Fvapi.Store.objectCompare first second = compare first second := by
-  obtain ⟨first, a⟩ := first
-  obtain ⟨second, b⟩ := second
-  cases first <;> cases second <;> rfl
-
-private instance : Std.TransCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private instance : Std.LawfulEqCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
 theorem observe_liveInsert (data : CandidateData) (key : ObjectKey) (bytes : Bytes)
     (other : ObjectKey) :
     (data.liveInsert key bytes).observe other =
       if key = other then .bytes bytes else data.observe other := by
   unfold CandidateData.liveInsert CandidateData.observe
-  simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_insert,
+  simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_insert,
     Std.LawfulEqCmp.compare_eq_iff_eq, FvapiProof.Store.Startup.object_address_injective]
   by_cases same : key = other <;> simp [same]
 
 theorem observe_liveErase (data : CandidateData) (key other : ObjectKey) :
     (data.liveErase key).observe other = if key = other then .missing else data.observe other := by
   unfold CandidateData.liveErase CandidateData.observe
-  simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_erase,
+  simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_erase,
     Std.LawfulEqCmp.compare_eq_iff_eq, FvapiProof.Store.Startup.object_address_injective]
   by_cases same : key = other <;> simp [same]
 
@@ -54,13 +34,13 @@ theorem observe_liveErase (data : CandidateData) (key other : ObjectKey) :
 theorem find_insert (live : LiveSet) (key other : ObjectKey) (entry : LiveEntry) :
     (live.map.insert (liveAddress key) entry).get? (liveAddress other) =
       if key = other then some entry else live.find? other := by
-  simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_insert,
+  simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_insert,
     Std.LawfulEqCmp.compare_eq_iff_eq, live_address_injective, LiveSet.find?]
 
 theorem find_erase (live : LiveSet) (key other : ObjectKey) :
     (live.map.erase (liveAddress key)).get? (liveAddress other) =
       if key = other then none else live.find? other := by
-  simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_erase,
+  simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_erase,
     Std.LawfulEqCmp.compare_eq_iff_eq, live_address_injective, LiveSet.find?]
 
 theorem find_add (live : LiveSet) (item : LiveNew) (other : ObjectKey) :

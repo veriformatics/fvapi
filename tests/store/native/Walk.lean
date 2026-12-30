@@ -1,4 +1,5 @@
 import Fvapi.Store.Engine
+import FvapiRef.Store.ObserveReply
 import tests.store.native.Commands
 import tests.store.native.Kernel
 
@@ -469,7 +470,7 @@ def walk : M Unit := do
   modify fun walk => { walk with scant }
   let settings := settings tail (if (← below 2) = 0 then .renameNoReplace else .linkUnlink)
   letI := Engine.host settings
-  letI := Native.fixtures {}
+  letI := Engine.fixtures
   lives settings
 
 /-- A machine with the trusted parent alone. -/
@@ -488,18 +489,20 @@ def Seen.plus (a b : Seen) : Seen := {
   ahead := a.ahead + b.ahead, silent := a.silent + b.silent, short := a.short + b.short }
 
 def run (first count : Nat) (whole : Bool) : IO UInt32 := do
-  let walks := (List.range count).map fun n =>
-    (first + n, Task.spawn fun _ => walked (first + n) whole)
   let mut seen : Seen := {}
   let mut failed := 0
-  for (seed, walk) in walks do
-    let (result, walk) := walk.get
-    seen := seen.plus walk.seen
-    if whole then walk.log.reverse.forM IO.println
-    if let .error what := result then
-      failed := failed + 1
-      IO.println s!"FAIL seed {seed}: {what}"
-      unless whole do walk.log.reverse.forM fun line => IO.println s!"  {line}"
+  -- Some at a time: a walk that has ended keeps its machine + its log until it is read.
+  for start in [0:count:256] do
+    let walks := (List.range (min 256 (count - start))).map fun n =>
+      (first + start + n, Task.spawn fun _ => walked (first + start + n) whole)
+    for (seed, walk) in walks do
+      let (result, walk) := walk.get
+      seen := seen.plus walk.seen
+      if whole then walk.log.reverse.forM IO.println
+      if let .error what := result then
+        failed := failed + 1
+        IO.println s!"FAIL seed {seed}: {what}"
+        unless whole do walk.log.reverse.forM fun line => IO.println s!"  {line}"
   -- So many walks go through everything: a count of 0 then says that the machine never failed so.
   let idle := (seen.all.filter fun item => count ≥ 100 && item.2 = 0).map Prod.fst
   unless idle.isEmpty do IO.println s!"FAIL nothing seen of {idle}"

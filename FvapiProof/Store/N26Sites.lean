@@ -1,5 +1,6 @@
 import FvapiProof.Store.N26Build
 import Fvapi.Store.DevRuntime
+import FvapiRef.Store.DevModel
 
 /-! Store walks SW-N26a + s, the driver sites: the shipped `observe` (model arm) and `pausedFrame`
 decide the inline reply on counts and hold the frozen machine alone. Each stands for its frozen form
@@ -19,11 +20,10 @@ open private Fvapi.Store.DevRuntime.ModelOps.pendingCore
   Fvapi.Store.DevRuntime.ModelOps.pendingValue from Fvapi.Store.DevModel
 open private Fvapi.Store.DevProtocol.attachmentMeta from Fvapi.Store.DevProtocol
 open private Fvapi.Store.ModelObserve.Arena Fvapi.Store.ModelObserve.Arena.attachments
-  from Fvapi.Store.ModelObserve
+  from FvapiRef.Store.ModelObserve
 open private Fvapi.Store.DevRuntime.observe Fvapi.Store.DevRuntime.observeWith
   Fvapi.Store.DevRuntime.observeInline Fvapi.Store.DevRuntime.checked
-  Fvapi.Store.DevRuntime.observeSchema
-  from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.observeSchema from Fvapi.Store.DevRuntime
 
 /-- `completeHeader` on a code-built object: its members minus `blobs`, plus the outer blobs. -/
 theorem completeHeader_object (ms : List (String × Value))
@@ -254,7 +254,7 @@ theorem pausedFrame_eq (shape : FvapiSpec.Store.Formats.Sha256Output32) (state :
 /-- A response as the frame it writes: next state, header, attachments. -/
 def respFrame (r : DevRuntime.Response) :
     DevRuntime.State × Value × List DevProtocol.Attachment :=
-  (r.state, r.header, r.attachments)
+  (r.state, r.reply.denote)
 
 /-- SW-N26a, observe-site seam: the shipped inline seam (behind N26-H's held check) = `observeWith`
 over the frozen inline encoder under the header cap, as frames, whenever the machine it reads (the

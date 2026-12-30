@@ -3,6 +3,7 @@ import Fvapi.Store.DevFixture
 import Fvapi.Store.ModelWriter
 import FvapiProof.Store.StartupForward
 import tests.store.model.LiveCheck
+import FvapiRef.Store.Fixture
 
 open Fvapi.Store Fvapi.Json
 
@@ -56,9 +57,16 @@ private def chunkRows (side : IndexSidecar) :
     let chunks := side.get kind
     (chunks.parts.toList.map fun (bound, part) => (bound, part.items, part.ref), chunks.short)
 
+/-- The shipped opening over bytes that are all at hand: no demand is left open. -/
+private def opened (hash : Hash) (profile : Limits) (current : Bytes)
+    (observed : ObjectObservations) : Except ReadError SealedRoot × List ObjectKey :=
+  match openingBegin hash profile current fun key => some (observed key) with
+  | .done outcome => outcome
+  | .need key _ => (.error (.unsupported (.kind s!"asked for {key.digest.hex}")), [])
+
 private def roundtrip (name : String) (root : SealedRoot) (profile : Limits := limits)
     (hash : Hash := sha256) (chunked : Bool := true) : IO Unit := do
-  let (result, reads) := startup hash profile root.current root.data.observe
+  let (result, reads) := opened hash profile root.current root.data.observe
   let loaded ← requireOk name result
   -- Store walks SW-K2: startup seeds each kind's sidecar = the writer's (covered checkpoint +
   -- the effects after it).
@@ -93,7 +101,7 @@ private def sealBoth (before : SealedRoot) (state : State) (data : CandidateData
   -- Store walks SW-K2: the driver's seal; every index here stays within one part, so its root
   -- equals the frozen writer's byte for byte.
   let chunks ← requireOk "seal_batch_chunks"
-    (sealBatchChunks before.state.founder profile before state data now)
+    (sealBatchChunks before.state.founder sha256 profile before state data now)
   expect "chunks_seal_agrees" (chunks.reference == sealed.reference &&
     chunks.current == sealed.current && LiveCheck.exact hash chunks &&
     indexKinds.all fun kind => (chunks.chunks.get kind).wellFormed &&
@@ -209,7 +217,7 @@ private def admission (initial : CandidateData) (generation : Nat)
     ("caller_id", .str "founder"), ("stream", streamValue stream),
     ("generation", .int generation), ("first", .int 1), ("last", .int 1), ("count", .int 1),
     ("items", .arr [refValue evidence])]))
-  let head ← requireOk "evidence_head" (appendDirectory "founder" ⟨stream, 0, 0, none⟩
+  let head ← requireOk "evidence_head" (appendDirectory "founder" sha256 ⟨stream, 0, 0, none⟩
     [⟨stream, ⟨1, 1, 1⟩, segment⟩])
   let some directory := head.root | throw (IO.userError "evidence directory")
   let data ← requireOk "evidence_directory" (prepareDirectory "founder" sha256 data directory)
@@ -267,7 +275,7 @@ private def observations (root : SealedRoot) (adoption : Except ReadError Unit :
 
 private def corrupt (name : String) (bytes : Bytes) (observed : ObjectObservations)
     (wanted : ReadError) (expectedReads : List ObjectKey) : IO Unit := do
-  let (result, reads) := startup sha256 limits bytes observed
+  let (result, reads) := opened sha256 limits bytes observed
   expect name (match result with
     | .error error => error == wanted && reads == expectedReads
     | .ok _ => false)
@@ -368,9 +376,9 @@ private def k2Seal (before : SealedRoot) (data : CandidateData) (commands : List
         fun outcome => outcome.map fun settled => settled.counters)}"))
   -- K2's size-cache seal layer (scientist-22 F1) vs the frozen seal: same root, exact cache.
   let sealed ← requireOk "k2_seal"
-    (sealBatchChunksSized before.state.founder profile before result.state result.data now)
+    (sealBatchChunksSized before.state.founder sha256 profile before result.state result.data now)
   let frozen ← requireOk "k2_seal_frozen"
-    (sealBatchChunks before.state.founder profile before result.state result.data now)
+    (sealBatchChunks before.state.founder sha256 profile before result.state result.data now)
   if sealed.current != frozen.current || chunkRows sealed.chunks != chunkRows frozen.chunks then
     throw (IO.userError (s!"store-startup: k2 sized seal differs from the frozen seal at " ++
       s!"{sealed.state.generation}: FAIL"))
@@ -390,7 +398,7 @@ private def k2Seal (before : SealedRoot) (data : CandidateData) (commands : List
       throw (IO.userError
         s!"store-startup: k2 sidecar {repr kind} at generation {sealed.state.generation}: FAIL")
   if reopen then
-    let (loaded, _) := startup sha256 profile sealed.current sealed.data.observe
+    let (loaded, _) := opened sha256 profile sealed.current sealed.data.observe
     let loaded ← requireOk "k2_startup" loaded
     if chunkRows loaded.chunks != chunkRows sealed.chunks then
       throw (IO.userError
@@ -560,7 +568,7 @@ def main (args : List String) : IO Unit := do
   let (imported, _) ← requireOk "foreign_profile_import" (DevFixture.decode header fixture.2)
   let .bytes importedCurrent := sourceFromImage 1 imported.live "CURRENT" |
     throw (IO.userError "foreign profile CURRENT")
-  let (refused, _) := startup sha256 limits importedCurrent (observationsFromImage 1 imported.live)
+  let (refused, _) := opened sha256 limits importedCurrent (observationsFromImage 1 imported.live)
   expect "profile_founder_Q8" (match refused with
     | .error (.corrupt .graph) => true | _ => false)
   IO.println "store-startup: Q8 producer=caller_reference; import=corrupt(graph); firing=b1982be"
@@ -568,7 +576,7 @@ def main (args : List String) : IO Unit := do
   let observed : ObjectObservations := fun key =>
     if key = objectKey (.record genesis.reference) then .io "read" 5 none
     else provisioned.data.observe key
-  let (loaded, _) := startup sha256 limits provisioned.current observed
+  let (loaded, _) := opened sha256 limits provisioned.current observed
   expect "previous_generation_provenance_only" loaded.isOk
   let binary : BlobRef := ⟨sha256 ⟨#[0, 255, 10]⟩, 3⟩
   let loaded ← requireOk "binary_roundtrip" loaded
@@ -583,7 +591,7 @@ def main (args : List String) : IO Unit := do
     (ModelWriter.publication initialized .renameNoReplace genesis created [sampleId 'f']))
   let .bytes current := sourceFromImage 1 committed.persistence.project.live "CURRENT" |
     throw (IO.userError "model CURRENT")
-  let (result, _) := startup sha256 limits current
+  let (result, _) := opened sha256 limits current
     (observationsFromImage 1 committed.persistence.project.live)
   let recovered ← requireOk "model_image_startup" result
   expect "actual_model_image" (stateValue recovered = stateValue created ∧

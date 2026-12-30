@@ -4,6 +4,8 @@ import FvapiProof.Store.N26Data
 import FvapiProof.Store.N26Page
 import FvapiProof.Store.Hist
 import Fvapi.Store.ObservePage
+import FvapiRef.Store.ObservePage
+import FvapiRef.Store.ObserveRows
 
 /-! Store walks SW-N26s c2: the page rows = the frozen windows. A window's items mapped = the window
 of its parts mapped (naturality, no slice law needed); each section's rows viewed as (item value,

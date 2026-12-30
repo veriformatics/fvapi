@@ -1,8 +1,8 @@
 import FvapiProof.Store.G4Model
+import FvapiProof.Store.Opening
 
 open private Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.emit
-  Fvapi.Store.ModelIO.perform Fvapi.Store.ModelIO.fillEntropy
-  Fvapi.Store.ModelIO.openDescription
+  Fvapi.Store.ModelIO.perform Fvapi.Store.ModelIO.fillEntropy Fvapi.Store.ModelIO.openDescription
   from Fvapi.Store.ModelIO
 
 /-! Store walks G4 (driver transport), model backend, the machine laws (`G4Model.MachineLaws`):
@@ -12,6 +12,9 @@ operation failure's machine is `MachineOK`, diagnostics and usage traps are unco
 namespace FvapiProof.Store.G4Machine
 
 open Fvapi.Store FvapiProof.Store.G4Step FvapiProof.Store.G4Model
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 set_option hygiene false in
 /-- A leaf machine built from the latest `MachineOK` machine by non-invariant fields (the base is
@@ -282,8 +285,8 @@ theorem acqOK_insert {a : ModelIO.Acquisition} {key : ObjectKey} {v : SourceRead
     (ok : AcqOK a) (fresh : ¬ a.index.contains key = true) :
     AcqOK { a with index := a.index.insert key v } := by
   intro s suspended
-  obtain ⟨bytes, agrees⟩ := ok s suspended
-  refine ⟨bytes, fun observed agree => agrees observed ?_⟩
+  obtain ⟨kind, bytes, agrees⟩ := ok s suspended
+  refine ⟨kind, bytes, fun observed agree => agrees observed ?_⟩
   intro k source found
   apply agree k source
   show (a.index.insert key v)[k]? = some source
@@ -342,8 +345,7 @@ theorem callFailure_ok {m : ModelIO.Machine} {call : ModelIO.Call} {callId count
 
 open private Fvapi.Store.ModelIO.executeStart Fvapi.Store.ModelIO.executeResult
   Fvapi.Store.ModelIO.callProgress Fvapi.Store.ModelIO.reusedFile Fvapi.Store.ModelIO.selectRoot
-  Fvapi.Store.ModelIO.stepped
-  from Fvapi.Store.ModelIO
+  Fvapi.Store.ModelIO.stepped from Fvapi.Store.ModelIO
 
 theorem executeStart_safe {b : ModelIO.Machine} {call : ModelIO.Call} (ok : MachineOK b) :
     Safe MachineOK (Fvapi.Store.ModelIO.executeStart b call) := by
@@ -407,13 +409,13 @@ theorem execute_safe {m : ModelIO.Machine} {call : ModelIO.Call} {callId count :
     exact safe_pure (settle_ok issued fun after v found => executeResult_ok issued found)
 
 open Fvapi.Store.Startup in
-/-- `startupNext`: a `.need` keeps the suspended startup tracking `startup` (stepwise soundness);
+/-- `startupNext`: a `.need` keeps the suspended opening tracking `startup` (stepwise soundness);
 `.done (.ok root)` opens a root `startup` reaches over the completed index ⇒ `RootInv`. -/
 theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
     Safe MachineOK (Fvapi.Store.ModelIO.action m .startupNext) := by
   unfold Fvapi.Store.ModelIO.action
   dsimp only
-  rw [show ModelIO.World.hash ModelTables.Tables = sha256 from rfl]
+  rw [show ModelIO.World.hash ModelTables.Tables = hash from rfl]
   cases acqIs : m.acquisition with
   | none =>
     dsimp only
@@ -429,8 +431,9 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
     | none =>
       dsimp only
       have sound := fun observed (agree : Agrees (fun key => a.index[key]?) observed) =>
-        startupBegin_sound sha256 a.limits a.current (fun key => a.index[key]?) observed agree
-      cases step : startupBegin sha256 a.limits a.current (fun key => a.index[key]?) with
+        startupBegin_sound hash a.limits a.current (fun key => a.index[key]?) observed agree
+      rw [FvapiProof.Store.Opening.openingBegin_eq]
+      cases step : startupBegin hash a.limits a.current (fun key => a.index[key]?) with
       | need key s' =>
         dsimp only
         apply safe_pure
@@ -440,7 +443,7 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
         cases found
         intro s'' found
         cases found
-        refine ⟨a.current, fun observed agree => ?_⟩
+        refine ⟨FvapiProof.Store.Opening.begin_root step, a.current, fun observed agree => ?_⟩
         have here := sound observed agree
         rw [step] at here
         exact here.2
@@ -450,7 +453,8 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
         cases out with
         | error e =>
           dsimp only
-          exact safe_operation ok
+          exact safe_operation ⟨ok.ids, ok.cursors, ok.temporaries, ok.instances, ok.lastFact,
+            ok.entropyActive, ok.openedRoot, fun _ found => (by cases found), ok.persistence⟩
         | ok root =>
           dsimp only
           apply safe_pure
@@ -460,13 +464,14 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
           cases found
           have here := sound observed0 agree0
           rw [step] at here
-          exact FvapiProof.Store.G4Model.startup_rootInv (Eq.symm here)
+          exact FvapiProof.Store.WriterInstalled.startup_installed (Eq.symm here)
     | some s =>
       dsimp only
-      obtain ⟨bytes, tracks⟩ := aok s sus
+      obtain ⟨kind, bytes, tracks⟩ := aok s sus
       have sound := fun observed (agree : Agrees (fun key => a.index[key]?) observed) =>
-        startupResume_sound sha256 a.limits (fun key => a.index[key]?) observed agree s
-      cases step : startupResume sha256 a.limits (fun key => a.index[key]?) s with
+        startupResume_sound hash a.limits (fun key => a.index[key]?) observed agree s
+      rw [FvapiProof.Store.Opening.openingResume_eq hash a.limits _ kind]
+      cases step : startupResume hash a.limits (fun key => a.index[key]?) s with
       | need key s' =>
         dsimp only
         apply safe_pure
@@ -476,7 +481,8 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
         cases found
         intro s'' found
         cases found
-        refine ⟨bytes, fun observed agree => ?_⟩
+        refine ⟨(FvapiProof.Store.Opening.resume_root step ▸ kind), bytes,
+          fun observed agree => ?_⟩
         have here := sound observed agree
         rw [step] at here
         exact here.2.trans (tracks observed agree)
@@ -486,7 +492,8 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
         cases out with
         | error e =>
           dsimp only
-          exact safe_operation ok
+          exact safe_operation ⟨ok.ids, ok.cursors, ok.temporaries, ok.instances, ok.lastFact,
+            ok.entropyActive, ok.openedRoot, fun _ found => (by cases found), ok.persistence⟩
         | ok root =>
           dsimp only
           apply safe_pure
@@ -496,7 +503,7 @@ theorem startupNext_safe {m : ModelIO.Machine} (ok : MachineOK m) :
           cases found
           have here := sound observed0 agree0
           rw [step] at here
-          exact FvapiProof.Store.G4Model.startup_rootInv
+          exact FvapiProof.Store.WriterInstalled.startup_installed
             (Eq.symm (Eq.trans here (tracks observed0 agree0)))
 
 theorem reused_safe {m : ModelIO.Machine} {path : String}

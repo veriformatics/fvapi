@@ -7,6 +7,8 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
 
+variable {hash : Fvapi.Store.Hash}
+
 def AddedBlocksFit (stream : Fvapi.Store.Stream) : Nat → List Fvapi.Store.Block → Prop
   | _, [] => True
   | count, block :: rest => block.stream = stream ∧ block.range.first = count + 1 ∧
@@ -65,14 +67,14 @@ theorem appendHeadTrans (old middle next : Fvapi.Store.Head)
     apply shareSecond object (shareFirst object member sealed)
     omega
 
-theorem appendDirectoryFits (shape : Sha256Output32) (caller : String)
+theorem appendDirectoryFits (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (head : Fvapi.Store.Head) (added : List Fvapi.Store.Block) (valid : head.Valid)
     (fit : AddedBlocksFit head.stream head.count added)
     (blocksBound : head.blocks + added.length ≤ Fvapi.Store.maxNumber)
     (countBound : head.count + (added.map Fvapi.Store.Block.range |>.map
       Fvapi.Store.Range.count).sum ≤ Fvapi.Store.maxNumber) :
-    ∃ next, Fvapi.Store.appendDirectory caller head added = .ok next ∧
+    ∃ next, Fvapi.Store.appendDirectory caller hash head added = .ok next ∧
       Fvapi.Store.AppendDirectory head next added ∧
       next.count = head.count + (added.map Fvapi.Store.Block.range |>.map
         Fvapi.Store.Range.count).sum ∧ next.blocks = head.blocks + added.length := by
@@ -101,7 +103,7 @@ theorem appendDirectoryFits (shape : Sha256Output32) (caller : String)
     have relation := appendHeadTrans head middle next [block] rest blockRelation suffixRelation
       (headRootExistsOfCount middle blockRelation.2.1 positive) (by omega)
     refine ⟨next, ?_, by simpa using relation, ?_, ?_⟩
-    · have nativeSuffix : rest.foldlM (Fvapi.Store.appendBlock caller) middle = .ok next :=
+    · have nativeSuffix : rest.foldlM (Fvapi.Store.appendBlock caller hash) middle = .ok next :=
         suffixRun
       simp only [Fvapi.Store.appendDirectory, List.foldlM_cons, blockRun, Bind.bind, Except.bind]
       exact nativeSuffix

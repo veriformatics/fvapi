@@ -1,9 +1,11 @@
 import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.DevRuntime
+import FvapiRef.Store.Apply
+import FvapiRef.Store.DevRuntime
+import FvapiRef.Store.Prepare
 
 open private Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.applySchema
-  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.overBudget
-  Fvapi.Store.DevRuntime.failure Fvapi.Store.DevRuntime.commandParser
+  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.overBudget Fvapi.Store.DevRuntime.failure
   Fvapi.Store.DevRuntime.observe Fvapi.Store.DevRuntime.renderOutcome
   Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.replyFits Fvapi.Store.DevRuntime.clock
   Fvapi.Store.DevRuntime.stoppedOutcomes Fvapi.Store.DevRuntime.batchSchema
@@ -13,12 +15,10 @@ open private Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.applySchema
   Fvapi.Store.DevRuntime.importFixture Fvapi.Store.DevRuntime.initStore
   Fvapi.Store.DevRuntime.openStore Fvapi.Store.DevRuntime.enqueue
   Fvapi.Store.DevRuntime.readOperation Fvapi.Store.DevRuntime.ticketOperation
-  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportFixture
-  Fvapi.Store.DevRuntime.finishExport
-  Fvapi.Store.DevRuntime.diagnosticPage Fvapi.Store.DevRuntime.diagnosticRelease
+  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.diagnosticRelease
   Fvapi.Store.DevRuntime.pageRoute Fvapi.Store.DevRuntime.diagnosticPagePlan
-  Fvapi.Store.DevRuntime.planOf
-  from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.planOf from Fvapi.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.commandParser from FvapiRef.Store.DevRuntime
 
 /-! Tier B C3, the frozen development driver: `DevRuntime`'s wrappers, statement for statement,
 over the frozen prepared decisions (`decidePrepared`, `decideBatchPrepared`,
@@ -34,6 +34,9 @@ shipped driver on every state a session reaches: `FvapiProof.Store.FrozenDriverE
 namespace FvapiProof.Store.FrozenDriver
 
 open Fvapi.Store Fvapi.Store.DevRuntime Fvapi.Json
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 abbrev State := DevRuntime.State
 abbrev Response := DevRuntime.Response
@@ -67,9 +70,6 @@ abbrev enqueue := @Fvapi.Store.DevRuntime.enqueue
 abbrev readOperation := @Fvapi.Store.DevRuntime.readOperation
 abbrev ticketOperation := @Fvapi.Store.DevRuntime.ticketOperation
 abbrev stage := @Fvapi.Store.DevRuntime.stage
-abbrev exportFixture := @Fvapi.Store.DevRuntime.exportFixture
-abbrev finishExport := @Fvapi.Store.DevRuntime.finishExport
-abbrev diagnosticPage := @Fvapi.Store.DevRuntime.diagnosticPage
 abbrev diagnosticRelease := @Fvapi.Store.DevRuntime.diagnosticRelease
 abbrev pageRoute := @Fvapi.Store.DevRuntime.pageRoute
 abbrev diagnosticPagePlan := @Fvapi.Store.DevRuntime.diagnosticPagePlan
@@ -79,25 +79,25 @@ macro "shared_names" : tactic => `(tactic| dsimp only [
   checked, applySchema, invalid, overBudget, failure, commandParser, observe, renderOutcome,
   success, replyFits, clock, stoppedOutcomes, batchSchema, evaluatedBatch, settleDrain,
   operationSchema, validateTransport, counterSchema, configure, importFixture, initStore,
-  openStore, enqueue, readOperation, ticketOperation, stage, exportFixture, finishExport,
-  diagnosticPage, diagnosticRelease, pageRoute, diagnosticPagePlan, planOf])
+  openStore, enqueue, readOperation, ticketOperation, stage,
+  diagnosticRelease, pageRoute, diagnosticPagePlan, planOf])
 
 /-! ### The frozen decisions, over the driver's own arguments -/
 
 def applyDecision (state : State) (config : DevConfig.Config) (root : SealedRoot)
     (command : Command) : CheckedDecision × CandidateData :=
-  decidePrepared config.policy sha256 root.state command ⟨config.clock, config.ids⟩ state.staged
-    (prepareRecords historyHead? state.founder sha256 root.state)
+  decidePrepared config.policy hash root.state command ⟨config.clock, config.ids⟩ state.staged
+    (prepareRecords historyHead? state.founder hash root.state)
 
 def batchDecision (state : State) (config : DevConfig.Config) (root : SealedRoot)
     (commands : List Value) : Except Trap PreparedBatch :=
-  decideBatchPrepared config.policy sha256 root.state config.clock config.ids state.staged commands
-    commandParser (prepareRecords historyHead? state.founder sha256)
+  decideBatchPrepared config.policy hash root.state config.clock config.ids state.staged commands
+    (commandParser hash) (prepareRecords historyHead? state.founder hash)
 
 def demandDecision (state : State) (config : DevConfig.Config) (root : SealedRoot)
     (commands : List Value) : EntropyDemand (Except Trap DemandBatch) :=
-  decideBatchPreparedDemand config.policy sha256 root.state ⟨config.clock, config.ids⟩ state.staged
-    commands commandParser (prepareRecords historyHead? state.founder sha256)
+  decideBatchPreparedDemand config.policy hash root.state ⟨config.clock, config.ids⟩ state.staged
+    commands (commandParser hash) (prepareRecords historyHead? state.founder hash)
 
 /-! ### The frozen driver: `DevRuntime`'s wrappers over these decisions -/
 
@@ -105,17 +105,17 @@ def applyFrozen (state : State)
     (config : DevConfig.Config) (root : SealedRoot) (header : Value) : Except Trap Response := do
   if ¬ (← checked applySchema header) then return invalid state "apply"
   let input := field header "command"
-  if overBudget config root state.staged header [input] then
+  if overBudget hash config root state.staged header [input] then
     return failure state "apply" (.busy "batch_retained_bytes")
-  let (outcome, data, remaining) ← match ← commandParser root.state state.staged input with
+  let (outcome, data, remaining) ← match ← commandParser hash root.state state.staged input with
     | .error error => pure (.error error, state.staged, config.ids)
     | .ok command =>
       let (decision, data) := applyDecision state config root command
       pure (decision.outcome, data, decision.remaining)
-  if DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains data.observe
+  if DevBudget.chargedExceeds hash config.limits.batchRetainedBytes root.live.contains data.observe
       ⟨header, []⟩ [input] then
     return failure state "apply" (.busy "batch_retained_bytes")
-  let rendered ← renderOutcome data (outcome.map Effect.settle)
+  let rendered ← renderOutcome hash data (outcome.map Effect.settle)
   let proposed := match outcome with | .ok effect => effect.state | .error _ => root.state
   let effects := proposed.authority.drop root.state.authority.length
   let snapshot := { proposed with
@@ -129,12 +129,12 @@ def applyFrozen (state : State)
 def runBatchFrozen (state : State) (config : DevConfig.Config) (root : SealedRoot)
     (header : Value) (commands : List Value) : Except Trap (Option Response) := do
   let prepared ← batchDecision state config root commands
-  if DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains
+  if DevBudget.chargedExceeds hash config.limits.batchRetainedBytes root.live.contains
       prepared.data.observe ⟨header, []⟩ commands then return none
-  let outcomes ← prepared.outcomes.mapM (renderOutcome prepared.data)
+  let outcomes ← prepared.outcomes.mapM (renderOutcome hash prepared.data)
   let rootResult :=
     if prepared.state.counters.operation = root.state.counters.operation then .ok root
-    else sealBatchPoints state.founder config.limits root prepared.state prepared.data
+    else sealBatchRenewed state.founder hash config.limits root prepared.state prepared.data
       config.clock
   match rootResult with
   | .error _ =>
@@ -163,7 +163,7 @@ def batchFrozen (state : State) (config : DevConfig.Config) (root : SealedRoot)
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
     return failure state "batch" (.busy "batch_commands")
-  if overBudget config root state.staged header commands then
+  if overBudget hash config root state.staged header commands then
     return failure state "batch" (.busy "batch_retained_bytes")
   let some response ← runBatchFrozen state config root header commands |
     return failure state "batch" (.busy "batch_retained_bytes")
@@ -184,7 +184,7 @@ def modelBatchFrozen (state : State) (config : DevConfig.Config) (root : SealedR
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
     return failure state "batch" (.busy "batch_commands")
-  if overBudget config root state.staged header commands then
+  if overBudget hash config root state.staged header commands then
     return failure state "batch" (.busy "batch_retained_bytes")
   let program := batchEvaluationFrozen state config root commands "batch" []
   match ← forecast state program header "batch" with
@@ -276,11 +276,12 @@ def closeStoreFrozen (state : State) (header : Value) : Except Trap Response := 
   | none => return target
   | some machine => ModelOps.drive settled target (ModelWriter.closing machine) header
 
-def finishRunFrozen (pending : Deferred) (response : Response) : Except Trap Response := do
+def finishRunFrozen (wrap : Value → Value) (pending : Deferred) (response : Response) :
+    Except Trap Response := do
   if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
     closeStoreFrozen response.state pending.request
   else if textAt pending.request "op" = "export" then
-    finishExport response pending.request
+    Fixtures.finishExport wrap response pending.request
   else pure response
 
 def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProtocol.Frame) :
@@ -350,7 +351,7 @@ def dispatchOperationFrozen (backend : Backend) (state : State) (frame : DevProt
   | "drain" => drainFrozen state config root header state.model.isSome
   | "cancel" | "completion" | "release-completion" => ticketOperation state operation header
   | "stage" => stage state header frame.attachments
-  | "export" => exportFixture state root header
+  | "export" => Fixtures.exportFixture state root header
   | "apply" =>
     match backend with
     | .pure => applyFrozen state config root header
@@ -369,16 +370,16 @@ def dispatchFrozen (backend : Backend) (state : State) (frame : DevProtocol.Fram
     let schema ← validateTransport frame
     if ¬ Denotes schema header then return invalid state operation
     let some transfer := state.transfer | return invalid state operation
-    return ← if operation = "diagnostic-page" then diagnosticPage state transfer header
+    return ← if operation = "diagnostic-page" then Fixtures.diagnosticPage state transfer header
       else diagnosticRelease state transfer header
   let some transfer := state.transfer | dispatchOperationFrozen backend state frame
-  if operation ∈ ["export", "observe"] ∧
+  if operation = (if transfer.kind = "export" then "export" else "observe") ∧
       Fvapi.Json.print header == Fvapi.Json.print transfer.request then
     return success state operation transfer.start
   if operation = "counter" then return ← dispatchOperationFrozen backend state frame
   -- E-A25b: configure acknowledging this very observation transfer passes; configure decides.
   if operation = "configure" ∧ transfer.kind = "observation" ∧
-      (member (field header "capture_ack") "transfer_id").any (· == .str transfer.id) then
+      member (field header "capture_ack") "transfer_id" = some (.str transfer.id) then
     return ← dispatchOperationFrozen backend state frame
   if operation = "close" then
     return ← dispatchOperationFrozen backend

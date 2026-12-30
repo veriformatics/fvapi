@@ -1,10 +1,10 @@
 import FvapiProof.Store.N6Loop
 import Fvapi.Store.ProposalBy
+import FvapiRef.Store.ProposalBy
 
 open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand Fvapi.Store.propose
   Fvapi.Store.missing Fvapi.Store.conflicts Fvapi.Store.mismatchedIntent Fvapi.Store.overflowing
-  Fvapi.Store.preparedLoopWith Fvapi.Store.preparedDemandLoopWith Fvapi.Store.finalizeOutcomes
-  from Fvapi.Store.Apply
+  Fvapi.Store.preparedLoopWith Fvapi.Store.preparedDemandLoopWith from FvapiRef.Store.Apply
 
 /-! Store walks section A seam (`Fvapi/Store/ProposalBy.lean`): the twins over a `StateOracle`
 = the frozen chain. (1) The frozen instance gives each frozen stage. (2) `OracleAgrees o s`: every

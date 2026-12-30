@@ -1,10 +1,10 @@
 import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.Apply
+import FvapiRef.Store.Apply
 
 open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand Fvapi.Store.preparedDemandLoop
   Fvapi.Store.propose Fvapi.Store.missing Fvapi.Store.conflicts Fvapi.Store.mismatchedIntent
-  Fvapi.Store.overflowing Fvapi.Store.preparedLoop Fvapi.Store.finalizeOutcomes
-  from Fvapi.Store.Apply
+  Fvapi.Store.overflowing Fvapi.Store.preparedLoop from FvapiRef.Store.Apply
 
 /-! W4 (E-A41/E-A26): the resumable decision evaluator — every allocator result supplied through
 a suspended `EntropyDemand` — equals the frozen pure decision over the realized entropy tape:

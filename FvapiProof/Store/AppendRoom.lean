@@ -6,25 +6,27 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
 
+variable {hash : Fvapi.Store.Hash}
+
 theorem blockCapacityExceedsOne (level : Nat) : 1 < Fvapi.Store.blockCapacity level := by
-  have positive : 0 < 1024 ^ level := Nat.pow_pos (by decide)
+  have positive : 0 < 128 ^ level := Nat.pow_pos (by decide)
   simp only [Fvapi.Store.blockCapacity, Nat.pow_succ]
   omega
 
-theorem appendSiblingInvariant (shape : Sha256Output32) (caller : String)
+theorem appendSiblingInvariant (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (reference : Fvapi.Store.RecordRef .historyNode) (stream : Fvapi.Store.Stream)
     (range : Fvapi.Store.Range) (level blocks : Nat) (prior : List Fvapi.Store.Directory)
     (last sibling : Fvapi.Store.Directory) (block : Fvapi.Store.Block)
     (valid : (Fvapi.Store.Directory.branch reference stream range level blocks
       (prior ++ [last])).Valid) (streamValid : stream.Valid)
-    (widthRoom : (prior ++ [last]).length < 1024)
+    (widthRoom : (prior ++ [last]).length < 128)
     (blocksBound : blocks + 1 ≤ Fvapi.Store.maxNumber)
     (countBound : range.count + block.range.count ≤ Fvapi.Store.maxNumber)
     (first : block.range.first = range.last + 1)
     (childInvariant : AppendNodeInvariant last block last (some sibling)) :
     AppendNodeInvariant (.branch reference stream range level blocks (prior ++ [last])) block
-      (Fvapi.Store.branch caller stream level ((prior ++ [last]) ++ [sibling])) none := by
+      (Fvapi.Store.branch caller hash stream level ((prior ++ [last]) ++ [sibling])) none := by
   obtain ⟨_, lastFull, siblingValid, siblingLevel, siblingStream, siblingFlatten,
     siblingBlocks, siblingRange⟩ := childInvariant
   cases valid with
@@ -97,7 +99,7 @@ theorem appendSiblingInvariant (shape : Sha256Output32) (caller : String)
         obtain ⟨child, childMember, rfl⟩ := List.mem_map.mp member
         exact directoryRangeValid child (newValid child childMember))
       (by simpa only [List.map_append, List.map_cons, List.map_nil] using newAdjacent) newCountBound
-    let proposed := Fvapi.Store.branch caller stream level ((prior ++ [last]) ++ [sibling])
+    let proposed := Fvapi.Store.branch caller hash stream level ((prior ++ [last]) ++ [sibling])
     have proposedValid : proposed.Valid := branchValid shape caller callerValid stream streamValid
       _ level _ levelPositive levelBound (by simp)
       (by simp only [List.length_append, List.length_singleton] at widthRoom ⊢; omega)

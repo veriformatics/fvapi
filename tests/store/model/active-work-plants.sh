@@ -17,7 +17,7 @@ trap 'restore; rm -rf "$T"' EXIT
 build() { lake build fvapi fvapi-store-active-probe > "$T/build.log" 2>&1 || { tail -n 20 "$T/build.log"; return 1; }; }
 # The three checks run through "$@" (clean, plant).
 # shellcheck disable=SC2329
-directory() { "$B/fvapi-store-active-probe" directory 1 1024 1025 2049; }
+directory() { "$B/fvapi-store-active-probe" directory 1 128 129 257; }
 # shellcheck disable=SC2329
 terms() { python3 -I tests/store/model/active-terms.py "$B/fvapi-store-active-probe" . "$@"; }
 # shellcheck disable=SC2329
@@ -54,7 +54,7 @@ build || exit 1
 d0=$(sha256sum < "$B/fvapi")
 if [ "$half" != memory ]; then
   [ "$only" = "  " ] && { clean directory; clean terms streams-one small-cross behind-one supplied small-one small-tight share again first equal; }
-  plant leaf-rounding "$E" '    | some _ => 1024' '    | some _ => (blocks - 1) % 1024 + 1' 'FAIL certificate nodes' terms streams-one
+  plant leaf-rounding "$E" '    | some _ => 128' '    | some _ => (blocks - 1) % 128 + 1' 'FAIL certificate nodes' terms streams-one
   plant commands-ahead "$E" '(basis.ahead.map Prod.fst).getD {}' '(basis.ahead.bind fun _ => none).getD {}' 'FAIL certificate' terms behind-one
   plant later-checkpoint "$E" 'let again := basis.ahead.isSome ∧' 'let again := False ∧' 'FAIL later checkpoint' terms again
   plant changed-parts "$E" 'Nat.min parts.clean (2 * edits * wide)' 'Nat.min parts.clean (0 * edits * wide)' 'FAIL produced due' terms small-cross
@@ -71,19 +71,19 @@ if [ "$half" != memory ]; then
     'FAIL equal tickets' terms equal
 fi
 if [ "$half" != terms ]; then
-  [ "$only" = "  " ] && clean memory refused/records model/reused model/orphan queue/tickets limit/byte queue/completions due/first
-  plant failed-record "$E" 'if length ≠ size then some (failed, ended)' \
-    'if length ≠ size then some (failed, { ended with record := 0, owned := 0, edges := 0 })' 'over its bound' memory refused/records
-  plant whole-read "$M" 'compared job.bytes length ahead left' 'compared job.bytes length (ahead.map id) left' 'over its bound' \
-    memory model/orphan
+  [ "$only" = "  " ] && clean memory refused/records model/reused model/orphan queue/tickets limit/byte queue/completions text/bodies
+  plant failed-record "$E" '| .error _ => some (seen.met key charged, ended)' \
+    '| .error _ => some (seen.met key charged, { ended with record := 0, owned := 0, edges := 0 })' 'over its bound' memory refused/records
+  plant whole-read "$M" 'compared job.bytes node.bytes found' 'compared job.bytes (node.bytes.extract 0 node.bytes.size) found' \
+    'over its bound' memory model/orphan
   plant ticket-cells "$Q" 'DevBudget.heldValue ticket.command + 512' 'DevBudget.heldValue ticket.command + 256' 'more kept than charged' \
     memory queue/tickets
   plant late-stop "$E" 'loadOf (limit - perFrame) ahead.audit root' 'loadOf (2 ^ 60 + limit) ahead.audit root' 'past the limit' memory limit/byte
   plant copied-completions "$Q" '(selected.zip results).foldl (fun completed (ticket, result) =>
       ⟨ticket.id, result, charge ticket.id result⟩ :: completed) queue.completed' 'queue.completed ++ (selected.zip results).map fun (ticket, result) =>
       ⟨ticket.id, result, charge ticket.id result⟩' 'the queue counts' memory queue/completions
-  plant second-copy "$S" 'objects := data.objects.insert key bytes }' \
-    'objects := (data.objects.insert key bytes).insert (key.1, key.2 ++ "+") (bytes.map id) }' 'over its bound' memory due/first
+  plant byte-cells "$S" 'objects := data.objects.insert key bytes }' 'objects := data.objects.insert key ⟨bytes.data.toList.toArray⟩ }' \
+    'over its bound' memory text/bodies
 fi
 restore
 build || fail=1

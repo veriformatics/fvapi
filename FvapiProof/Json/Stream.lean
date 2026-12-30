@@ -129,8 +129,7 @@ theorem step_rest : ∀ (fs : List Frame) (b : ByteArray) (fs' : List Frame),
 def measure (fs : List Frame) : Nat := 3 * (rest fs).length + fs.length
 
 theorem escapeChar_pos (c : Char) : 0 < (escapeChar c).length := by
-  rw [← FvapiProof.Json.Size.charSize_eq]
-  unfold charSize
+  unfold escapeChar
   repeat' (first | split | simp [Char.utf8Size_pos])
 
 theorem step_measure : ∀ (fs : List Frame) (b : ByteArray) (fs' : List Frame),

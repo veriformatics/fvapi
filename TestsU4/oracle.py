@@ -11,6 +11,9 @@ from itertools import pairwise
 from typing import Any
 
 MAX = 9007199254740991
+HISTORY_WIDTH = 128
+HISTORY_MAX_LEVEL = 7
+HISTORY_FORMAT = "append128-v1"
 KINDS = (
     "entry-revision", "row-origin", "row-revision", "row-attempt",
     "request-content", "request-record", "answer", "verification-profile",
@@ -31,7 +34,7 @@ OUTCOMES = (
 STATES = ("queued", "being_proved", "added", "declined")
 BOUNDS = dict(zip(KINDS, (
     3538982, 816689, 447206, 28060, 28207, 29900, 31862, 36617, 29799,
-    51241, 3514633, 37274, 1467521, 270489, 2426072, 28337, 31335,
+    51241, 3514633, 37274, 1467521, 59033, 2426072, 28337, 31334,
 ), strict=True))
 STORE_ID = "0" * 32
 FOUNDER = "founder"
@@ -248,7 +251,7 @@ EXECUTION_IDENTITY = Record({"format": literal("fvapi.execution-identity.v1"), "
 BINDING = Record({"subject": SUBJECT, "targets": Array(TARGET, 1, 256), "archive": BLOB, "unpacked_bytes": P})
 COMPAT = Record({
     "format": literal("fvapi.store.write.v1"), "version": literal(1), "requires": Array(IDENT, 0, 0),
-    "namespace": literal("sha256-v1"), "authority": literal("effects-v1"), "history": literal("append1024-v1"),
+    "namespace": literal("sha256-v1"), "authority": literal("effects-v1"), "history": literal(HISTORY_FORMAT),
     "lock": literal("flock-v1"), "commit": literal("root-last-v1"),
 })
 INDEX_ITEMS = {
@@ -329,7 +332,7 @@ SCHEMAS = {
     "segment": attributed({"stream": STREAM, "generation": P, "first": P, "last": P, "count": P,
                             "items": Array(Union((EFFECT, *(rec(kind) for kind in KINDS))), 1, 1024)}),
     "history-node": attributed({"stream": STREAM, "level": N, "first": P, "last": P, "count": P,
-                                 "blocks": P, "children": Array(EDGE, 1, 1024)}),
+                                 "blocks": P, "children": Array(EDGE, 1, HISTORY_WIDTH)}),
     "index-chunk": attributed({"index": enum(*INDEXES), "items": Array(Union(tuple(INDEX_ITEMS.values())), 1, 1024)}),
     "index-checkpoint": attributed({"index": enum(*INDEXES), "source": PREFIX, "chunks": HEAD}),
     "generation": attributed({"store_id": ID, "number": N, "compatibility": COMPAT,
@@ -419,9 +422,9 @@ def index_key(kind: str, item: dict[str, Any]) -> Any:
 def head_valid(head: dict[str, Any]) -> bool:
     if head["count"] == 0 or head["blocks"] == 0:
         return head == {"count": 0, "blocks": 0}
-    return ("root" in head and "level" in head and head["level"] <= 5
-            and head["blocks"] <= 1024 ** (head["level"] + 1)
-            and (head["level"] == 0 or head["blocks"] > 1024 ** head["level"]))
+    return ("root" in head and "level" in head and head["level"] <= HISTORY_MAX_LEVEL
+            and head["blocks"] <= HISTORY_WIDTH ** (head["level"] + 1)
+            and (head["level"] == 0 or head["blocks"] > HISTORY_WIDTH ** head["level"]))
 
 
 def local_valid(kind: str, p: dict[str, Any]) -> bool:
@@ -471,7 +474,9 @@ def local_valid(kind: str, p: dict[str, Any]) -> bool:
         return (p["binding"]["archive"]["bytes"] > 0 and ordered([target_key(t) for t in p["binding"]["targets"]])
                 and head_valid(p["evidence"]) and p["evidence"]["count"] == len(p["binding"]["targets"]))
     if kind == "delivery-receipt":
-        return len(p["offered"]) != 2 or "answer" in p
+        # E-A87 (steward consultant-123): a receipt record alone is locally valid with 1 or 2 offers,
+        # with or without answer; event/C07 offer rules live in Image.validate and SerialOracle.
+        return True
     if kind == "segment":
         if p["count"] != len(p["items"]) or p["last"] != p["first"] + p["count"] - 1:
             return False
@@ -483,7 +488,7 @@ def local_valid(kind: str, p: dict[str, Any]) -> bool:
                          "attempts": "row-attempt", "evidence": "evidence"}.get(stream)
         return expected_kind is not None and all(accepts(rec(expected_kind), item) for item in p["items"])
     if kind == "history-node":
-        if p["level"] > 5 or p["blocks"] > 1024 ** (p["level"] + 1):
+        if p["level"] > HISTORY_MAX_LEVEL or p["blocks"] > HISTORY_WIDTH ** (p["level"] + 1):
             return False
         children = p["children"]
         child_kind = "history-node" if p["level"] > 0 else (
@@ -491,11 +496,11 @@ def local_valid(kind: str, p: dict[str, Any]) -> bool:
         return (p["first"] == children[0]["first"] and p["last"] == children[-1]["last"]
                 and sum(c["count"] for c in children) == p["count"]
                 and sum(c["blocks"] for c in children) == p["blocks"]
-                and all(c["object"]["kind"] == child_kind and c["first"] <= c["last"] for c in children)
+                and all(c["object"]["kind"] == child_kind and c["last"] + 1 == c["first"] + c["count"] for c in children)
                 and all(a["last"] + 1 == b["first"] for a, b in pairwise(children))
-                and all(c["blocks"] == (1 if p["level"] == 0 else 1024 ** p["level"]) for c in children[:-1])
+                and all(c["blocks"] == (1 if p["level"] == 0 else HISTORY_WIDTH ** p["level"]) for c in children[:-1])
                 and (p["level"] != 0 or all(c["blocks"] == 1 for c in children))
-                and (child_kind != "index-chunk" or all(c["last"] == c["first"] + c["count"] - 1 for c in children)))
+                and p["last"] + 1 == p["first"] + p["count"])
     if kind == "index-chunk":
         return (all(accepts(INDEX_ITEMS[p["index"]], item) for item in p["items"])
                 and ordered([index_key(p["index"], item) for item in p["items"]]))
@@ -601,7 +606,7 @@ def empty_view() -> dict[str, int]:
 
 def compatibility() -> dict[str, Any]:
     return {"format": "fvapi.store.write.v1", "version": 1, "requires": [], "namespace": "sha256-v1",
-            "authority": "effects-v1", "history": "append1024-v1", "lock": "flock-v1", "commit": "root-last-v1"}
+            "authority": "effects-v1", "history": HISTORY_FORMAT, "lock": "flock-v1", "commit": "root-last-v1"}
 
 
 def genesis(store_id: str = STORE_ID, founder: str = FOUNDER, created_ms: int = 0) -> dict[str, Any]:

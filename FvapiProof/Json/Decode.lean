@@ -2,6 +2,8 @@ import FvapiProof.Json.Decode.Complete
 import FvapiProof.Json.Decode.GrammarDepth
 import FvapiProof.Json.Decode.Post
 import FvapiProof.Json.Decode.Normalize
+import FvapiProof.Json.Print.Normalize
+import FvapiProof.Json.Valid
 
 namespace FvapiProof.Json
 
@@ -39,9 +41,36 @@ theorem text_unique : FvapiSelf.Json.TextUnique := by
   rcases (text_iff_parse b w).mp hw with ⟨k, hq, _⟩
   exact congrArg Prod.fst (Option.some.inj (hp.symm.trans hq))
 
-theorem decode_outcome (b : ByteArray) : FvapiSpec.Json.Outcome b.data.toList (decode b) := by
+/-- The steps a valid value skips change nothing: it fits, repeats no key, is its own normal
+form. -/
+theorem decode_steps (b : ByteArray) : decode b =
+    if maxDepth < scanDepth b then .error .tooLarge
+    else match parseValue b (2 * b.size + 2) (skipWs b 0) with
+      | some (v, j) =>
+        if skipWs b j != b.size then .error .malformed
+        else if !stringsFit v then .error .tooLarge
+        else if hasDupKey v then .error .duplicateKey
+        else .ok (canon v)
+      | none => .error .malformed := by
   unfold decode
-  rw [maxDepth_eq, scanDepth_eq]
+  split
+  · rfl
+  · cases parseValue b (2 * b.size + 2) (skipWs b 0) with
+    | none => rfl
+    | some result =>
+      obtain ⟨v, j⟩ := result
+      dsimp only
+      split
+      · rfl
+      · by_cases ok : valid v = true
+        · obtain ⟨_, strings, _, keys⟩ := valid_sound ok
+          obtain ⟨normal, once⟩ := canonical_invariants v keys
+          simp only [ok, ↓reduceIte, stringsFit_eq, strings, Bool.not_true, Bool.false_eq_true,
+            hasDupKey_eq, once, canon_eq, normal]
+        · simp only [ok, Bool.false_eq_true, ↓reduceIte]
+
+theorem decode_outcome (b : ByteArray) : FvapiSpec.Json.Outcome b.data.toList (decode b) := by
+  rw [decode_steps, maxDepth_eq, scanDepth_eq]
   split
   · rename_i hd
     exact .deep hd
@@ -82,10 +111,10 @@ theorem decode_outcome (b : ByteArray) : FvapiSpec.Json.Outcome b.data.toList (d
 theorem outcome_decode {b : ByteArray} {r : Except DecodeError Value}
     (h : FvapiSpec.Json.Outcome b.data.toList r) : decode b = r := by
   cases h with
-  | deep hd => simp [decode, scanDepth_eq, maxDepth_eq, hd]
+  | deep hd => simp [decode_steps, scanDepth_eq, maxDepth_eq, hd]
   | malformed hd hn =>
     have hdeep : ¬maxDepth < scanDepth b := by rw [maxDepth_eq, scanDepth_eq]; omega
-    unfold decode
+    rw [decode_steps]
     simp only [hdeep, ite_false]
     cases hp : parseValue b (2 * b.size + 2) (skipWs b 0) with
     | none => rfl
@@ -97,15 +126,15 @@ theorem outcome_decode {b : ByteArray} {r : Except DecodeError Value}
   | long hd ht hs =>
     have hdeep : ¬maxDepth < scanDepth b := by rw [maxDepth_eq, scanDepth_eq]; omega
     rcases (text_iff_parse b _).mp ht with ⟨j, hp, hj⟩
-    simp [decode, hdeep, hp, hj, stringsFit_eq, hs]
+    simp [decode_steps, hdeep, hp, hj, stringsFit_eq, hs]
   | duplicate hd ht hs hdup =>
     have hdeep : ¬maxDepth < scanDepth b := by rw [maxDepth_eq, scanDepth_eq]; omega
     rcases (text_iff_parse b _).mp ht with ⟨j, hp, hj⟩
-    simp [decode, hdeep, hp, hj, stringsFit_eq, hs, hasDupKey_eq, hdup]
+    simp [decode_steps, hdeep, hp, hj, stringsFit_eq, hs, hasDupKey_eq, hdup]
   | ok hd ht hs hdup =>
     have hdeep : ¬maxDepth < scanDepth b := by rw [maxDepth_eq, scanDepth_eq]; omega
     rcases (text_iff_parse b _).mp ht with ⟨j, hp, hj⟩
-    simp [decode, hdeep, hp, hj, stringsFit_eq, hs, hasDupKey_eq, hdup, canon_eq]
+    simp [decode_steps, hdeep, hp, hj, stringsFit_eq, hs, hasDupKey_eq, hdup, canon_eq]
 
 theorem decode_exact : FvapiSelf.Json.DecodeExact := by
   intro b r

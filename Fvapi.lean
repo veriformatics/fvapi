@@ -17,9 +17,12 @@ import Fvapi.Store.LiveSet
 import Fvapi.Store.GenIndex
 import Fvapi.Store.CacheIndex
 import Fvapi.Store.GraphBy
-import Fvapi.Store.Startup
-import Fvapi.Store.Collections
+import Fvapi.Store.Stored
+import Fvapi.Store.IndexFast
+import Fvapi.Store.OpeningKeys
+import Fvapi.Store.Opening
 import Fvapi.Store.History
+import Fvapi.Store.NodeText
 import Fvapi.Store.Handoff
 import Fvapi.Store.GraphChecks
 import Fvapi.Store.Engine

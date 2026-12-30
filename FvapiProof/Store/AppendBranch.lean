@@ -1,10 +1,12 @@
 import FvapiProof.Store.AppendNode
 
-open private Fvapi.Store.branch from Fvapi.Store.History
+open private Fvapi.Store.branch Fvapi.Store.rangeEdge from Fvapi.Store.History
 
 namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
+
+variable {hash : Fvapi.Store.Hash}
 
 theorem directoryReferenceValid (directory : Fvapi.Store.Directory) (valid : directory.Valid) :
     directory.ref.erase.Valid := by
@@ -36,18 +38,18 @@ theorem directorySumBound (children : List Fvapi.Store.Directory) (child : Fvapi
   simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons] at bounded
   omega
 
-theorem branchValid (shape : Sha256Output32) (caller : String)
+theorem branchValid (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (stream : Fvapi.Store.Stream) (streamValid : stream.Valid) (parent : Fvapi.Store.Range)
     (level : Nat) (children : List Fvapi.Store.Directory) (levelPositive : 0 < level)
-    (levelBound : level ≤ 5) (positive : 0 < children.length) (cap : children.length ≤ 1024)
+    (levelBound : level ≤ 7) (positive : 0 < children.length) (cap : children.length ≤ 128)
     (childValid : ∀ child ∈ children, child.Valid)
     (childShape : ∀ child ∈ children, child.stream = stream ∧ child.level + 1 = level)
     (ranges : Fvapi.Store.RangesExact parent (children.map Fvapi.Store.Directory.range))
     (packed : Fvapi.Store.PackedChildren children)
     (capacity : (children.map Fvapi.Store.Directory.blocks).sum ≤ Fvapi.Store.blockCapacity level)
     (bounded : (children.map Fvapi.Store.Directory.blocks).sum ≤ Fvapi.Store.maxNumber) :
-    (Fvapi.Store.branch caller stream level children).Valid := by
+    (Fvapi.Store.branch caller hash stream level children).Valid := by
   have nonempty : children ≠ [] := List.ne_nil_of_length_pos positive
   obtain ⟨first, rest, same⟩ := List.exists_cons_of_ne_nil nonempty
   have firstPositive := directoryBlocksPositive first (childValid first (by simp [same]))
@@ -58,7 +60,7 @@ theorem branchValid (shape : Sha256Output32) (caller : String)
   rw [Fvapi.Store.branch, summaryExact parent _ ranges]
   apply Fvapi.Store.Directory.Valid.branch
   · apply nodeReferenceValid shape caller stream parent level _
-      (children.map fun child => Fvapi.Store.rangeValue child.range child.blocks child.ref.erase)
+      (children.map fun child => Fvapi.Store.rangeEdge child.range child.blocks child.ref.erase)
       callerValid streamValid ranges.2.1 levelBound blocksPositive bounded
     · simpa only [List.length_map] using positive
     · simpa only [List.length_map] using cap
@@ -97,7 +99,7 @@ theorem directoryCapacity (directory : Fvapi.Store.Directory) (valid : directory
   | branch _ _ _ _ _ _ _ _ _ _ capacity => exact capacity
 
 theorem directoryLevelBound (directory : Fvapi.Store.Directory) (valid : directory.Valid) :
-    directory.level ≤ 5 := by
+    directory.level ≤ 7 := by
   cases valid with
   | leaf => exact Nat.zero_le _
   | branch _ _ bound _ _ _ _ _ _ _ _ => exact bound
@@ -105,12 +107,12 @@ theorem directoryLevelBound (directory : Fvapi.Store.Directory) (valid : directo
 theorem sumBlocksFull (children : List Fvapi.Store.Directory) (level : Nat)
     (heights : ∀ child ∈ children, child.level + 1 = level)
     (full : ∀ child ∈ children, child.blocks = Fvapi.Store.blockCapacity child.level) :
-    (children.map Fvapi.Store.Directory.blocks).sum = children.length * 1024 ^ level := by
+    (children.map Fvapi.Store.Directory.blocks).sum = children.length * 128 ^ level := by
   induction children with
   | nil => simp
   | cons head tail ih =>
     have height := heights head (by simp)
-    have count : head.blocks = 1024 ^ level := by
+    have count : head.blocks = 128 ^ level := by
       rw [full head (by simp)]
       simp only [Fvapi.Store.blockCapacity, height]
     have rest := ih (fun child member => heights child (List.mem_cons_of_mem head member))
@@ -171,44 +173,44 @@ theorem branchRoomOfTail (prior : List Fvapi.Store.Directory) (last : Fvapi.Stor
     (full : ∀ child ∈ prior, child.blocks = Fvapi.Store.blockCapacity child.level)
     (lastHeight : last.level + 1 = level)
     (lastRoom : last.blocks < Fvapi.Store.blockCapacity last.level)
-    (width : prior.length + 1 ≤ 1024) :
+    (width : prior.length + 1 ≤ 128) :
     ((prior ++ [last]).map Fvapi.Store.Directory.blocks).sum <
       Fvapi.Store.blockCapacity level := by
   have priorCount := sumBlocksFull prior level heights full
-  have tailRoom : last.blocks < 1024 ^ level := by
+  have tailRoom : last.blocks < 128 ^ level := by
     simpa only [Fvapi.Store.blockCapacity, lastHeight] using lastRoom
   calc
-    _ < (prior.length + 1) * 1024 ^ level := by
+    _ < (prior.length + 1) * 128 ^ level := by
       simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append,
         List.sum_cons, List.sum_nil, Nat.add_zero, priorCount, Nat.add_mul, Nat.one_mul]
       omega
-    _ ≤ 1024 * 1024 ^ level := Nat.mul_le_mul_right _ width
+    _ ≤ 128 * 128 ^ level := Nat.mul_le_mul_right _ width
     _ = Fvapi.Store.blockCapacity level := by
       simp only [Fvapi.Store.blockCapacity, Nat.pow_succ, Nat.mul_comm]
 
 theorem branchFullOfChildren (children : List Fvapi.Store.Directory) (level : Nat)
     (heights : ∀ child ∈ children, child.level + 1 = level)
     (full : ∀ child ∈ children, child.blocks = Fvapi.Store.blockCapacity child.level)
-    (width : children.length = 1024) :
+    (width : children.length = 128) :
     (children.map Fvapi.Store.Directory.blocks).sum = Fvapi.Store.blockCapacity level := by
   rw [sumBlocksFull children level heights full, width]
   simp only [Fvapi.Store.blockCapacity, Nat.pow_succ, Nat.mul_comm]
 
-theorem splitBelowFive (directory : Fvapi.Store.Directory) (valid : directory.Valid)
+theorem splitBelowTop (directory : Fvapi.Store.Directory) (valid : directory.Valid)
     (bounded : directory.blocks + 1 ≤ Fvapi.Store.maxNumber)
     (full : directory.blocks = Fvapi.Store.blockCapacity directory.level) :
-    directory.level < 5 := by
+    directory.level < 7 := by
   have levelBound := directoryLevelBound directory valid
-  by_cases below : directory.level < 5
+  by_cases below : directory.level < 7
   · exact below
-  · have height : directory.level = 5 := by omega
-    have impossible : Fvapi.Store.maxNumber < Fvapi.Store.blockCapacity 5 := by decide
+  · have height : directory.level = 7 := by omega
+    have impossible : Fvapi.Store.maxNumber < Fvapi.Store.blockCapacity 7 := by decide
     rw [full, height] at bounded
     omega
 
 #print axioms branchRoomOfTail
 #print axioms branchFullOfChildren
-#print axioms splitBelowFive
+#print axioms splitBelowTop
 #print axioms offsetSpineReplaceLast
 #print axioms offsetSpineAppendLast
 #print axioms offsetSpineGrowRoot

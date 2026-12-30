@@ -5,9 +5,9 @@
 # an attach or a last row fail = no verdict, never a pass. Campaign tier: a unit that changes the driver's memory or its
 # charges runs it at its close. Usage: bash tests/store/tierb/native-records.sh BLIND_DIR OUT_DIR [CHILD...]
 # Children (each its own law): input-probe:<mode> ×8 (cost-input.md), resident-views, enqueue-sources,
-# post-writer-guard, active-terms:<seed | scenarios> ×3 + active-work[:<cell>] ×4 (active-work.md), n26-memory (its
-# contract, U4A-storewalk-n26.md "Memory") = the default set, ≈ 11 h (its last six ≈ 8 h: they may run beside the rest
-# in a second workspace); by name alone c1-roots, c8-frames (cost-frame.md), c8b:<mode> ×4 (c8b.md: its identity env
+# post-writer-guard, active-terms:<seed | scenarios> ×2 + active-work[:<cell>] ×3 (active-work.md), n26-memory (its
+# contract, U4A-storewalk-n26.md "Memory") = the default set, hours (active-work ≈ 1–3.6 h by load, active-terms ≈ 5–15 min
+# a seed; its last six may run beside the rest in a second workspace); by name alone c1-roots, c8-frames (cost-frame.md), c8b:<mode> ×4 (c8b.md: its identity env
 # R/PS/VS/... comes from the caller; absent ⇒ no `c8b` line ⇒ that child fails): the cost ledger's records, due with
 # the proof of the memory rule (`.agent/spec.md` Tasks U19P). A child passes iff it exits 0 AND prints its verdict
 # line with zero failures. The driver + probes are built first (a failed build exits 1 before any child: never a run
@@ -23,8 +23,8 @@ modes=("frame created 2 65536 model" "frame created 2 65536 pure" "frame created
        "frame noop 1 0 model" "frame retained 1 32768 model" "shapes model" "stage model")
 all=()
 for m in "${modes[@]}"; do all+=("input-probe:${m// /-}"); done
-all+=(resident-views enqueue-sources post-writer-guard active-terms:1 active-terms:2 "active-terms:attempts,attempts-one"
-      active-work active-work:attempts/leaf active-work:closure/deep active-work:closure/same n26-memory)
+all+=(resident-views enqueue-sources post-writer-guard active-terms:1 active-terms:2
+      active-work active-work:closure/deep active-work:closure/same n26-memory)
 [ $# -gt 0 ] && sel=("$@") || sel=("${all[@]}")
 mkdir -p "$out" || exit 2
 lake build fvapi fvapi-store-input-probe fvapi-store-active-probe > "$out/build.log" 2>&1

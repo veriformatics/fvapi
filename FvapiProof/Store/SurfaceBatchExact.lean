@@ -2,7 +2,7 @@ import FvapiProof.Store.SurfaceApplyRejections
 
 open private FvapiProof.Store.Model.BatchAccumulator FvapiProof.Store.Model.batchStep
   from FvapiProof.Store.SurfaceBatch
-open private Fvapi.Store.finalizeBatch Fvapi.Store.checkedBatch from Fvapi.Store.Apply
+open private Fvapi.Store.finalizeBatch Fvapi.Store.checkedBatch from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

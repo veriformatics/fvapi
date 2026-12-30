@@ -2,16 +2,14 @@ import FvapiProof.Store.G4Driver
 import FvapiProof.Store.N22Unique
 import FvapiProof.Store.K7Demand
 import FvapiProof.Store.StartupProject
-import FvapiProof.Store.StartupCurrent
-import FvapiProof.Store.StartupIdentity
+import FvapiRef.Store.DevModel
 
 open private Fvapi.Store.DevRuntime.evaluatedBatch Fvapi.Store.DevRuntime.batchEvaluation
   Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.renderOutcome
-  Fvapi.Store.DevRuntime.stoppedOutcomes Fvapi.Store.DevRuntime.commandParser
-  from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.stoppedOutcomes from Fvapi.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.commandParser from FvapiRef.Store.DevRuntime
 open private Fvapi.Store.ModelWriter.start from Fvapi.Store.ModelWriter
 open private Fvapi.Store.DevRuntime.ModelOps.spentConfig from Fvapi.Store.DevModel
-open private Fvapi.Store.Startup.graph from Fvapi.Store.Startup
 open private Fvapi.Store.ModelIO.action from Fvapi.Store.ModelIO
 
 /-! Store walks G4 (driver transport), layer 2, model backend: the views a seal reads (root,
@@ -24,6 +22,10 @@ forecast's continued run — seals under `sealBatchChunks`' premises and yields 
 namespace FvapiProof.Store.G4Model
 
 open Fvapi.Store FvapiProof.Store.G4Step FvapiProof.Store.G4Driver
+open FvapiProof.Store.WriterInstalled (Installed demand_installed)
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 section View
 
@@ -39,10 +41,10 @@ def stateView (st : DevRuntime.State) : View := ⟨st.root, st.founder, st.stage
 def savedView (saved : DevRuntime.SavedState) : View :=
   ⟨saved.root, saved.founder, saved.staged, saved.opened⟩
 
-/-- Every held root satisfies the writer invariant; an opened view holds a root, whose founder is
-the view's and whose data the staged data grows from (the seal premises). -/
+/-- Every held root is `Installed`; an opened view holds a root, whose founder is the view's and
+whose data the staged data grows from (the seal premises). -/
 structure ViewInv (v : View) : Prop where
-  roots : ∀ r, v.root = some r → RootInv r
+  roots : ∀ r, v.root = some r → Installed hash r
   present : v.opened = true → v.root.isSome = true
   ready : v.opened = true → ∀ r, v.root = some r →
     v.founder = r.state.founder ∧ DataGrows r.data v.staged
@@ -67,7 +69,8 @@ theorem targetOK_same {v : View} (inv : ViewInv v) : TargetOK v v where
 
 /-- An opened base installing `installed` with `staged` data, founder kept. -/
 theorem targetOK_install {st : DevRuntime.State} {root installed : SealedRoot}
-    {staged : CandidateData} (rootIs : st.root = some root) (installedInv : RootInv installed)
+    {staged : CandidateData} (rootIs : st.root = some root)
+    (installedInv : Installed hash installed)
     (founder : st.founder = installed.state.founder)
     (grows : DataGrows installed.data staged) (fromRoot : DataGrows root.data staged) :
     TargetOK (stateView st) ⟨some installed, st.founder, staged, st.opened⟩ where
@@ -122,9 +125,10 @@ local macro "evaluated_tail " ready:term:max published:term:max held:term:max :
        cases pubIs <;> exact published_at $published $held afterIs)))
 
 theorem published_at {root installed after : SealedRoot}
-    (published : FvapiProof.Store.FrozenRun.Published root installed) {held : Option SealedRoot}
+    (published : FvapiProof.Store.FrozenRun.Published hash root installed)
+    {held : Option SealedRoot}
     (heldIs : held = some installed) (afterIs : held = some after) :
-    FvapiProof.Store.FrozenRun.Published root after := by
+    FvapiProof.Store.FrozenRun.Published hash root after := by
   rw [heldIs] at afterIs
   cases afterIs
   exact published
@@ -134,7 +138,7 @@ theorem published_at {root installed after : SealedRoot}
 program seals under `sealBatchChunks`' premises (`demand_seal_inv`) and its target is
 `TargetOK` against the base: a no-op keeps the root and stages the prepared data, a seal installs
 its root with that root's data staged, a seal failure poisons the base view unchanged. -/
-theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {commands : List Fvapi.Json.Value} {operation : String} {tickets : List String}
     {tape rest : List Entropy} {ev : DevRuntime.Evaluated}
@@ -144,7 +148,7 @@ theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
       tickets).run tape = (.ok ev, rest)) :
     TargetOK (stateView st) (savedView ev.target) ∧
       ∀ pub after, ev.publication = some pub → ev.target.root = some after →
-        FvapiProof.Store.FrozenRun.Published pub.before after := by
+        FvapiProof.Store.FrozenRun.Published hash pub.before after := by
   have rootInv := view.roots root rootIs
   obtain ⟨founderView, growsView⟩ := view.ready opened root rootIs
   have founderIs : st.founder = root.state.founder := founderView
@@ -155,9 +159,9 @@ theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
   obtain ⟨ran, -⟩ := ran
   obtain ⟨prepared, preparedRan, ran⟩ := run_ok ran
   rw [founderIs] at preparedRan
-  rw [FvapiProof.Store.A3Driver.batchDemand_eq rootInv config.policy (allowPolicy config.allow)
-    (configBridge config) hids] at preparedRan
-  rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv grows hids config.policy
+  rw [FvapiProof.Store.A3Driver.batchDemand_eq rootInv.toRootInv config.policy
+    (allowPolicy config.allow) (configBridge config) hids] at preparedRan
+  rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv.toRootInv grows hids config.policy
     (allowPolicy config.allow) (configBridge config)] at preparedRan
   obtain ⟨-, -, keeps, logical, -, -⟩ := demandBatch_premises config.policy
     (allowPolicy config.allow) (configBridge config) rootInv.gens rootInv.rows rootInv.valid
@@ -171,7 +175,8 @@ theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
       targetOK_install rootIs rootInv founderIs ⟨keeps, logical⟩ ⟨keeps, logical⟩
     evaluated_tail ready (FvapiProof.Store.FrozenRun.published_same root) rfl
   · simp only [noOps, ↓reduceIte] at ran
-    cases sealed : sealBatchPoints st.founder config.limits root prepared.state prepared.data
+    rw [founderIs, RenewSeal.seal_shipped shape rootInv.toRootInv keeps, ← founderIs] at ran
+    cases sealed : sealBatchPoints st.founder hash config.limits root prepared.state prepared.data
         config.clock with
     | error e =>
       simp only [sealed] at ran
@@ -180,7 +185,7 @@ theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
     | ok installed =>
       simp only [sealed] at ran
       rw [founderIs] at sealed
-      obtain ⟨newInv, rootGrows, founderNew, -, published⟩ := demand_seal_inv_points config.policy
+      obtain ⟨newInv, rootGrows, founderNew, -, published⟩ := demand_installed config.policy
         (allowPolicy config.allow) (configBridge config) shape rootInv grows hids htape
         preparedRan sealed
       have ready : TargetOK (stateView st) ⟨some installed, st.founder, installed.data,
@@ -193,15 +198,16 @@ theorem evaluation_leaf (shape : FvapiSpec.Store.Formats.Sha256Output32)
 abbrev demandRun (st : DevRuntime.State) (config : DevConfig.Config) (root : SealedRoot)
     (commands : List Fvapi.Json.Value) :=
   decideBatchPreparedDemandWith (constructionValidStep root.gens root.rows root.state)
-    config.policy sha256 root.state ⟨config.clock, config.ids⟩ st.staged commands
-    Fvapi.Store.DevRuntime.commandParser
-    (prepareRecordsIdx root.gens root.rows root.state st.founder sha256)
+    config.policy hash root.state ⟨config.clock, config.ids⟩ st.staged commands
+    (Fvapi.Store.DevRuntime.commandParser hash)
+    (prepareRecordsIdx root.gens root.rows root.state st.founder hash)
 
 /-- The batch evaluation program = its demand run, then `evaluatedBatch` of the prepared batch, over
 an exact root with valid configured ids (SW-A3: the program runs the overlay oracle,
 `A3Driver.batchDemand_eq`). -/
 theorem batchEvaluation_run (st : DevRuntime.State) (config : DevConfig.Config)
-    (root : SealedRoot) (rootInv : RootInv root) (hids : Facts.Valid ⟨config.clock, config.ids⟩)
+    (root : SealedRoot) (rootInv : RootInv hash root)
+    (hids : Facts.Valid ⟨config.clock, config.ids⟩)
     (commands : List Fvapi.Json.Value) (operation : String)
     (tickets : List String) (tape : List Entropy) :
     (Fvapi.Store.DevRuntime.batchEvaluation st config root commands operation tickets).run tape =
@@ -217,15 +223,15 @@ theorem batchEvaluation_run (st : DevRuntime.State) (config : DevConfig.Config)
 that batch from the base root, whatever the leaf returns after it (a drain's
 `terminal_reply_reservation` trap discards the sealed root): that root keeps the writer invariant,
 grows from the base root and keeps its founder. -/
-theorem evaluation_seal_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem evaluation_seal_ok (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root installed : SealedRoot}
     {commands : List Fvapi.Json.Value} {tape rest : List Entropy} {prepared : DemandBatch}
     (view : ViewInv (stateView st)) (opened : st.opened = true) (rootIs : st.root = some root)
     (hids : Facts.Valid ⟨config.clock, config.ids⟩) (htape : Facts.Valid ⟨config.clock, tape⟩)
     (preparedRan : (demandRun st config root commands).run tape = (.ok prepared, rest))
-    (sealed : sealBatchPoints st.founder config.limits root prepared.state prepared.data
+    (sealed : sealBatchRenewed st.founder hash config.limits root prepared.state prepared.data
       config.clock = .ok installed) :
-    RootInv installed ∧ DataGrows root.data installed.data ∧
+    Installed hash installed ∧ DataGrows root.data installed.data ∧
       installed.state.founder = root.state.founder := by
   have rootInv := view.roots root rootIs
   obtain ⟨founderView, growsView⟩ := view.ready opened root rootIs
@@ -233,9 +239,13 @@ theorem evaluation_seal_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
   have grows : DataGrows root.data st.staged := growsView
   unfold demandRun at preparedRan
   rw [founderIs] at preparedRan sealed
-  rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv grows hids config.policy
+  rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv.toRootInv grows hids config.policy
     (allowPolicy config.allow) (configBridge config)] at preparedRan
-  obtain ⟨newInv, rootGrows, founderNew, -⟩ := demand_seal_inv_points config.policy
+  obtain ⟨-, -, keeps, -, -, -⟩ := demandBatch_premises config.policy
+    (allowPolicy config.allow) (configBridge config) rootInv.gens rootInv.rows rootInv.valid
+    rootInv.roots grows hids htape preparedRan
+  rw [RenewSeal.seal_shipped shape rootInv.toRootInv keeps] at sealed
+  obtain ⟨newInv, rootGrows, founderNew, -⟩ := demand_installed config.policy
     (allowPolicy config.allow) (configBridge config) shape rootInv grows hids htape preparedRan
     sealed
   exact ⟨newInv, rootGrows, founderNew⟩
@@ -276,16 +286,17 @@ structure ConfigOK (c : DevConfig.Config) : Prop where
 
 def ConfigOpt (o : Option DevConfig.Config) : Prop := ∀ c, o = some c → ConfigOK c
 
-/-- A suspended stepwise startup computes `startup` over some CURRENT bytes for every observation
+/-- A suspended opening is one of a generation root (where `openingResume` = `startupResume`,
+`Opening.openingResume_eq`) and computes `startup` over some CURRENT bytes for every observation
 agreeing with the index it acquired (`startupBegin_sound`/`startupResume_sound`); the bytes are a
 witness, so a later CURRENT capture leaves it intact. -/
 def AcqOK (a : ModelIO.Acquisition) : Prop :=
-  ∀ s, a.suspended = some s → ∃ bytes : Bytes, ∀ observed : ObjectObservations,
-    Agrees (fun key => a.index[key]?) observed →
-      s.target sha256 a.limits observed = startup sha256 a.limits bytes observed
+  ∀ s, a.suspended = some s → s.root.kind = .generation ∧
+    ∃ bytes : Bytes, ∀ observed : ObjectObservations, Agrees (fun key => a.index[key]?) observed →
+      s.target hash a.limits observed = startup hash a.limits bytes observed
 
-/-- A model machine serves valid entropy alone, every root its startup opened satisfies the writer
-invariant, and a suspended startup tracks `startup` (`AcqOK`). -/
+/-- A model machine serves valid entropy alone, every root its startup opened is `Installed`, and a
+suspended startup tracks `startup` (`AcqOK`). -/
 structure MachineOK (m : ModelIO.Machine) : Prop where
   ids : TapeValid m.ids
   cursors : TapeValid m.cursors
@@ -293,7 +304,7 @@ structure MachineOK (m : ModelIO.Machine) : Prop where
   instances : TapeValid m.instances
   lastFact : ∀ f, m.lastFact = some f → FactValid f
   entropyActive : ∀ f, m.entropyActive = some f → FactValid f
-  openedRoot : ∀ r, m.openedRoot = some r → RootInv r
+  openedRoot : ∀ r, m.openedRoot = some r → Installed hash r
   acquisition : ∀ a, m.acquisition = some a → AcqOK a
   /-- SW-N22: unique runtime identities + window-id payloads in the keyed image. -/
   persistence : FvapiProof.Store.N22Unique.RuntimeInv m.persistence.core
@@ -369,7 +380,7 @@ def EvalOK (cur : View) (ev : DevRuntime.Evaluated) : Prop :=
   ViewInv (savedView ev.target) ∧ ConfigOpt ev.target.config ∧
     (textAt ev.header "op" ∈ ["batch", "drain"] → TargetOK cur (savedView ev.target)) ∧
     ∀ pub after, ev.publication = some pub → ev.target.root = some after →
-      FvapiProof.Store.FrozenRun.Published pub.before after
+      FvapiProof.Store.FrozenRun.Published hash pub.before after
 
 /-- Every `.ok` leaf over a valid tape is `EvalOK`. -/
 def ProgramOK (cur : View)
@@ -688,8 +699,8 @@ local macro "published_tail " ok:term:max : tactic => `(tactic| (
       | some installed =>
         simp only [rootIs, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
         obtain ⟨rfl, rfl, -⟩ := ran
-        exact .inr (.inr ⟨pub, installed, rootIs, published pub installed publication rootIs
-          _ _ _ _⟩)))
+        exact .inr (.inr ⟨pub, installed, rootIs,
+          (published pub installed publication rootIs).program _ _ _ _⟩)))
 
 /-- SW-K1 at the writer's one call site: an evaluation step leaves the machine, asks for the next
 acquisition, or gives it a program of the frozen publication's shape whose new root = the pending
@@ -705,8 +716,8 @@ theorem advanceEvaluation_publication {cur : View} {pending pending' : DevRuntim
       ∃ (pub : DevRuntime.DeferredPublication) (after : SealedRoot),
         pending'.target.root = some after ∧
         machine' = FvapiProof.Store.LiveWriter.publicationFrozen machine pub.mode pub.before after
-          (FvapiProof.Store.LivePin.frozenReads sha256 pub.before)
-          (FvapiProof.Store.LivePin.frozenReads sha256 after) pub.tickets pub.unkeyed := by
+          (FvapiProof.Store.LivePin.frozenReads hash pub.before)
+          (FvapiProof.Store.LivePin.frozenReads hash after) pub.tickets pub.unkeyed := by
   unfold DevRuntime.ModelOps.advanceEvaluation at ran
   cases evalIs : pending.evaluation with
   | none =>
@@ -747,10 +758,10 @@ theorem advanceEvaluation_publication {cur : View} {pending pending' : DevRuntim
           published_tail stepOk
 
 theorem final_inv {cur : View} {p : DevRuntime.Deferred} {m : ModelIO.Machine} {next : Nat}
-    (pend : PendingOK cur p) (mach : MachineOK m) :
+    {replaced : Option SealedRoot} (pend : PendingOK cur p) (mach : MachineOK m) :
     ModelInv { DevRuntime.restoreState
       { p.target with config := Fvapi.Store.DevRuntime.ModelOps.spentConfig p.target m }
-      (some m) with transferNext := next } where
+      (some m) with transferNext := next, replaced := replaced } where
   view := pend.target
   config := spentConfig_ok pend.config mach
   machine := fun _ found => (by cases found; exact mach)
@@ -923,57 +934,6 @@ theorem driveEvaluation_inv (laws : MachineLaws) {state : DevRuntime.State}
 
 end Ops
 
-section Startup
-
-/-- A successful startup opens a reviewed-valid state: the generation payload is admissible (the
-cache exposes admissible records alone), so its genesis is valid and the replay keeps validity
-(`replay_reviewed`). -/
-theorem startup_valid {hash : Hash} {limits : Limits} {current : Bytes}
-    {objects : ObjectObservations} {sealed : SealedRoot} {reads : List ObjectKey}
-    (opened : startup hash limits current objects = (.ok sealed, reads)) :
-    (FvapiSpec.StoreModel.toState sealed.state).Valid := by
-  unfold startup at opened
-  rcases decoded : decodeCurrent current with error | value
-  · rw [decoded] at opened
-    simp at opened
-  rw [decoded] at opened
-  dsimp only at opened
-  rcases after : Startup.afterCurrent hash limits value objects with ⟨result, vreads, checked⟩
-  rw [after] at opened
-  simp only [Prod.mk.injEq] at opened
-  obtain ⟨rfl, rfl⟩ := opened
-  unfold Startup.afterCurrent at after
-  rcases chosen : objectRefOf (field value "generation") with _ | ref
-  · simp [chosen, Fvapi.Store.Startup.graph] at after
-  rcases ref with blobRef | root
-  · simp [chosen, Fvapi.Store.Startup.graph] at after
-  rcases visit : visitList hash objects [] [.record root] with ⟨loaded, visitReads⟩
-  simp only [chosen, visit] at after
-  rcases loaded with error | cache
-  · simp at after
-  rcases record : (cacheWorld cache).records root with _ | generation
-  · simp [record, Fvapi.Store.Startup.graph] at after
-  simp only [record] at after
-  by_cases numbers : numberAt value "number" = numberAt generation "number"
-  case neg => simp [numbers] at after
-  simp only [numbers, ne_eq, not_true_eq_false, ↓reduceIte, Prod.mk.injEq] at after
-  obtain ⟨recon, -, -⟩ := after
-  have admissible := FvapiProof.Store.Formats.cache_world_payload_valid cache root generation
-    record
-  rw [FvapiProof.Store.F2Startup.current_root_kind decoded chosen] at admissible
-  have spec := (FvapiProof.Store.Formats.payload_admissible .generation generation).mp admissible
-  exact (FvapiProof.Store.StartupSound.replay_reviewed
-    (FvapiProof.Store.StartupSound.reconstruct_ok recon)
-    (FvapiProof.Store.StartupIdentity.generation_identity generation spec)).2
-
-/-- Every root a successful startup opens satisfies the writer invariant. -/
-theorem startup_rootInv {limits : Limits} {current : Bytes} {objects : ObjectObservations}
-    {sealed : SealedRoot} {reads : List ObjectKey}
-    (opened : startup sha256 limits current objects = (.ok sealed, reads)) : RootInv sealed :=
-  startup_inv opened (startup_valid opened)
-
-end Startup
-
 section Capture
 
 theorem throw_ne_ok {ε α : Type} {e : ε} {a : α} : (throw e : Except ε α) ≠ .ok a := by
@@ -1022,8 +982,6 @@ end Capture
 #print axioms resume_inv
 #print axioms drive_inv
 #print axioms driveEvaluation_inv
-#print axioms startup_valid
-#print axioms startup_rootInv
 #print axioms capture_ok
 #print axioms capture_repeat
 

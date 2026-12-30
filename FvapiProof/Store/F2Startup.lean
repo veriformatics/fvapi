@@ -2,7 +2,7 @@ import FvapiProof.Store.F2Seal
 import FvapiProof.Store.StartupCurrent
 
 open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.history
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.graph from Fvapi.Store.Startup
+  from FvapiRef.Store.Startup
 
 /-! Store walks SW-K2 F2, startup producer: both startup routes open a root whose stored authority
 reads back. Reconstruct's own authority `history` check selects the head + its items; the
@@ -31,7 +31,7 @@ theorem historyHead_value {s : State} {w : World} {hv : Fvapi.Json.Value} {st : 
     · cases referenceAt : historyRef? (field hv "root") with
       | none => simp [historyHead?, headLocal, zero, referenceAt] at read
       | some reference =>
-        cases directoryAt : directoryAt? 6 w st reference with
+        cases directoryAt : directoryAt? 8 w st reference with
         | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at read
         | some directory =>
           have checks : rootDirectoryValid directory = true ∧

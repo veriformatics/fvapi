@@ -183,7 +183,8 @@ def measure(start: Any, observe: Any, ctx: Any, name: str, size: str, resident: 
     with ctx.session(timeout=7200.0) as s:
         request, transfer = prepare(start, ctx, s, kind, shape, size)
         pid = s.process.pid
-        observer = None if resident else observe.attach(pid, str(Path(ctx.driver).resolve()), [("serve", SERVE)], out)
+        exe = str(Path(ctx.driver).resolve())
+        observer = None if resident else observe.attach(pid, exe, [("serve", observe.compiled(exe, SERVE))], out)
         Path(f"/proc/{pid}/clear_refs").write_text("5")
         before = status(pid)
         began = time.monotonic()

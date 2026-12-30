@@ -1,7 +1,5 @@
 import FvapiProof.Store.SnapshotReadRecord
 
-open private Fvapi.Store.logicalSnapshot from Fvapi.Store.Read
-
 namespace FvapiProof.Store.Snapshot
 
 open FvapiSpec.Store FvapiSpec.StoreModel FvapiProof.Store.Formats

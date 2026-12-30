@@ -82,8 +82,8 @@ theorem blocks_le_count {d : Directory} (valid : d.Valid) : d.blocks ≤ d.range
     exact (FvapiProof.Store.History.flattenBlockFacts d valid b bIn).2.1.2.2.2.1)
   simpa using bound
 
-/-- A valid directory's blocks fit its level's capacity (`1024 ^ (level + 1)`). -/
-theorem blocks_cap {d : Directory} (valid : d.Valid) : d.blocks ≤ 1024 ^ (d.level + 1) := by
+/-- A valid directory's blocks fit its level's capacity (`128 ^ (level + 1)`). -/
+theorem blocks_cap {d : Directory} (valid : d.Valid) : d.blocks ≤ 128 ^ (d.level + 1) := by
   cases valid with
   | leaf _ _ width => simpa [Directory.blocks, Directory.level] using width
   | branch _ _ _ _ _ _ _ _ _ _ capacity => simpa [Directory.blocks, Directory.level,
@@ -155,9 +155,9 @@ theorem stored_of_reads {world : World} {d : Directory} (reads : ReadsDirectory 
 theorem directoryAt_of_reads {world : World} {d : Directory}
     (locals : ∀ ref payload, world.records ref = some payload → PayloadAdmissible ref.kind payload)
     (valid : d.Valid) (reads : ReadsDirectory world d) :
-    directoryAt? 6 world d.stream d.ref = some d := by
+    directoryAt? 8 world d.stream d.ref = some d := by
   have capped := FvapiProof.Store.Formats.directory_level_cap d valid
-  exact FvapiProof.Store.Formats.directory_at_complete 6 world locals d valid
+  exact FvapiProof.Store.Formats.directory_at_complete 8 world locals d valid
     (stored_of_reads reads) (by omega)
 
 /-- The production history reader returns exactly a valid nonempty head whose root directory
@@ -189,7 +189,7 @@ theorem historyHead_of_reads {state : State} {world : World} {h : Head} {d : Dir
   have refAt : historyRef? (field (headValue h) "root") = some d.ref := by
     rw [root]
     simp [historyRef?, FvapiProof.Store.Formats.object_ref_value, RecordRef.erase]
-  have dirAt : directoryAt? 6 world h.stream d.ref = some d := by
+  have dirAt : directoryAt? 8 world h.stream d.ref = some d := by
     rw [← streamIs]
     exact directoryAt_of_reads locals dValid reads
   have rootOk : rootDirectoryValid d = true :=

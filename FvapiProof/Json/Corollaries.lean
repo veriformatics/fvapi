@@ -11,6 +11,10 @@ theorem print_decode : FvapiSelf.Json.PrintDecode := by
   rw [decode_exact, print_exact]
   exact round_trip v hv
 
+/-- A value the check accepts comes back from its own text. -/
+theorem decode_print {v : Value} (ok : valid v = true) : decode (print v) = .ok v :=
+  print_decode v (valid_sound ok)
+
 /-- Two valid values with one canonical text: both are the decoder's single answer on it. -/
 theorem canonical_injective : FvapiSelf.Json.CanonicalInjective := by
   intro v w hv hw h

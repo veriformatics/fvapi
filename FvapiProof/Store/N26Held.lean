@@ -8,8 +8,8 @@ namespace FvapiProof.Store.N26Held
 open Fvapi.Json Fvapi.Store Fvapi.Store.DevRuntime
 
 open private Fvapi.Store.DevRuntime.observe Fvapi.Store.DevRuntime.observeWith
-  Fvapi.Store.DevRuntime.observeInline
-  Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.observeSchema from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.observeInline Fvapi.Store.DevRuntime.checked
+  Fvapi.Store.DevRuntime.observeSchema from Fvapi.Store.DevRuntime
 
 /-- The shipped stopped frame = rc70 `observation_limit` when its held capture state exceeds the
 observation limits (after the pause-state check, unless a paged route meets an exhausted id first),

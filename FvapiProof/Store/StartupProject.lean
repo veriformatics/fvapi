@@ -1,11 +1,9 @@
 import FvapiProof.Store.SurfacePrivate
 import FvapiProof.Store.Formats.Meaning
 import FvapiProof.Json.Access
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
 
-open private Fvapi.Store.Startup.record Fvapi.Store.Startup.contextOf Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.witness Fvapi.Store.Startup.historyValues
-  Fvapi.Store.Startup.appendedAttempt Fvapi.Store.Startup.attemptAt from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.witness from FvapiRef.Store.Startup
 
 /-! S3 canonical-witness completeness, production side: the startup witness's record projections
 recover the stored typed values (production types; spec facts arrive via the Meaning bridges). -/
@@ -340,7 +338,7 @@ theorem historyValues_of_items {state : State} {world : World} {head : Value} {s
     simp [checked, pure, Except.pure]
   · rcases root : historyRef? (field head "root") with _ | ref
     · simp [headLocal, empty, root] at checked
-    rcases found : directoryAt? 6 world stream ref with _ | directory
+    rcases found : directoryAt? 8 world stream ref with _ | directory
     · simp [headLocal, empty, root, found] at checked
     have flattened : directory.flatten.flatMap (blockItems world) = items := by
       simp only [headLocal, empty, not_true_eq_false, ↓reduceIte, root, found, Option.bind, bind]

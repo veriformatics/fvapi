@@ -7,7 +7,7 @@ from functools import partial
 from itertools import groupby
 
 from TestsU4.oracle import error
-from TestsU4.transport import check, equal
+from TestsU4.transport import SetupError, check, equal
 from TestsU4N.binding import NOOP, RENAME, Case, Trial, disk
 from TestsU4N.engine import BIG, CLOSED, alive, one, page, settled, view
 from TestsU4N.host import Host
@@ -96,13 +96,42 @@ def entropy(t: Trial) -> None:
         alive(h, b); h.close(); b.proves(disk(h.root))
 
 
+def split_limit(t: Trial, n: int) -> int:
+    # E-A21/E-A40: calibrate on fresh, clean turns. A refusal is not a split.
+    for mib in (18, 12, 8, 7, 6, 4):
+        with Host(t) as h:
+            h.start(batch_commands=64, batch_retained_bytes=mib << 20)
+            leader = Book()
+            cmd = leader.descriptor(1)
+            h.gate("write"); h.submit("leader", cmd, leader.sources())
+            h.wait(lambda: "block" in h.call("status")["hit"] or h.call("ready", id="leader"), "leader write or refusal")
+            if h.call("ready", id="leader"):
+                equal(h.answer("leader"), {"refused": error("busy", resource="batch_retained_bytes")})
+                h.close()
+                break
+            for i in range(n):
+                book = Book()
+                cmd = book.descriptor(i+2, size=15000)
+                h.submit(str(i), cmd, book.sources())
+            h.release()
+            equal(h.answer("leader")["generation"], 1, "calibration leader committed")
+            answers = [h.answer(str(i)) for i in range(n)]
+            h.close()
+            if all(a.get("settled", {}).get("result", {}).get("tag") == "provisioned" for a in answers):
+                if len({a["generation"] for a in answers}) > 1:
+                    t.probes.append(dict(split_limit_mib=mib))
+                    return mib << 20
+    raise SetupError("no active budget split the fully admitted service turn")
+
+
 def suffix(t: Trial, failed: bool) -> None:
     # Implementation-owned charges. Exhibit, rather than predict, the exact
     # split: a nonempty accepted prefix AND suffix is required in this probe.
     # The barrier stops the first run after collection, not its predecessor.
-    n = 40
+    n = 64
+    limit = split_limit(t, n)
     with Host(t) as h:
-        h.start(batch_commands=64, batch_retained_bytes=18<<20)
+        h.start(batch_commands=64, batch_retained_bytes=limit)
         b = Book(); c = b.descriptor(1)
         h.gate("write"); h.submit("leader", c, b.sources()); h.reached()
         wanted = b.commit([c])["results"][0]

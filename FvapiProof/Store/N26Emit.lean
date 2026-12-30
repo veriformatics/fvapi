@@ -1,3 +1,4 @@
+import FvapiRef.Store.DevProtocol
 import FvapiProof.Bytes
 import FvapiProof.Json.Stream
 import FvapiProof.Store.N26Page
@@ -5,6 +6,7 @@ import FvapiProof.Store.N26Lazy
 import FvapiProof.Store.N26Rows
 import FvapiProof.Store.N26Writer
 import Fvapi.Store.ObservePage
+import FvapiRef.Store.ObserveEmit
 
 /-! Store walks SW-N26s c1 + c2: the frame generator `ObserveEmit.step`, drained, = the bytes its
 pieces owe (`drainP_eq`) and every run ends (`step_spec`); a page plan's drained bytes = the bytes
@@ -1413,7 +1415,7 @@ theorem pageBytes_eq (S : StreamedSha) (shape : FvapiSpec.Store.Formats.Sha256Ou
     rw [denote_page]
     dsimp only
     rw [ok_fields, pageValueOf_fields]
-    unfold DevProtocol.completeHeader
+    unfold DevProtocol.completeHeader DevProtocol.headed
     dsimp only
     rw [filter_blobs_ok, pageMembers_subst, hitems, hblobs]
     rfl

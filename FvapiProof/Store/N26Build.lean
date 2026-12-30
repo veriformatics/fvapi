@@ -1,6 +1,6 @@
 import FvapiProof.Store.N26Size
 import FvapiProof.Store.N22Unique
-import Fvapi.Store.ObserveBuild
+import FvapiRef.Store.ObserveBuild
 
 /-! Store walks SW-N26a: the builder (`ObserveBuild`) = the frozen inline encoder over the
 projection. Orders first: under the runtime identity invariant (one entry per key) the tables'
@@ -251,7 +251,7 @@ theorem sortLive_eq {t : Core} (s : Singletons t) :
 open private Fvapi.Store.ModelObserve.Arena Fvapi.Store.ModelObserve.intern
   Fvapi.Store.ModelObserve.Arena.attachments Fvapi.Store.ModelObserve.image
   Fvapi.Store.ModelObserve.images Fvapi.Store.ModelObserve.bindings
-  Fvapi.Store.ModelObserve.Arena.mk from Fvapi.Store.ModelObserve
+  Fvapi.Store.ModelObserve.Arena.mk from FvapiRef.Store.ModelObserve
 
 /-- The keyed arena simulates the frozen one: the same attachments in order, and the index answers
 the frozen first-match scan. -/

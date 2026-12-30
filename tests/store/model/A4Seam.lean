@@ -1,5 +1,6 @@
 import Fvapi.Store.Apply
 import Fvapi.Store.OverflowNew
+import FvapiRef.Store.Apply
 
 /-! SW-A4 thin seam controls (`docs/contracts/U4A-storewalk.md` `| SW-A4 |`): the shipped
 overflow twin `overflowingNew pre next command` on hand-built states (an overflow needs a value

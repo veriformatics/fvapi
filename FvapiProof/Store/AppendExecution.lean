@@ -6,8 +6,10 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
 
+variable {hash : Fvapi.Store.Hash}
+
 /-- Original recursion/fuel, with each returned branch tied to its independent data invariant. -/
-theorem appendNodeExact (shape : Sha256Output32) (caller : String)
+theorem appendNodeExact (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (fuel : Nat) (directory : Fvapi.Store.Directory) (block : Fvapi.Store.Block)
     (valid : directory.Valid) (streamValid : directory.stream.Valid)
@@ -19,7 +21,7 @@ theorem appendNodeExact (shape : Sha256Output32) (caller : String)
     (blocksBound : directory.blocks + 1 ≤ Fvapi.Store.maxNumber)
     (countBound : directory.range.count + block.range.count ≤ Fvapi.Store.maxNumber)
     (fuelBound : directory.level < fuel) :
-    ∃ next sibling, Fvapi.Store.appendNode caller fuel directory block = .ok (next, sibling) ∧
+    ∃ next sibling, Fvapi.Store.appendNode caller hash fuel directory block = .ok (next, sibling) ∧
       AppendNodeInvariant directory block next sibling := by
   induction fuel generalizing directory with
   | zero => omega
@@ -81,7 +83,8 @@ theorem appendNodeExact (shape : Sha256Output32) (caller : String)
               childCount childFuel
           cases sibling with
           | none =>
-            refine ⟨Fvapi.Store.branch caller stream level (prior ++ [childNext]), none, ?_, ?_⟩
+            refine ⟨Fvapi.Store.branch caller hash stream level
+              (prior ++ [childNext]), none, ?_, ?_⟩
             · simp [Fvapi.Store.appendNode, Fvapi.Store.require, Bind.bind, Pure.pure,
                 Except.bind, Except.pure, childRun]
             · exact replaceLastInvariant shape caller callerValid reference stream range level
@@ -90,20 +93,20 @@ theorem appendNodeExact (shape : Sha256Output32) (caller : String)
           | some sibling =>
             have sameNext : childNext = last := childInvariant.1
             subst childNext
-            by_cases room : (prior ++ [last]).length < 1024
-            · refine ⟨Fvapi.Store.branch caller stream level ((prior ++ [last]) ++ [sibling]),
+            by_cases room : (prior ++ [last]).length < 128
+            · refine ⟨Fvapi.Store.branch caller hash stream level ((prior ++ [last]) ++ [sibling]),
                 none, ?_, ?_⟩
-              · have roomNative : prior.length + 1 < 1024 := by simpa using room
+              · have roomNative : prior.length + 1 < 128 := by simpa using room
                 simp [Fvapi.Store.appendNode, Fvapi.Store.require, Bind.bind, Pure.pure,
                 Except.bind, Except.pure, childRun,
                   roomNative, List.append_assoc]
               · exact appendSiblingInvariant shape caller callerValid reference stream range level
                   blocks prior last sibling block originalValid streamValid room blocksBound
                   countBound first childInvariant
-            · have full : (prior ++ [last]).length = 1024 := by omega
+            · have full : (prior ++ [last]).length = 128 := by omega
               refine ⟨.branch reference stream range level blocks (prior ++ [last]),
-                some (Fvapi.Store.branch caller stream level [sibling]), ?_, ?_⟩
-              · have roomNative : ¬ prior.length + 1 < 1024 := by simpa using room
+                some (Fvapi.Store.branch caller hash stream level [sibling]), ?_, ?_⟩
+              · have roomNative : ¬ prior.length + 1 < 128 := by simpa using room
                 simp [Fvapi.Store.appendNode, Fvapi.Store.require, Bind.bind, Pure.pure,
                 Except.bind, Except.pure, childRun,
                   roomNative]

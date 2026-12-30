@@ -3,7 +3,7 @@ import FvapiProof.Store.G4Step
 import FvapiProof.Store.N6Loop
 
 open private Fvapi.Store.typedProposal Fvapi.Store.preparedLoopWith Fvapi.Store.checkedWith
-  from Fvapi.Store.Apply
+  from FvapiRef.Store.Apply
 
 /-! Store walks SW-K7, the driver chain: on every serial state of a batch whose base root holds the
 committed delivery invariant, the shipped checker `constructionValidStep` decides as
@@ -14,6 +14,8 @@ namespace FvapiProof.Store.K7Chain
 
 open Fvapi.Store FvapiProof.Store.K7Step FvapiProof.Store.G4Step FvapiProof.Store.N6Index
   FvapiProof.Store.K2Clean
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### Typed proposals are valid from a valid state -/
 
@@ -281,7 +283,7 @@ theorem decideBatchPreparedWith_step {ρ ε : Type} {gens : GenIndex} {rows : Ro
 open FvapiSpec.StoreModel in
 /-- SW-K7 at an installed root (reviewer-33 G9): the driver's single decision (pure `apply`) with
 the shipped checker = with the indexed checker, for staged data growing from the root's. -/
-theorem applyStep_idx {root : SealedRoot} {staged : CandidateData} (inv : RootInv root)
+theorem applyStep_idx {root : SealedRoot} {staged : CandidateData} (inv : RootInv hash root)
     (grows : DataGrows root.data staged) (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
     {hash : Hash} {command : Command} {facts : Facts} {founder : String} :

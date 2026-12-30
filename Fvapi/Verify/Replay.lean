@@ -99,18 +99,14 @@ private def digestMatches (path : System.FilePath) (expected : String) : IO Bool
   try return Hash.hex (← Hash.sha256File path) == expected catch _ => return false
 
 /-- One package attempt as fvapi's run record (the exit code of an `exited` end, else none). -/
-private def runOf (k : KernelSpec) (fallback : List Nat) (a : FvaRecheck.Attempt) :
-    Option KernelRun :=
-  match a.origin, a.status, a.provenance with
-  | .run o, some s, some pv =>
-    let (status, cause) := Recheck.judged fallback s pv
-    some { result := ⟨k.id, status⟩, wallMs := o.wallMs
-           rc := match o.end with
-             | .exited n => some n
-             | _ => none
-           outBytes := some o.out.total, errBytes := some o.err.total
-           config := a.configSha.map ("sha256:" ++ ·), cause }
-  | _, _, _ => none
+private def runOf (k : KernelSpec) (a : FvaRecheck.Attempt) : Option KernelRun :=
+  (Recheck.readAttempt k a).map fun (o, status, cause) =>
+    { result := ⟨k.id, status⟩, wallMs := o.wallMs
+      rc := match o.end with
+        | .exited n => some n
+        | _ => none
+      outBytes := some o.out.total, errBytes := some o.err.total
+      config := a.configSha.map ("sha256:" ++ ·), cause }
 
 private def runClaim (opts : Options) (pre directory challenge : System.FilePath)
     (p : Profile) (tools : FvaRecheck.Tools) (claim : Claim) (progress : IO.Ref Record) :
@@ -159,7 +155,6 @@ private def runClaim (opts : Options) (pre directory challenge : System.FilePath
   -- (a later kernel's pin change stops the run with the earlier results kept).
   for k in p.kernels do
     let record ← progress.get
-    let fallback := (Recheck.kernelOf p opts.axioms k).2
     let outcome ← Recheck.run p opts.axioms pre (directory / "recheck") s.stdoutPath solutionHash
       tools k
     let (attempts, causes) := match outcome with
@@ -185,7 +180,7 @@ private def runClaim (opts : Options) (pre directory challenge : System.FilePath
       return { record with
         facts := { record.facts with exportsOk := false }
         diagnostics := record.diagnostics ++ causes.map fun c => s!"{c.kind.name}: {c.msg}" }
-    let runs := attempts.filterMap (runOf k fallback)
+    let runs := attempts.filterMap (runOf k)
     let record := { record with
       kernels := record.kernels ++ runs
       facts := { record.facts with

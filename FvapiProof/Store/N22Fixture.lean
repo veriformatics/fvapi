@@ -1,7 +1,8 @@
 import FvapiProof.Store.N22Crash
 import Fvapi.Store.DevFixture
 
-open private Fvapi.Store.pathParent Fvapi.Store.pathName Fvapi.Store.nodeId from Fvapi.Store.Fixture
+open private Fvapi.Store.pathParent Fvapi.Store.pathName Fvapi.Store.nodeId
+  from Fvapi.Store.Fixture
 
 /-! Store walks SW-N22, admitted fixture import (reviewer-34 S2): `fixturePersistence` validates
 paths (`Nodup`, grammar, parent directory listed first) and numbers nodes `index + 2`; a binding

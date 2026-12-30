@@ -2,7 +2,7 @@ import FvapiProof.Store.LiveStartup
 import Fvapi.Store.DevBudget
 import FvapiProof.Store.SurfacePrivate
 
-open private Fvapi.Store.objectCompare Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
+open private Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
 
 /-! Store walks SW-K1 + SW-K5: each shipped consumer of the live set = its frozen counterpart over
@@ -11,6 +11,8 @@ admission charges (SW-K5), model publication's dependency list, pins. -/
 namespace FvapiProof.Store.LiveUse
 
 open Fvapi.Store
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### SW-K5: admission charges over the live set -/
 
@@ -32,26 +34,26 @@ selected closure's hash set. -/
 theorem chargedBytesBy_live {live : LiveSet} {selected : List ObjectKey}
     (same : ∀ key, live.contains key = true ↔ key ∈ selected) (observe : ObjectObservations)
     (frame : DevProtocol.Frame) (commands : List Fvapi.Json.Value) :
-    DevBudget.chargedBytesBy live.contains observe frame commands =
-      DevBudget.chargedBytes (Std.HashSet.ofList selected) observe frame commands := by
+    DevBudget.chargedBytesBy hash live.contains observe frame commands =
+      DevBudget.chargedBytes hash (Std.HashSet.ofList selected) observe frame commands := by
   rw [contains_ofList_live same]
-  exact DevBudget.chargedBytesBy_eq _ observe frame commands
+  exact DevBudget.chargedBytesBy_eq _ _ observe frame commands
 
 /-- A at enqueue (`admissionResidentBy queued root.live.contains`) = the frozen charge over E-A55's
 resident set. -/
 theorem admissionBytesBy_live {live : LiveSet} {selected : List ObjectKey}
     (same : ∀ key, live.contains key = true ↔ key ∈ selected) (queued : Bool)
     (view : ObjectObservations) (frame : DevProtocol.Frame) (command : Fvapi.Json.Value) :
-    DevBudget.admissionBytesBy (DevBudget.admissionResidentBy queued live.contains) view frame
+    DevBudget.admissionBytesBy hash (DevBudget.admissionResidentBy queued live.contains) view frame
       command =
-      DevBudget.admissionBytes (DevBudget.admissionResident queued selected) view frame
+      DevBudget.admissionBytes hash (DevBudget.admissionResident queued selected) view frame
         command := by
   have pointwise : DevBudget.admissionResidentBy queued live.contains =
       (DevBudget.admissionResident queued selected).contains := by
     funext key
     rw [contains_ofList_live same, DevBudget.admissionResidentBy_eq]
   rw [pointwise]
-  exact DevBudget.admissionBytesBy_eq _ view frame command
+  exact DevBudget.admissionBytesBy_eq _ _ view frame command
 
 /-! ### Model publication's dependencies -/
 
@@ -88,35 +90,15 @@ theorem needed_live {fresh afterReads beforeReads : List ObjectKey} {live : Live
 
 /-! ### Pins: the live backing = the frozen restriction -/
 
-private instance : Ord (Bool × String) := lexOrd
-
-private theorem object_compare_pair (first second : Bool × String) :
-    Fvapi.Store.objectCompare first second = compare first second := by
-  obtain ⟨first, a⟩ := first
-  obtain ⟨second, b⟩ := second
-  cases first <;> cases second <;> rfl
-
-private instance : Std.TransCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private instance : Std.LawfulEqCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
 /-- A fold whose step writes at most its own key's address, with `get`'s value when present. -/
-theorem fold_get {F : Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare → ObjectKey →
-      Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare}
+theorem fold_get {F : Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare → ObjectKey →
+      Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare}
     {get : ObjectKey → Option Bytes}
     (spec : ∀ acc step key, (F acc step).get? (Fvapi.Store.objectAddress key) =
       if step = key then (get step).or (acc.get? (Fvapi.Store.objectAddress key))
       else acc.get? (Fvapi.Store.objectAddress key)) :
-    ∀ (keys : List ObjectKey) (acc : Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare)
-      (key : ObjectKey),
+    ∀ (keys : List ObjectKey)
+      (acc : Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare) (key : ObjectKey),
       (keys.foldl F acc).get? (Fvapi.Store.objectAddress key) =
         if key ∈ keys then (get key).or (acc.get? (Fvapi.Store.objectAddress key))
         else acc.get? (Fvapi.Store.objectAddress key) := by
@@ -151,7 +133,7 @@ theorem restrict_observe (data : CandidateData) (keys : List ObjectKey) (key : O
       simp only
       by_cases same : step = other <;> simp [same]
     | some bytes =>
-      simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_insert,
+      simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_insert,
         Std.LawfulEqCmp.compare_eq_iff_eq, address]
       by_cases same : step = other <;> simp [same]
 
@@ -231,7 +213,7 @@ theorem restrict_get (data : CandidateData) (keys : List ObjectKey) (key : Objec
       simp only
       by_cases same : step = other <;> simp [same]
     | some bytes =>
-      simp only [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_insert,
+      simp only [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_insert,
         Std.LawfulEqCmp.compare_eq_iff_eq, address]
       by_cases same : step = other <;> simp [same]
 
@@ -284,7 +266,7 @@ theorem restrict_totals (data : CandidateData) (selected : List ObjectKey)
     apply (List.perm_ext_iff_of_nodup _ _).mpr
     · intro pair
       obtain ⟨address, bytes⟩ := pair
-      rw [Std.TreeMap.mem_toList_iff_getElem?_eq_some, ← Std.TreeMap.get?_eq_getElem?,
+      rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some, ← Std.ExtTreeMap.get?_eq_getElem?,
         ← address_keyAt address, restrict_get, List.mem_map]
       constructor
       · intro found
@@ -300,7 +282,7 @@ theorem restrict_totals (data : CandidateData) (selected : List ObjectKey)
         subst keyIs
         simp only [inside, ↓reduceIte]
         rw [bytesOf _ inside, bytesEq]
-    · exact (Std.TreeMap.distinct_keys_toList).imp fun {a b} different same =>
+    · exact (Std.ExtTreeMap.distinct_keys_toList).imp fun {a b} different same =>
         different (by rw [same]; exact Std.LawfulEqCmp.compare_eq_iff_eq.mpr rfl)
     · exact nodup_map_inj (fun a b same => by
         simp only [Prod.mk.injEq] at same
@@ -317,7 +299,7 @@ theorem restrict_totals (data : CandidateData) (selected : List ObjectKey)
       simp only [List.map_cons, List.sum_cons]
       omega
   unfold CandidateData.selectedSize CandidateData.byteCount CandidateData.objectCount
-  rw [Std.TreeMap.foldl_eq_foldl_toList, ← Std.TreeMap.length_toList, perm.length_eq,
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList, ← Std.ExtTreeMap.length_toList, perm.length_eq,
     List.length_map, fold_size (size := fun key => (observedBytes data key).size) selected]
   · simp only
     rw [foldSum, (perm.map _).sum_nat]

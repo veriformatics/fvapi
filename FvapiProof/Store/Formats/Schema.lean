@@ -1,4 +1,4 @@
-import Fvapi.Store.Fixtures
+import FvapiRef.Store.Fixtures
 import FvapiSpec.Store
 import FvapiSpec.Store.Formats
 
@@ -152,6 +152,17 @@ theorem children_local_exact (v : Value) :
   simp only [Fvapi.Store.ChildrenLocal, FvapiSpec.Store.ChildrenLocal, array_equal,
     number_equal, children_adjacent_exact]
 
+theorem packing_local_exact (v : Value) :
+    Fvapi.Store.PackingLocal v ↔ FvapiSpec.Store.PackingLocal v := by
+  simp only [Fvapi.Store.PackingLocal, Fvapi.Store.EdgesPacked, Fvapi.Store.childKind,
+    FvapiSpec.Store.PackingLocal, FvapiSpec.Store.childKind, array_equal, number_equal, text_equal,
+    field_equal]
+  refine and_congr Iff.rfl (and_congr Iff.rfl ?_)
+  by_cases leaf : Fvapi.Store.numberAt v "level" = 0
+  · simp only [leaf, ↓reduceIte, Nat.pow_zero, true_implies]
+    exact ⟨fun all => ⟨all, fun edge inside => all edge (List.dropLast_subset _ inside)⟩, And.left⟩
+  · simp only [leaf, ↓reduceIte, false_implies, true_and]
+
 theorem authority_ordinals_exact (v : Value) :
     Fvapi.Store.AuthorityOrdinals v ↔ FvapiSpec.Store.AuthorityOrdinals v := Iff.rfl
 
@@ -247,7 +258,7 @@ theorem payload_local (k : Fvapi.Store.Kind) (v : Value) :
           simpa only [ref_schema, kind_forward] using items item member
   case historyNode =>
     simp only [Fvapi.Store.PayloadLocal, Convert.kind, FvapiSpec.Store.PayloadLocal,
-      number_equal, array_equal, children_local_exact, text_equal, field_equal]
+      number_equal, array_equal, children_local_exact, packing_local_exact]
   case indexChunk =>
     simp only [Fvapi.Store.PayloadLocal, Convert.kind, FvapiSpec.Store.PayloadLocal,
       text_equal, array_equal, keys_ascending_out, List.map_map, Function.comp_def,

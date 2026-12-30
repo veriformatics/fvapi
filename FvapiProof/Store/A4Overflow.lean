@@ -2,7 +2,7 @@ import FvapiProof.Store.K7Step
 import FvapiProof.Store.Model.PreservesRows
 import Fvapi.Store.OverflowNew
 
-open private Fvapi.Store.propose Fvapi.Store.overflowing from Fvapi.Store.Apply
+open private Fvapi.Store.propose Fvapi.Store.overflowing from FvapiRef.Store.Apply
 
 /-! Store walks SW-A4 (`docs/contracts/U4A-storewalk.md` `| SW-A4 |`): the shipped overflow check
 `overflowingNew pre` (`Fvapi/Store/OverflowNew.lean`) = the frozen `overflowing` on every `.ok`

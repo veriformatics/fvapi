@@ -2,22 +2,18 @@ import FvapiProof.Store.N26Dispatch
 import FvapiProof.Store.G4ModelDriver
 
 open private Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.failure
-  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.checked
-  Fvapi.Store.DevRuntime.configure Fvapi.Store.DevRuntime.clock
-  Fvapi.Store.DevRuntime.importFixture Fvapi.Store.DevRuntime.enqueue
-  Fvapi.Store.DevRuntime.ticketOperation Fvapi.Store.DevRuntime.diagnosticPage
-  Fvapi.Store.DevRuntime.lazyPage
+  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.configure
+  Fvapi.Store.DevRuntime.clock Fvapi.Store.DevRuntime.importFixture Fvapi.Store.DevRuntime.enqueue
+  Fvapi.Store.DevRuntime.ticketOperation Fvapi.Store.DevRuntime.lazyPage
   Fvapi.Store.DevRuntime.diagnosticRelease Fvapi.Store.DevRuntime.observe
   Fvapi.Store.DevRuntime.observeWith Fvapi.Store.DevRuntime.observeInline
   Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportAnswer
-  Fvapi.Store.DevRuntime.finishExport Fvapi.Store.DevRuntime.exportFixture
-  Fvapi.Store.DevRuntime.modelPage Fvapi.Store.DevRuntime.modelBatch
+  Fvapi.Store.DevRuntime.pageOperation Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.readOperation
   Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.initStore Fvapi.Store.DevRuntime.openStore
-  Fvapi.Store.DevRuntime.closeQueue Fvapi.Store.DevRuntime.closeStore
-  Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith Fvapi.Store.DevRuntime.batch
-  Fvapi.Store.DevRuntime.runBatch Fvapi.Store.DevRuntime.settleDrain
-  Fvapi.Store.DevRuntime.pureDrainPrefix
+  Fvapi.Store.DevRuntime.closeQueue Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.apply
+  Fvapi.Store.DevRuntime.applyWith Fvapi.Store.DevRuntime.batch Fvapi.Store.DevRuntime.runBatch
+  Fvapi.Store.DevRuntime.settleDrain Fvapi.Store.DevRuntime.pureDrainPrefix
   Fvapi.Store.DevRuntime.dispatchOperation Fvapi.Store.DevRuntime.pageRoute
   from Fvapi.Store.DevRuntime
 
@@ -30,8 +26,13 @@ namespace FvapiProof.Store.N26Transfers
 open Fvapi.Json Fvapi.Store
 open FvapiProof.Store.G4Step FvapiProof.Store.G4Driver FvapiProof.Store.G4Model
   FvapiProof.Store.G4Machine FvapiProof.Store.G4ModelDriver
+open FvapiProof.Store.WriterInstalled (Installed genesis_installed)
+open FvapiProof.Store.History (sha256Shape)
 open FvapiProof.Store.N26Start (Ready Answer Wraps start_ready page_served observe_wraps
   compactStop_wraps)
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 /-- A held transfer that reads its pages from a frozen source has them all. -/
 def TransferOK (st : DevRuntime.State) : Prop :=
@@ -233,8 +234,8 @@ theorem observe_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRun
 
 theorem exportResponse_ok {st : DevRuntime.State} {header : Value} {nodes : List FixtureNode}
     {acknowledgments : Hist Acknowledgment} {snapshot : Value} {stopId : Option Nat}
-    {r : DevRuntime.Response} (ok : TransferOK st)
-    (ran : DevRuntime.ModelOps.exportResponse st header nodes acknowledgments snapshot stopId =
+    {wrap : Value → Value} {r : DevRuntime.Response} (ok : TransferOK st)
+    (ran : DevRuntime.ModelOps.exportResponse st header nodes acknowledgments snapshot stopId wrap =
       .ok r) : TransferOK r.state := by
   unfold DevRuntime.ModelOps.exportResponse at ran
   exits
@@ -257,8 +258,8 @@ theorem pausedExport_ok {st : DevRuntime.State} {header : Value} {r : DevRuntime
     | exact exportResponse_ok ok ran
 
 theorem exportAnswer_ok {resp r : DevRuntime.Response} {root : SealedRoot}
-    {nodes : List FixtureNode} {header : Value} (ok : TransferOK resp.state)
-    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header = .ok r) :
+    {nodes : List FixtureNode} {header : Value} {wrap : Value → Value} (ok : TransferOK resp.state)
+    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header wrap = .ok r) :
     TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.exportAnswer at ran
   exits
@@ -269,18 +270,23 @@ theorem exportAnswer_ok {resp r : DevRuntime.Response} {root : SealedRoot}
        exact ok)
     | exact exportResponse_ok ok ran
 
-theorem finishExport_ok {resp r : DevRuntime.Response} {header : Value} (ok : TransferOK resp.state)
-    (ran : Fvapi.Store.DevRuntime.finishExport resp header = .ok r) : TransferOK r.state := by
+theorem finishExport_ok {image : ModelIO.Machine → List FixtureNode → List FixtureNode}
+    {resp r : DevRuntime.Response} {header : Value} {wrap : Value → Value}
+    (ok : TransferOK resp.state)
+    (ran : Fvapi.Store.DevRuntime.finishExport image wrap resp header = .ok r) :
+    TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.finishExport at ran
   exits
   all_goals first
     | tclose
     | exact exportAnswer_ok ok ran
 
-theorem exportFixture_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem exportFixture_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
+    {image : ModelIO.Machine → List FixtureNode → List FixtureNode} {st : DevRuntime.State}
     {root : SealedRoot} {header : Value} {r : DevRuntime.Response} (ok : TransferOK st)
     (inv : ModelInv st)
-    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : TransferOK r.state := by
+    (ran : Fvapi.Store.DevRuntime.exportFixture image st root header = .ok r) :
+    TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.exportFixture at ran
   exits
   all_goals first
@@ -294,9 +300,11 @@ theorem exportFixture_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : 
         (acquisition_ok (inv.machine _ ‹_›))) ran
 
 /-- The pure backend's export reads no file: no machine, no acquisition. -/
-theorem exportPure_ok {st : DevRuntime.State} {root : SealedRoot} {header : Value}
+theorem exportPure_ok {image : ModelIO.Machine → List FixtureNode → List FixtureNode}
+    {st : DevRuntime.State} {root : SealedRoot} {header : Value}
     {r : DevRuntime.Response} (ok : TransferOK st) (unmodelled : st.model = none)
-    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : TransferOK r.state := by
+    (ran : Fvapi.Store.DevRuntime.exportFixture image st root header = .ok r) :
+    TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.exportFixture at ran
   simp only [unmodelled] at ran
   exits
@@ -386,14 +394,16 @@ end Model
 
 section Evaluations
 
-theorem modelPage_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem pageOperation_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
     {config : DevConfig.Config} {operation : String} {header : Value} {continuing : Bool}
     {limit budget : Nat} {r : DevRuntime.Response} (ok : TransferOK st) (inv : ModelInv st)
+    (modelSome : st.model.isSome = true)
     (notOpen : textAt header "op" ∉ ["init", "open", "recover"])
     (notMixed : operation ∉ ["batch", "drain"])
-    (ran : Fvapi.Store.DevRuntime.modelPage st config operation header continuing limit budget =
+    (ran : Fvapi.Store.DevRuntime.pageOperation st config operation header continuing limit budget =
       .ok r) : TransferOK r.state := by
-  unfold Fvapi.Store.DevRuntime.modelPage at ran
+  unfold Fvapi.Store.DevRuntime.pageOperation at ran
+  simp only [modelSome, ↓reduceIte] at ran
   exits
   all_goals first
     | tclose
@@ -418,11 +428,10 @@ theorem readOperation_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : 
     TransferOK r.state := by
   have modelSome : st.model.isSome = true := inv.rootModel (by rw [rootIs]; rfl)
   unfold Fvapi.Store.DevRuntime.readOperation at ran
-  simp only [modelSome, ↓reduceIte] at ran
   exits
   all_goals first
     | tclose
-    | exact modelPage_ok shape ok inv notOpen notMixed ran
+    | exact pageOperation_ok shape ok inv modelSome notOpen notMixed ran
 
 theorem modelBatch_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
     {config : DevConfig.Config} {root : SealedRoot} {header : Value} {r : DevRuntime.Response}
@@ -436,7 +445,8 @@ theorem modelBatch_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : Dev
   exits
   all_goals first
     | tclose
-    | exact evaluate_ok shape ran ok inv (batch_program_ok shape inv.view opened rootIs cfg cfgIs)
+    | exact evaluate_ok shape ran ok inv
+        (batch_program_ok (sha256Shape shape) inv.view opened rootIs cfg cfgIs)
         notOpen
 
 theorem modelDrainPrefix_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
@@ -459,7 +469,7 @@ theorem modelDrainPrefix_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
     all_goals first
       | tclose
       | exact evaluate_ok shape ran ok inv
-          (batch_program_ok shape inv.view opened rootIs cfg cfgIs) notOpen
+          (batch_program_ok (sha256Shape shape) inv.view opened rootIs cfg cfgIs) notOpen
       | exact ih ok inv cfgIs opened rootIs notOpen ran
 
 theorem settleDrain_ok {st : DevRuntime.State} {selected : List PendingTicket}
@@ -511,7 +521,7 @@ theorem initStore_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
     all_goals first
       | tclose
       | exact drive_ok shape ran ok inv.view
-          ⟨fun root found => (by cases found; exact genesis_inv ‹_› valid.1 valid.2),
+          ⟨fun root found => (by cases found; exact genesis_installed ‹_› valid.1 valid.2),
             fun _ => rfl, fun _ root found => (by
               cases found
               exact ⟨(genesis_founder ‹_›).symm, dataGrows_refl _⟩)⟩
@@ -591,7 +601,7 @@ theorem closeQueue_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat)
              | with_reducible exact ok
              | exact closeDrain_ok shape ‹_› ok inv ‹_› opened ‹_›)
         | exact ih (closeDrain_ok shape ‹_› ok inv ‹_› opened ‹_›)
-            (closeDrain_minv shape ‹_› inv ‹_› opened ‹_›) ran
+            (closeDrain_minv (sha256Shape shape) ‹_› inv ‹_› opened ‹_›) ran
 
 theorem closeStore_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
     {header : Value} {r : DevRuntime.Response} (ok : TransferOK st) (inv : ModelInv st)
@@ -604,7 +614,7 @@ theorem closeStore_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : Dev
   · split at ran
     · tclose
     · obtain ⟨⟨settled, paused⟩, closed, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
-      have settledInv := closeQueue_minv shape _ inv closed
+      have settledInv := closeQueue_minv (sha256Shape shape) _ inv closed
       have ok := closeQueue_ok shape _ ok inv closed
       try dsimp only at ran
       exits
@@ -620,12 +630,12 @@ theorem closeStore_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : Dev
 
 theorem continueOperation_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
     {st : DevRuntime.State} {header : Value}
-    {finish : DevRuntime.Deferred → DevRuntime.Response →
+    {finish : (Value → Value) → DevRuntime.Deferred → DevRuntime.Response →
       Except DevRuntime.Trap DevRuntime.Response} {r : DevRuntime.Response}
     (ran : DevRuntime.ModelOps.continueOperation st header finish = .ok r) (ok : TransferOK st)
     (inv : ModelInv st)
-    (finishOk : ∀ p resp r, TransferOK resp.state → ModelInv resp.state →
-      finish p resp = .ok r → TransferOK r.state) : TransferOK r.state := by
+    (finishOk : ∀ wrap p resp r, TransferOK resp.state → ModelInv resp.state →
+      finish wrap p resp = .ok r → TransferOK r.state) : TransferOK r.state := by
   unfold DevRuntime.ModelOps.continueOperation at ran
   exits
   all_goals first
@@ -636,14 +646,14 @@ theorem continueOperation_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
          (stopped_ok (inv.machine _ ‹_›)) ‹_›
        have resumedOk := resume_ok shape ok inv.view (inv.pending _ ‹_›)
          (stopped_ok (inv.machine _ ‹_›)) ‹_›
-       have finished := finishOk _ _ _ resumedOk resumed ‹_›
+       have finished := finishOk _ _ _ _ resumedOk resumed ‹_›
        exact finished)
 
 theorem continueClose_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
     {st : DevRuntime.State} {header : Value} {r : DevRuntime.Response}
     (ran : DevRuntime.ModelOps.continueOperation st header DevRuntime.finishRun = .ok r)
     (ok : TransferOK st) (inv : ModelInv st) : TransferOK r.state :=
-  continueOperation_ok shape ran ok inv (fun p resp r' respOk respInv fin => by
+  continueOperation_ok shape ran ok inv (fun wrap p resp r' respOk respInv fin => by
     unfold DevRuntime.finishRun at fin
     split at fin
     · exact closeStore_ok shape respOk respInv fin
@@ -799,7 +809,7 @@ theorem dispatch_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRu
     | (simp only [pure, Except.pure, Except.ok.injEq] at ran
        subst ran
        first
-         | (with_reducible exact page_ok shape ok ‹_› ‹_›)
+         | (with_reducible_and_instances exact page_ok shape ok ‹_› ‹_›)
          | (with_reducible exact release_ok ok ‹_›)
          | (with_reducible exact dispatchOperation_ok shape ok inv ‹_›)
          | (with_reducible exact dispatchOperation_ok shape dropped droppedInv ‹_›)
@@ -811,7 +821,7 @@ theorem modelReached_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : D
   induction reached with
   | empty => exact none_ok rfl
   | step next prior ran ih =>
-    exact same_ok (dispatch_ok shape ih (modelReached_inv shape prior) ran) rfl
+    exact same_ok (dispatch_ok shape ih (modelReached_inv (sha256Shape shape) prior) ran) rfl
 
 end Dispatch
 
@@ -873,6 +883,16 @@ theorem pureInit_ok {st : DevRuntime.State} {config : DevConfig.Config} {header 
   exits
   all_goals tclose
 
+theorem purePage_ok {st : DevRuntime.State} {config : DevConfig.Config} {operation : String}
+    {header : Value} {continuing : Bool} {limit budget : Nat} {r : DevRuntime.Response}
+    (ok : TransferOK st) (inv : PureInv st)
+    (ran : Fvapi.Store.DevRuntime.pageOperation st config operation header continuing limit budget =
+      .ok r) : TransferOK r.state := by
+  unfold Fvapi.Store.DevRuntime.pageOperation at ran
+  simp only [inv.model, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at ran
+  exits
+  all_goals tclose
+
 set_option backward.split false in
 theorem pureRead_ok {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {operation : String} {header : Value} {r : DevRuntime.Response} (ok : TransferOK st)
@@ -880,9 +900,10 @@ theorem pureRead_ok {st : DevRuntime.State} {config : DevConfig.Config} {root : 
     (ran : Fvapi.Store.DevRuntime.readOperation st config root operation header = .ok r) :
     TransferOK r.state := by
   unfold Fvapi.Store.DevRuntime.readOperation at ran
-  simp only [inv.model, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at ran
   exits
-  all_goals tclose
+  all_goals first
+    | tclose
+    | exact purePage_ok ok inv ran
 
 theorem pureDrainPrefix_ok {st : DevRuntime.State} {config : DevConfig.Config}
     {root : SealedRoot} (ok : TransferOK st) (fuel : Nat) :
@@ -941,7 +962,7 @@ theorem pureCloseQueue_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : 
          first
            | exact ok
            | exact pureDrain_ok ok ‹_›)
-      | exact ih (pureDrain_ok ok ‹_›) (drain_inv shape inv ‹_› ‹_›) ran
+      | exact ih (pureDrain_ok ok ‹_›) (drain_inv (sha256Shape shape) inv ‹_› ‹_›) ran
 
 theorem pureClose_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
     {header : Value} {r : DevRuntime.Response} (ok : TransferOK st) (inv : PureInv st)
@@ -955,7 +976,7 @@ theorem pureClose_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
     · tclose
     · obtain ⟨⟨settled, paused⟩, closed, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
       have settledOk := pureCloseQueue_ok shape _ ok inv closed
-      have settledInv := closeQueue_inv shape _ inv closed
+      have settledInv := closeQueue_inv (sha256Shape shape) _ inv closed
       try dsimp only at ran
       simp only [settledInv.model] at ran
       exits
@@ -1018,7 +1039,7 @@ theorem pureDispatch_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : D
     | (simp only [pure, Except.pure, Except.ok.injEq] at ran
        subst ran
        first
-         | (with_reducible exact page_ok shape ok ‹_› ‹_›)
+         | (with_reducible_and_instances exact page_ok shape ok ‹_› ‹_›)
          | (with_reducible exact release_ok ok ‹_›)
          | (with_reducible exact pureOperation_ok shape ok inv ‹_›)
          | (with_reducible exact pureOperation_ok shape dropped droppedInv ‹_›)
@@ -1030,7 +1051,7 @@ theorem reached_ok (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRun
   induction reached with
   | empty => exact none_ok rfl
   | step next prior ran ih =>
-    exact same_ok (pureDispatch_ok shape ih (reached_inv shape prior) ran) rfl
+    exact same_ok (pureDispatch_ok shape ih (reached_inv (sha256Shape shape) prior) ran) rfl
 
 end Pure
 
@@ -1089,9 +1110,9 @@ theorem session_bytes {st s' : DevRuntime.State} {batch : Nat} {frame : DevProto
     {plan : Fvapi.Store.ObservePage.FramePlan} (session : Session backend st)
     (ran : DevRuntime.dispatchStreamed backend batch st frame = .ok (s', plan)) :
     ∃ r, DevRuntime.dispatch backend st frame = .ok r ∧ r.state = s' ∧
-      (r.header, r.attachments) = plan.denote ∧
+      r.reply.denote = plan.denote ∧
       FvapiProof.Store.N26Dispatch.planBytes plan =
-        FvapiProof.Store.N26Emit.frameBytes r.header r.attachments :=
+        FvapiProof.Store.N26Emit.frameBytes r.reply.denote.1 r.reply.denote.2 :=
   FvapiProof.Store.N26Dispatch.dispatchStreamed_bytes S shape backend batch st frame
     (fun t ht hs => (reachedOn_ok shape (session_reached S shape simulated session) t ht hs).held)
     ran
@@ -1118,19 +1139,19 @@ variable (S : FvapiProof.Store.N26Emit.StreamedSha)
   (shape : FvapiSpec.Store.Formats.Sha256Output32)
 include S shape
 
-/-- `G4Driver.reached_root` for the shipped loop, pure backend: every root a session holds satisfies
-the writer invariant, its founder = the driver's, the staged data grows from its data. -/
+/-- `G4Driver.reached_root` for the shipped loop, pure backend: every root a session holds is
+`Installed`, its founder = the driver's, the staged data grows from its data. -/
 theorem session_root {st : DevRuntime.State} {root : SealedRoot} (session : Session .pure st)
     (rootIs : st.root = some root) :
-    RootInv root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged :=
-  reached_root shape (session_reached S shape (.inl rfl) session) rootIs
+    Installed hash root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged :=
+  reached_root (sha256Shape shape) (session_reached S shape (.inl rfl) session) rootIs
 
 /-- `G4ModelDriver.modelReached_root` for the shipped loop, model backend. -/
 theorem session_modelRoot {st : DevRuntime.State} {root : SealedRoot} (session : Session .model st)
     (rootIs : st.root = some root) :
-    RootInv root ∧ (st.opened = true →
+    Installed hash root ∧ (st.opened = true →
       st.founder = root.state.founder ∧ DataGrows root.data st.staged) :=
-  modelReached_root shape (session_reached S shape (.inr rfl) session) rootIs
+  modelReached_root (sha256Shape shape) (session_reached S shape (.inr rfl) session) rootIs
 
 end Roots
 

@@ -11,7 +11,7 @@ def emptyView : Value := jsonObject [("covered_operation", .int 0),
 
 def compatibility : Value := jsonObject [("format", .str "fvapi.store.write.v1"),
   ("version", .int 1), ("requires", .arr []), ("namespace", .str "sha256-v1"),
-  ("authority", .str "effects-v1"), ("history", .str "append1024-v1"),
+  ("authority", .str "effects-v1"), ("history", .str "append128-v1"),
   ("lock", .str "flock-v1"), ("commit", .str "root-last-v1")]
 
 def genesis : Value := jsonObject [("caller_id", .str "founder"),
@@ -29,12 +29,12 @@ def current (generation : RecordRef .generation) : Value := jsonObject [
   ("number", .int 0)]
 
 def genesisAddress : Digest :=
-  ⟨"6dce8f513ca3bdbde7829f286a3390197ffb042acfb5abfe8542e160b40f7ae8"⟩
+  ⟨"df85dfbabba39368359ec48762e64f06f4c1cd8c2159cbc904234fa4616567f7"⟩
 
-def genesisReference : RecordRef .generation := ⟨genesisAddress, 1125⟩
+def genesisReference : RecordRef .generation := ⟨genesisAddress, 1124⟩
 def currentBytes : Bytes := FvapiSpec.Json.canonical (current genesisReference)
 def currentAddress : Digest :=
-  ⟨"29109f09a8787570b5a50c1a7140fda55abdfd0c390bd2ab804c8b9d486e7b12"⟩
+  ⟨"9a570bc35535000c958788d4893d00a4b32c338e032c3d6eb23c8414008caf4e"⟩
 
 def binaryBlob : Bytes := [0x00, 0xff, 0x0a]
 def binaryAddress : Digest :=

@@ -92,13 +92,6 @@ def sourceWith (inode : Nat → Option Inode) (binding : Nat → String → Opti
   | none => .missing
   | some inode => if inode.kind = .regular then .bytes inode.bytes else .wrongNode
 
-def sourceFromImage (root : Nat) (image : Image) (path : String) : SourceRead :=
-  sourceWith image.inode image.binding root path
-
-/-- Namespace/digest is the lookup key. Recovery validates every acquired object afterward. -/
-def observationsFromImage (root : Nat) (image : Image) : ObjectObservations :=
-  fun key => sourceFromImage root image (objectPath key)
-
 private def enumerate : Nat → Image → Nat → String → List FixtureNode
   | 0, _, _, _ => []
   | fuel + 1, image, parent, pathPrefix =>

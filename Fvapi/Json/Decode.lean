@@ -1,19 +1,10 @@
-import Fvapi.Json.Value
+import Fvapi.Json.Valid
 
 /-! Decoding the fvapi JSON profile (`docs/contracts/U3-codecs.md` J3, J5): a nesting-depth byte
 scan first, then a parser over byte indices, then the string cap, duplicate keys and member
 order. Proven exact against `FvapiSpec.Json.Outcome` (`FvapiProof/Json.lean`). -/
 
 namespace Fvapi.Json
-
-/-- Largest integer magnitude: |n| ≤ 2^53 − 1 (`docs/api.md`). -/
-def maxInt : Nat := 2 ^ 53 - 1
-
-/-- Largest string or key, in UTF-8 bytes. -/
-def maxStringBytes : Nat := 65536
-
-/-- Largest nesting depth, the root container counting 1. -/
-def maxDepth : Nat := 32
 
 /-- Nesting depth seen by a byte scan (`FvapiSpec.Json.lexicalDepth`), as a loop: any input runs
 in constant stack, and the parser below only ever sees inputs nested ≤ `maxDepth` deep. -/
@@ -111,8 +102,57 @@ theorem escape_lt {b : ByteArray} {i j : Nat} {c : Char} (h : escape b i = some 
     | (injection h with h; injection h with _ h; omega)
     | (have := unicodeEscape_lt h; omega)
 
+/-- ASCII that a string body holds as it is. -/
+@[inline] def plain (c : UInt8) : Bool := 0x20 ≤ c && c < 0x80 && c != 0x22 && c != 0x5C
+
+/-- The first index at or after `i` that holds no plain byte. -/
+def plainEnd (b : ByteArray) (i : Nat) : Nat :=
+  if h : i < b.size then if plain b[i] then plainEnd b (i + 1) else i else i
+termination_by b.size - i
+
+theorem plainEnd_ge (b : ByteArray) (i : Nat) : i ≤ plainEnd b i := by
+  fun_induction plainEnd b i <;> omega
+
+theorem plainEnd_step {b : ByteArray} {i : Nat} (h : i < b.size) (p : plain b[i] = true) :
+    plainEnd b i = plainEnd b (i + 1) := by
+  rw [plainEnd]
+  simp only [h, ↓reduceDIte, p, ↓reduceIte]
+
+/-- A plain byte's scalar, encoded = the byte. -/
+theorem plain_encode {c : UInt8} (p : plain c = true) :
+    [Char.ofUInt8 c].utf8Encode = [c].toByteArray := by
+  simp only [plain, Bool.and_eq_true, decide_eq_true_eq] at p
+  have small : c.toNat < 128 := p.1.1.2
+  have low : (Char.ofUInt8 c).val ≤ 0x7F := by
+    change c.toUInt32.toNat ≤ 127
+    rw [UInt8.toNat_toUInt32]
+    omega
+  rw [List.utf8Encode_singleton, String.utf8EncodeChar_eq_singleton (by simp [Char.utf8Size, low])]
+  simp [Char.ofUInt8]
+
+theorem extract_one {b : ByteArray} {i j : Nat} (h : i < b.size) (le : i + 1 ≤ j) :
+    b.extract i j = [b[i]].toByteArray ++ b.extract (i + 1) j := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp only [ByteArray.data_extract, Array.toList_extract, ByteArray.data_append,
+    Array.toList_append, List.extract_eq_take_drop, List.data_toByteArray]
+  rw [List.drop_eq_getElem_cons (by simpa using h), show j - i = (j - (i + 1)) + 1 by omega,
+    List.take_succ_cons]
+  rfl
+
+/-- A run of plain bytes is text. -/
+theorem plainEnd_valid (b : ByteArray) (i : Nat) :
+    (b.extract i (plainEnd b i)).IsValidUTF8 := by
+  fun_induction plainEnd b i with
+  | case1 i h p ih =>
+    rw [extract_one h (plainEnd_ge b (i + 1)), ← plain_encode p]
+    exact ByteArray.isValidUTF8_utf8Encode.append ih
+  | case2 i h p => simp
+  | case3 i h => simp
+
 /-- A string body from `i` (after the opening quote) through the closing quote: the decoded
-text + the index after the quote. A loop: any length runs in constant stack. -/
+text + the index after the quote. A loop: any length runs in constant stack. A run of plain bytes
+is one copy; a body that is one run is that copy, at its exact size. -/
 def parseStr (b : ByteArray) (i : Nat) (acc : String) : Option (String × Nat) :=
   if h : i < b.size then
     let c := b[i]
@@ -123,6 +163,14 @@ def parseStr (b : ByteArray) (i : Nat) (acc : String) : Option (String × Nat) :
         have := escape_lt he
         parseStr b j (acc.push ch)
       | none => none
+    else if hp : plain c then
+      let j := plainEnd b i
+      have : i < j := by
+        have := plainEnd_step h hp
+        have := plainEnd_ge b (i + 1)
+        omega
+      let run := String.ofByteArray (b.extract i j) (plainEnd_valid b i)
+      parseStr b j (if acc.isEmpty then run else acc ++ run)
     else if c < 0x20 then none
     else
       match hd : b.utf8DecodeChar? i with
@@ -270,13 +318,15 @@ end
 
 /-- Decodes the fvapi JSON profile (`FvapiSpec.Json.Outcome`): too deep → `tooLarge` before
 any parse; not a JSON text → `malformed`; a string or key over the cap → `tooLarge`; a repeated
-key → `duplicateKey`; else the value with members sorted by key. -/
+key → `duplicateKey`; else the value with members sorted by key. The text of a valid value
+(what `print` writes of it) needs none of these passes once it is parsed. -/
 def decode (b : ByteArray) : Except DecodeError Value :=
   if maxDepth < scanDepth b then .error .tooLarge
   else
     match parseValue b (2 * b.size + 2) (skipWs b 0) with
     | some (v, j) =>
       if skipWs b j != b.size then .error .malformed
+      else if valid v then .ok v
       else if !stringsFit v then .error .tooLarge
       else if hasDupKey v then .error .duplicateKey
       else .ok (canon v)

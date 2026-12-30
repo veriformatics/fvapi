@@ -1,11 +1,10 @@
 import FvapiProof.Store.F2Chunks
 
 open private Fvapi.Store.checkpointChunks Fvapi.Store.refreshKindChunks
-  Fvapi.Store.refreshViewsChunks Fvapi.Store.refreshKind Fvapi.Store.viewValue
-  Fvapi.Store.generationValue from Fvapi.Store.Seal
-open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.history
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.graph Fvapi.Store.Startup.view
-  Fvapi.Store.Startup.record Fvapi.Store.Startup.chunkOccupancy from Fvapi.Store.Startup
+  Fvapi.Store.refreshViewsChunks Fvapi.Store.refreshKind from FvapiRef.Store.Seal
+open private Fvapi.Store.viewValue from Fvapi.Store.Seal
+open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.history Fvapi.Store.Startup.view
+  from FvapiRef.Store.Startup
 
 /-! Store walks SW-K2, covered provenance (contract K6: each kind's exact covered stored partition;
 reviewer-26 V1's covered companion): a view's recorded checkpoint stays the stored covered
@@ -16,6 +15,8 @@ namespace FvapiProof.Store.K2Covered
 
 open Fvapi.Store FvapiProof.Store.K2Clean FvapiProof.Store.K2Index FvapiProof.Store.LiveSeal
   FvapiProof.Store.F2History FvapiProof.Store.F2Seal
+
+variable {hash : Fvapi.Store.Hash}
 
 section Reader
 
@@ -43,10 +44,10 @@ theorem directoryAt_mono {w w' : World}
     (records : ∀ r p, w.records r = some p → w'.records r = some p)
     (locals : ∀ ref payload, w'.records ref = some payload → PayloadAdmissible ref.kind payload)
     {st : Stream} {reference : RecordRef .historyNode} {d : Directory}
-    (found : directoryAt? 6 w st reference = some d) : directoryAt? 6 w' st reference = some d := by
+    (found : directoryAt? 8 w st reference = some d) : directoryAt? 8 w' st reference = some d := by
   obtain ⟨refIs, streamIs, valid, -⟩ :=
-    FvapiProof.Store.Formats.directory_at_sound 6 w st reference d found
-  have reads := readsDirectory_mono records (readsDirectory_of_at w st 6 reference d found)
+    FvapiProof.Store.Formats.directory_at_sound 8 w st reference d found
+  have reads := readsDirectory_mono records (readsDirectory_of_at w st 8 reference d found)
   have at' := directoryAt_of_reads locals valid reads
   rw [streamIs, refIs] at at'
   exact at'
@@ -69,7 +70,7 @@ theorem historyHead_mono {s s' : State} {w w' : World} {hv : Fvapi.Json.Value} {
   cases referenceAt : historyRef? (field hv "root") with
   | none => simp [historyHead?, headLocal, zero, referenceAt] at read
   | some reference =>
-    cases directoryAt : directoryAt? 6 w st reference with
+    cases directoryAt : directoryAt? 8 w st reference with
     | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at read
     | some directory =>
       have directoryAt' := directoryAt_mono records locals directoryAt
@@ -110,8 +111,8 @@ theorem historyItems_mono {s s' : State} {w w' : World} {hv : Fvapi.Json.Value} 
     · subst empty
       rfl
     · subst hIs
-      have valid := (FvapiProof.Store.Formats.directory_at_sound 6 w st d.ref d found).2.2.1
-      have stored := readsDirectory_blocks valid (readsDirectory_of_at w st 6 d.ref d found)
+      have valid := (FvapiProof.Store.Formats.directory_at_sound 8 w st d.ref d found).2.2.1
+      have stored := readsDirectory_blocks valid (readsDirectory_of_at w st 8 d.ref d found)
       rw [headItems_blocks, headItems_blocks]
       exact flatMap_items records (st := st) fun b member => by
         rw [← streamIs]
@@ -279,7 +280,7 @@ theorem refreshKind_quiet_view {founder : String} {hash : Hash} {limits : Limits
 checkpoint persists, not only that some checkpoint does). -/
 theorem sealBatchChunks_quietView {founder : String} {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (kind : IndexKind)
     (quiet : ¬ FvapiProof.Store.K2Seal.Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length
@@ -368,11 +369,11 @@ theorem generation_views (founder : String) (state : State) (layout : RootLayout
       indexName]
 
 /-- The shipped seal's generation stores every kind's cached view. -/
-theorem seal_selected (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem seal_selected (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (spine : FvapiProof.Store.N4Spine.SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (spine : FvapiProof.Store.N4Spine.SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     ∃ g, root.data.world.records root.reference = some g ∧ ∀ kind,
       ViewDecodes (field (field g "views") (indexName kind)) (root.layout.views.get kind) := by
   obtain ⟨_, _, -, -, -, put, -⟩ := sealBatchChunks_authority shape callerValid spine keeps sealed
@@ -383,7 +384,7 @@ theorem seal_selected (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder 
 
 /-- Genesis: the generation stores every (empty) view; nothing is covered. -/
 theorem genesis_covered {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) (kind : IndexKind) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) (kind : IndexKind) :
     ViewStored root kind := by
   unfold sealGenesisLive at sealed
   have put := finishLive_put sealed
@@ -490,10 +491,10 @@ theorem quiet_checkpoint {before root : SealedRoot} {kind : IndexKind} {view : I
       exact occupancy h d headIs rootIs
 
 /-- A crossing's built checkpoint directory flattens to the parts' blocks. -/
-theorem checkpoint_flat (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem checkpoint_flat (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {kind : IndexKind}
     {ps : List (List KeyAtom × IndexPart)} {head : Head}
-    (built : buildDirectory founder (.checkpoint kind) (blocksOf kind 0 ps) = .ok head) :
+    (built : buildDirectory founder hash (.checkpoint kind) (blocksOf kind 0 ps) = .ok head) :
     ∀ d, head.root = some d → d.flatten = blocksOf kind 0 ps := by
   have emptyValid : (⟨.checkpoint kind, 0, 0, none⟩ : Head).Valid :=
     ⟨trivial, .inl ⟨rfl, rfl, rfl⟩⟩
@@ -510,19 +511,20 @@ open FvapiProof.Store.K2Tree in
 /-- A crossed kind's emitted checkpoint is the stored covered partition (`checkpoint_selected`'s
 reading at the root's own map) and its directory holds at most one short block (the parts'
 `Shape`). Premises = facts `batch_seal_inv` / `demand_seal_inv` hold + the actual crossing. -/
-theorem cross_checkpoint (shape : FvapiSpec.Store.Formats.Sha256Output32) {limits : Limits}
+theorem cross_checkpoint (shape : FvapiSpec.Store.Formats.HashShape hash) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
     (validBefore : (FvapiSpec.StoreModel.toState before.state).Valid)
     (valid : (FvapiSpec.StoreModel.toState state).Valid) (grown : Grows before.state state)
     (extended : before.state.authority.toList <+: state.authority.toList)
     (exact : FvapiProof.Store.K2Seal.ChunksExact before.chunks before.state)
-    (clean : CleanRefs before.state.founder sha256 before.chunks before.data)
-    (spine : FvapiProof.Store.N4Spine.SpineInv before)
+    (clean : CleanRefs before.state.founder hash before.chunks before.data)
+    (spine : FvapiProof.Store.N4Spine.SpineInv hash before)
     (authority : FvapiProof.Store.F2Authority.AuthorityStored before)
     (bound : ∀ l ∈ before.state.authority.flatMap Event.roots, BoundIn before.data l)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (indexBound : IndexBound state candidate)
-    (sealed : sealBatchChunks before.state.founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks before.state.founder hash limits before state candidate
+      now = .ok root)
     (kind : IndexKind)
     (crossed : FvapiProof.Store.K2Seal.Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length
@@ -589,7 +591,7 @@ checkpoint and a quiet kind's retained checkpoint are the stored covered partiti
 the quiet kind keeps its checkpoint + covered count, `sealBatchChunks_quietView`). Premises = facts
 `batch_seal_inv` / `demand_seal_inv` hold (old root's invariant parts, the prepared batch's growth
 and the shipped seal). -/
-theorem seal_covered (shape : FvapiSpec.Store.Formats.Sha256Output32) {limits : Limits}
+theorem seal_covered (shape : FvapiSpec.Store.Formats.HashShape hash) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
     (stored : ∀ kind, ViewStored before kind)
     (tails : ∀ kind, FvapiProof.Store.TierB.TailExact (eventValue before.data.address)
@@ -598,13 +600,14 @@ theorem seal_covered (shape : FvapiSpec.Store.Formats.Sha256Output32) {limits : 
     (valid : (FvapiSpec.StoreModel.toState state).Valid) (grown : Grows before.state state)
     (extended : before.state.authority.toList <+: state.authority.toList)
     (exact : FvapiProof.Store.K2Seal.ChunksExact before.chunks before.state)
-    (clean : CleanRefs before.state.founder sha256 before.chunks before.data)
-    (spine : FvapiProof.Store.N4Spine.SpineInv before)
+    (clean : CleanRefs before.state.founder hash before.chunks before.data)
+    (spine : FvapiProof.Store.N4Spine.SpineInv hash before)
     (authority : FvapiProof.Store.F2Authority.AuthorityStored before)
     (bound : ∀ l ∈ before.state.authority.flatMap Event.roots, BoundIn before.data l)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (indexBound : IndexBound state candidate)
-    (sealed : sealBatchChunks before.state.founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks before.state.founder hash limits before state candidate
+      now = .ok root)
     (kind : IndexKind) : ViewStored root kind := by
   have callerValid := FvapiProof.Store.G4Step.founder_token validBefore
   obtain ⟨g, genAt, decodes⟩ := seal_selected shape callerValid spine keeps sealed
@@ -665,7 +668,7 @@ theorem chunkOccupancy_head {s : State} {w : World} {hv : Fvapi.Json.Value} {kin
   cases referenceAt : historyRef? (field hv "root") with
   | none => simp [historyHead?, headLocal, zero, referenceAt] at read
   | some reference =>
-    cases directoryAt : directoryAt? 6 w (.checkpoint kind) reference with
+    cases directoryAt : directoryAt? 8 w (.checkpoint kind) reference with
     | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at read
     | some directory =>
       have checks : rootDirectoryValid directory = true ∧
@@ -755,15 +758,26 @@ theorem view_stored_of_check {root : SealedRoot} {limits : Limits} {kind : Index
       rw [operationIs]
       exact chunksRead
 
-/-- Both startup routes open a root at the generation `reconstruct` read: the root's world is the
-read cache's world and its reference holds that generation (F2 startup's unpacking, factored). -/
-theorem startup_generation {hash : Hash} {limits : Limits} {current : Bytes}
+/-- What a startup read + checked on the way to its root (F2 startup's unpacking, factored): the
+control value, the closure below the generation it names, that generation's record. -/
+structure Opened (hash : Hash) (limits : Limits) (current : Bytes) (objects : ObjectObservations)
+    (sealed : SealedRoot) (value generation : Fvapi.Json.Value) (cache : ReadCache)
+    (selected : List ObjectKey) : Prop where
+  decoded : decodeCurrent current = .ok value
+  chosen : objectRefOf (field value "generation") = some (.record sealed.reference)
+  numbers : numberAt value "number" = numberAt generation "number"
+  visit : visitList hash objects [] [.record sealed.reference] = (.ok cache, selected)
+  reconstructed : Fvapi.Store.Startup.reconstruct hash limits value generation sealed.reference
+    cache selected = .ok sealed
+  world : sealed.data.world = cacheWorld cache
+  record : sealed.data.world.records sealed.reference = some generation
+
+/-- Both startup routes open a root at the generation `reconstruct` read. -/
+theorem startup_opened {hash : Hash} {limits : Limits} {current : Bytes}
     {objects : ObjectObservations} {sealed : SealedRoot} {reads : List ObjectKey}
     (opened : startup hash limits current objects = (.ok sealed, reads)) :
     ∃ value generation cache selected,
-      Fvapi.Store.Startup.reconstruct hash limits value generation sealed.reference cache
-        selected = .ok sealed ∧ sealed.data.world = cacheWorld cache ∧
-      sealed.data.world.records sealed.reference = some generation := by
+      Opened hash limits current objects sealed value generation cache selected := by
   unfold startup at opened
   rcases decoded : decodeCurrent current with error | value
   · rw [decoded] at opened
@@ -797,9 +811,9 @@ theorem startup_generation {hash : Hash} {limits : Limits} {current : Bytes}
   have worldIs : sealed.data.world = cacheWorld cache :=
     FvapiProof.Store.SnapshotRetain.observe_world sealed.data cache fun key => by
       rw [physical.1, FvapiProof.Store.LiveStartup.visit_retained visit retainedAt key]
-  refine ⟨value, generation, cache, _, by rw [refEq]; exact recon, worldIs, ?_⟩
-  rw [worldIs, refEq]
-  exact record
+  exact ⟨value, generation, cache, _, decoded, by rw [refEq]; exact chosen, numbers,
+    by rw [refEq]; exact visit, by rw [refEq]; exact recon, worldIs,
+    by rw [worldIs, refEq]; exact record⟩
 
 /-- Both startup routes: the per-kind `Startup.view` check over the generation `reconstruct` read
 (`K2Startup.reconstruct_chunks`) is `ViewStored`. -/
@@ -807,10 +821,10 @@ theorem startup_covered {hash : Hash} {limits : Limits} {current : Bytes}
     {objects : ObjectObservations} {sealed : SealedRoot} {reads : List ObjectKey}
     (opened : startup hash limits current objects = (.ok sealed, reads)) (kind : IndexKind) :
     ViewStored sealed kind := by
-  obtain ⟨value, generation, cache, selected, recon, worldIs, genAt⟩ := startup_generation opened
-  have check := (FvapiProof.Store.K2Startup.reconstruct_chunks recon).2 kind
-  rw [← worldIs] at check
-  exact view_stored_of_check genAt check
+  obtain ⟨_, _, _, _, facts⟩ := startup_opened opened
+  have check := (FvapiProof.Store.K2Startup.reconstruct_chunks facts.reconstructed).2 kind
+  rw [← facts.world] at check
+  exact view_stored_of_check facts.record check
 
 theorem viewDecodes_unique {value : Fvapi.Json.Value} {v w : IndexView}
     (left : ViewDecodes value v) (right : ViewDecodes value w) : v = w := by
@@ -864,7 +878,7 @@ theorem chunkOccupancy_of_head {s : State} {w : World} {hv : Fvapi.Json.Value}
   cases referenceAt : historyRef? (field hv "root") with
   | none => simp [historyHead?, headLocal, zero, referenceAt] at read
   | some reference =>
-    cases directoryAt : directoryAt? 6 w (.checkpoint kind) reference with
+    cases directoryAt : directoryAt? 8 w (.checkpoint kind) reference with
     | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at read
     | some directory =>
       have checks : rootDirectoryValid directory = true ∧
@@ -961,7 +975,7 @@ theorem view_accepts {root : SealedRoot} {limits : Limits} {kind : IndexKind}
 the chunk head it selects (the same ordered seed blocks for a later startup). -/
 theorem seal_quiet_head {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (keeps : Keeps before.data candidate) (kind : IndexKind)
     (quiet : ¬ FvapiProof.Store.K2Seal.Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length

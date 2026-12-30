@@ -28,3 +28,7 @@ drain/tight	drain/tight	duplicate a delivered ticket	longest FIFO prefix
 drain/count	drain/count	duplicate a delivered ticket	longest FIFO prefix
 drain/close	drain/close	lose last recorded release	close drains identical FIFO
 drain/batch	drain/batch	send one fewer command	explicit batch never split
+cert/submit	cert/submit	spoil settled nameless certified answer to caller_reference	E-A87 nameless certified receipt
+cert/alone	cert/alone	spoil lone settled nameless certified answer to caller_reference	E-A87 lone certified receipt
+cert/issue-submit	cert/issue-submit	spoil committed nameless C07 reply to duplicate	E-A87 C07 nameless never duplicate
+cert/issue-alone	cert/issue-alone	spoil lone plain nameless C07 reply to issued	E-A87 C07 alone nameless rejected

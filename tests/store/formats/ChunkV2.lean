@@ -1,6 +1,7 @@
 import Fvapi.Store.Codec
 import Fvapi.Store.Model
 import Fvapi.Store.Views
+import FvapiRef.Store.Views
 
 /-! E-A56 (store walk SW-K2) codec + pure-adoption checks: P21 v2 chunk shape + strictly increasing
 P22 keys (local `corrupt(payload)`), P19 checkpoint leaf self-check (local), P23 whole-checkpoint
@@ -42,6 +43,16 @@ private def checkpointLeaf (blocks : Nat) : Value :=
     ("level", .int 0),
     ("stream", Value.object [("index", .str "spec"), ("name", .str "checkpoint")])]
 
+/-- E-A84: a node of `level` in `stream` over children of one record each: (kind, blocks). -/
+private def nodeOver (stream : String) (level : Nat) (children : List (String × Nat)) : Value :=
+  let edges := children.zipIdx.map fun ((kind, blocks), i) => Value.object [("blocks", .int blocks),
+    ("count", .int 1), ("first", .int (i + 1)), ("last", .int (i + 1)), ("object", recRef kind)]
+  Value.object [("blocks", .int (children.map Prod.snd).sum), ("caller_id", .str "founder"),
+    ("children", .arr edges), ("count", .int children.length), ("first", .int 1),
+    ("last", .int children.length), ("level", .int level),
+    ("stream", Value.object (("name", .str stream) ::
+      if stream = "checkpoint" then [("index", .str "spec")] else []))]
+
 private def decodes (kind : Kind) (payload : Value) : Except ReadError Value :=
   decodeRecord kind (encodeRecord kind payload)
 
@@ -75,7 +86,31 @@ private def adoptInvalid : Except Error Checkpoint → Bool
 
 def checks : List (String × Bool) :=
   let item (id : String) : IndexItem := .entry ⟨id, 1⟩
-  [("p21-v1-descending-keys-payload",
+  let node (stream : String) (level : Nat) (children : List (String × Nat)) :=
+    decodes .historyNode (nodeOver stream level children)
+  let leaf := ("segment", 1)
+  let full := ("history-node", 128)
+  let above := ("history-node", 1)
+  [("p19-leaf-ok", isOk (node "authority" 0 [leaf, leaf, leaf])),
+   ("p19-leaf-one-child-of-2-payload", isPayloadError (node "authority" 0 [("segment", 2)])),
+   ("p19-leaf-last-child-of-2-payload",
+      isPayloadError (node "answers" 0 [leaf, leaf, ("segment", 2)])),
+   ("p19-leaf-over-chunk-payload", isPayloadError (node "authority" 0 [("index-chunk", 1)])),
+   ("p19-leaf-over-node-payload", isPayloadError (node "requests" 0 [above])),
+   ("p19-checkpoint-leaf-over-segment-payload", isPayloadError (node "checkpoint" 0 [leaf])),
+   ("p19-branch-ok", isOk (node "authority" 1 [full, full, above])),
+   ("p19-branch-of-one-ok", isOk (node "authority" 1 [above])),
+   ("p19-checkpoint-branch-ok", isOk (node "checkpoint" 1 [full, above])),
+   ("p19-branch-over-segment-payload", isPayloadError (node "authority" 1 [full, leaf])),
+   ("p19-checkpoint-branch-over-chunk-payload",
+      isPayloadError (node "checkpoint" 1 [("index-chunk", 1)])),
+   ("p19-branch-short-child-payload", isPayloadError (node "authority" 1 [above, above])),
+   ("p19-branch-long-child-payload",
+      isPayloadError (node "authority" 1 [("history-node", 129), above])),
+   ("p19-branch-over-capacity-payload",
+      isPayloadError (node "authority" 1 [("history-node", 16385)])),
+   ("p19-branch-at-capacity-ok", isOk (node "authority" 1 [("history-node", 16384)])),
+   ("p21-v1-descending-keys-payload",
       isPayloadError (decodes .indexChunk (chunkV1 "spec" [specItem "beta" "ea",
         specItem "alpha" "eb"]))),
    ("p21-v1-equal-keys-payload",

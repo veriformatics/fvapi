@@ -47,24 +47,6 @@ structure StateOracle where
   /-- `Decidable.decide (admitRow s old a now).Shape`. -/
   admitShape : Row → Admission → Nat → Bool
 
-def StateOracle.frozen (s : State) : StateOracle where
-  latestRow := Fvapi.Store.latestRow s
-  coalescingRow := Fvapi.Store.coalescingRow s
-  openBinding old u := Decidable.decide (OpenBindingPreserved s old u)
-  idempotentOrigin := Fvapi.Store.idempotentOrigin s
-  allocatedHas := Fvapi.Store.allocatedHas s
-  entryAt := Fvapi.Store.entryAt s
-  latestEntryRevision := Fvapi.Store.latestEntryRevision s
-  deliveryDuplicate receipt := s.deliveries.any fun pair => Decidable.decide (pair.2 = receipt)
-  committedChallenge receipt := Decidable.decide (CommittedChallenge s receipt)
-  issueEntryRetained receipt := Decidable.decide (IssueEntryRetained s receipt)
-  basisInvalid c := Decidable.decide (Fvapi.Store.basisInvalid s c)
-  descriptorHas ref := Decidable.decide (ref ∈ s.descriptors)
-  overflowing := overflowingOf
-  attemptAppend old a := Decidable.decide (AttemptAppend old a)
-  updateShape old u now := Decidable.decide (updateRow s old u now).Shape
-  admitShape old a now := Decidable.decide (admitRow s old a now).Shape
-
 /-! ### Guards (Commands.lean twins) -/
 
 def requestReplayBy (o : StateOracle) (ctx : Context) (key : Option String) : Option Origin :=
@@ -110,7 +92,7 @@ def CheckOffersBy (o : StateOracle) (r : Check) : Prop :=
     match r.verification with
     | .certificate certificate => ∃ value,
         arrayAt r.issuance "offered" = [field entry.payload "archive", value] ∧
-        BlobMatches value certificate ∧ present r.issuance "answer"
+        BlobMatches value certificate
     | _ => arrayAt r.issuance "offered" = [field entry.payload "archive"]
 
 def callerBindingsBy (o : StateOracle) (s : State) : Command → Prop
@@ -141,7 +123,7 @@ def callerBindingsBy (o : StateOracle) (s : State) : Command → Prop
       numberAt a.entry.payload "unpacked_bytes" =
         numberAt (field a.receipt "binding") "unpacked_bytes"
   | .semanticFailure r => r.context.CallerBound
-  | .issue _ receipt => o.issueEntryRetained receipt = true
+  | .issue _ receipt => o.issueEntryRetained receipt = true ∧ CertificateNamed receipt
   | .provision caller _ => caller = s.founder
   | _ => True
 
@@ -168,20 +150,19 @@ instance checkOffersByDecidable (o : StateOracle) (r : Check) : Decidable (Check
   letI (e : Entry) : Decidable (match r.verification with
     | .certificate certificate => ∃ value,
         arrayAt r.issuance "offered" = [field e.payload "archive", value] ∧
-          BlobMatches value certificate ∧ present r.issuance "answer"
+          BlobMatches value certificate
     | _ => arrayAt r.issuance "offered" = [field e.payload "archive"]) := by
     cases r.verification <;> simp only
     · exact decidable_of_iff
         (arrayAt r.issuance "offered" = [field e.payload "archive",
           (arrayAt r.issuance "offered")[1]?.getD .null] ∧
-          BlobMatches ((arrayAt r.issuance "offered")[1]?.getD .null) _ ∧
-          present r.issuance "answer") (by
+          BlobMatches ((arrayAt r.issuance "offered")[1]?.getD .null) _) (by
             constructor
             · intro h
               exact ⟨_, h⟩
-            · rintro ⟨value, equal, binding, present⟩
+            · rintro ⟨value, equal, binding⟩
               simpa only [equal, List.getElem?_cons_succ, List.getElem?_cons_zero,
-                Option.getD_some] using And.intro equal (And.intro binding present))
+                Option.getD_some] using And.intro equal binding)
     · infer_instance
     · infer_instance
   infer_instance

@@ -1,5 +1,6 @@
 import Fvapi.Store.ObserveWindow
-import Fvapi.Store.ModelCapture
+import Fvapi.Store.ModelObserve
+import Fvapi.Store.DevTransfer
 
 /-! Store walks SW-N26b: the observation sections' page windows read from the keyed tables (the
 frozen source), each = a slice of the frozen eager sections (`FvapiProof.Store.N26Pages`). -/
@@ -255,7 +256,7 @@ def chunkRun (id : String) (length size n : Nat) :
       chunkRun id length size n (rest.drop size) (j + 1) count
 
 /-- File `inode`'s data items + parts for its chunks `[a, b)` (id = hex32 `ord`, part ordinals
-from `n + 1`): one walk to chunk `a` (the reached bytes), then a step per chunk; no byte copied. -/
+from `n + 1`): chunk `a` by its offset, then a step per chunk; no byte copied. -/
 def chunkItems (ord : Nat) (inode : Inode) (size n a b : Nat) :
     List (Value × DevTransfer.Part) :=
   if inode.bytes.size = 0 ∨ size = 0 then
@@ -321,7 +322,7 @@ structure Regions where
   liveParts : Nat
   stableParts : Nat
 
-/-- The region counts of a table (one fold per table). -/
+/-- The region counts of a table: two folds of each, its files' + their parts'. -/
 def regionsOf (t : ModelTables.Core) (size : Nat) : Regions where
   live := ObserveWindow.tableTotal t.inodes ObserveWindow.entryCount
   stable := ObserveWindow.tableTotal t.files fun _ bucket => (stableImage bucket).length

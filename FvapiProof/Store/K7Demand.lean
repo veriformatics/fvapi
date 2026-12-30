@@ -1,7 +1,7 @@
 import FvapiProof.Store.K7Chain
 
-open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand Fvapi.Store.preparedDemandLoopWith
-  Fvapi.Store.propose from Fvapi.Store.Apply
+open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand
+  Fvapi.Store.preparedDemandLoopWith Fvapi.Store.propose from FvapiRef.Store.Apply
 
 /-! Store walks SW-K7, the model's demand path: the shipped checker's demand decision + batch loop
 = the indexed ones as programs (acquisition tags, consumed facts, outcomes, reads, data). The
@@ -12,6 +12,8 @@ namespace FvapiProof.Store.K7Demand
 
 open Fvapi.Store FvapiProof.Store.K7Step FvapiProof.Store.K7Chain FvapiProof.Store.G4Step
   FvapiProof.Store.N6Index FvapiProof.Store.N6Loop FvapiProof.Store.K2Clean
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### Leaves reached by valid served facts -/
 
@@ -461,7 +463,7 @@ open FvapiSpec.StoreModel in
 /-- SW-K7 at an installed root: the model batch demand over the shipped checker = over the indexed
 checker, for staged data growing from the root's and valid configured ids. -/
 theorem demandStep_idx {ρ ε : Type} {root : SealedRoot} {staged : CandidateData}
-    (inv : RootInv root) (grows : DataGrows root.data staged) {now : Nat} {ids : List Entropy}
+    (inv : RootInv hash root) (grows : DataGrows root.data staged) {now : Nat} {ids : List Entropy}
     (hids : Facts.Valid ⟨now, ids⟩) (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
     {hash : Hash} {inputs : List ρ}

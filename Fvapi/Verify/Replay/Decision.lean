@@ -7,8 +7,9 @@ U38 C13's translation of the profile's status map + patterns, `Recheck.statusOf`
 flag comes from the supervisor; a missing exit code is a crash; a decline-mapped exit without its
 feature, or with a blank one, adds `unnamed_unsupported`. -/
 def adaptStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
-    (stderr : String) : KernelStatus × Option String :=
-  Recheck.statusOf spec rc timedOut stderr
+    (stderr : String) (stdout : String := "") : KernelStatus × Option String :=
+  let whole (text : String) : FvaRecheck.Stream := { bytes := text.toUTF8.toList, complete := true }
+  Recheck.statusOf spec rc timedOut (whole stdout) (whole stderr)
 
 def mapStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
     (stderr : String) : KernelStatus :=

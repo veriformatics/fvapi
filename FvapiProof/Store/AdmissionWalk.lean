@@ -17,12 +17,14 @@ bytes), resident growth (a predecessor's seal can drop a reached history node: C
 discharges it behind a waiting ticket, a head ticket needs `hhead`) and the header bound (the
 enqueue header holds op + a 32-character ticket + the command). -/
 
-open private Fvapi.Store.DevBudget.valueBytes from Fvapi.Store.DevBudget
+
 open private Fvapi.Store.fittingPrefix from Fvapi.Store.Queue
 
 namespace FvapiProof.Store.AdmissionWalk
 
 open Fvapi.Json Fvapi.Store
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### Caches -/
 
@@ -642,11 +644,11 @@ theorem mapM_some_rev {α β : Type} (f : α → Option β) :
 /-- The analysis keys of a certified command: every key the drain observes for it, and every
 record key among them present in the view. -/
 theorem admissionKeys_facts (D V : ObjectObservations) (agree : Agree D V) (c : Value)
-    (keys : List ObjectKey) (h : DevBudget.admissionKeys V c = some keys) :
-    (∀ k ∈ DevBudget.keysOver D c, k ∈ keys) ∧
+    (keys : List ObjectKey) (h : DevBudget.admissionKeys hash V c = some keys) :
+    (∀ k ∈ DevBudget.keysOver hash D c, k ∈ keys) ∧
       (∀ k ∈ keys, V k ≠ .missing ∨ k.space = .blob) ∧ keys.Nodup := by
   unfold DevBudget.admissionKeys at h
-  rcases hm : (references c).mapM (fun reference => visitAdm sha256 V [reference]) with _ | ls
+  rcases hm : (references c).mapM (fun reference => visitAdm hash V [reference]) with _ | ls
   · rw [hm] at h
     cases h
   · rw [hm] at h
@@ -658,12 +660,12 @@ theorem admissionKeys_facts (D V : ObjectObservations) (agree : Agree D V) (c : 
       obtain ⟨r, hr, hk⟩ := hk
       obtain ⟨x, hx, hv⟩ := mapM_some _ _ ls hm r hr
       rw [List.mem_eraseDups, List.mem_flatten]
-      exact ⟨x, hx, visitList_sub_visitAdm sha256 D V agree r x hv k hk⟩
+      exact ⟨x, hx, visitList_sub_visitAdm hash D V agree r x hv k hk⟩
     · rw [List.mem_eraseDups, List.mem_flatten] at hk
       obtain ⟨x, hx, hk⟩ := hk
       obtain ⟨r, _, hv⟩ := mapM_some_rev _ _ ls hm x hx
       unfold visitAdm at hv
-      rcases traverseAdm_pushed sha256 V _ _ _ [] x hv k hk with h₁ | h₁
+      rcases traverseAdm_pushed hash V _ _ _ [] x hv k hk with h₁ | h₁
       · simp at h₁
       · exact h₁
 
@@ -805,10 +807,10 @@ theorem dedup_reverse (L : List ObjectKey) :
     simp⟩
 
 theorem asserted_sub (D V : ObjectObservations) (agree : Agree D V) (c : Value)
-    (keysV : List ObjectKey) (hsub : ∀ k ∈ DevBudget.keysOver D c, k ∈ keysV)
+    (keysV : List ObjectKey) (hsub : ∀ k ∈ DevBudget.keysOver hash D c, k ∈ keysV)
     (present : ∀ k ∈ keysV, V k ≠ .missing ∨ k.space = .blob) :
     ∀ r ∈ references c ++
-        ((DevBudget.keysOver D c).map (DevBudget.recordView D)).flatMap Prod.snd,
+        ((DevBudget.keysOver hash D c).map (DevBudget.recordView D)).flatMap Prod.snd,
       r ∈ references c ++ (keysV.map (DevBudget.recordView V)).flatMap Prod.snd := by
   intro r hr
   rcases List.mem_append.mp hr with hr | hr
@@ -825,21 +827,21 @@ any drain observations agreeing with the admission view and a resident set that 
 theorem charged_le_admission (R R' : Std.HashSet ObjectKey)
     (hR : ∀ k, R.contains k = true → R'.contains k = true) (D V : ObjectObservations)
     (agree : Agree D V) (header c : Value) (a : Nat)
-    (h : DevBudget.admissionBytes R V ⟨header, []⟩ c = some a) :
-    DevBudget.chargedBytes R' D ⟨header, []⟩ [c] ≤ a := by
+    (h : DevBudget.admissionBytes hash R V ⟨header, []⟩ c = some a) :
+    DevBudget.chargedBytes hash R' D ⟨header, []⟩ [c] ≤ a := by
   unfold DevBudget.admissionBytes at h
-  rcases hk : DevBudget.admissionKeys V c with _ | keysV
+  rcases hk : DevBudget.admissionKeys hash V c with _ | keysV
   · rw [hk] at h
     cases h
   rw [hk] at h
   simp only [bind, Option.bind, pure, Option.some.injEq] at h
   subst h
   obtain ⟨hsub, present, nodupV⟩ := admissionKeys_facts D V agree c keysV hk
-  have nodupD : (DevBudget.keysOver D c).Nodup := by
+  have nodupD : (DevBudget.keysOver hash D c).Nodup := by
     unfold DevBudget.keysOver
     exact FvapiProof.Store.CostGuard.eraseDups_nodup _
-  obtain ⟨nodupF, memF⟩ := dedup_reverse (DevBudget.keysOver D c)
-  have subF : ∀ k ∈ ((DevBudget.keysOver D c).foldl Fvapi.Store.Cost.dedupStep
+  obtain ⟨nodupF, memF⟩ := dedup_reverse (DevBudget.keysOver hash D c)
+  have subF : ∀ k ∈ ((DevBudget.keysOver hash D c).foldl Fvapi.Store.Cost.dedupStep
       ([], ∅)).1.reverse, k ∈ keysV := fun k hk => hsub k ((memF k).mp hk)
   have hasserted := asserted_sub D V agree c keysV hsub present
   unfold DevBudget.chargedBytes DevBudget.commandCharge
@@ -849,7 +851,7 @@ theorem charged_le_admission (R R' : Std.HashSet ObjectKey)
   -- keys
   have hlen := List.Nodup.length_le_of_subset nodupF subF
   -- decoded copies
-  have hdec : (((DevBudget.keysOver D c).map (DevBudget.recordView D)).map Prod.fst).sum ≤
+  have hdec : (((DevBudget.keysOver hash D c).map (DevBudget.recordView D)).map Prod.fst).sum ≤
       ((keysV.map (DevBudget.recordView V)).map Prod.fst).sum := by
     rw [List.map_map, List.map_map]
     refine Nat.le_trans (FvapiProof.Store.CostGuard.sum_map_le _ _ _ (fun k hk => ?_))
@@ -874,29 +876,31 @@ theorem charged_le_admission (R R' : Std.HashSet ObjectKey)
 def dedupKeys (L : List (List ObjectKey)) : List ObjectKey :=
   (L.flatten.foldl Fvapi.Store.Cost.dedupStep ([], ∅)).1.reverse
 
-def assertedOf (D : ObjectObservations) (c : Value) : List ObjectRef :=
-  references c ++ ((DevBudget.keysOver D c).map (DevBudget.recordView D)).flatMap Prod.snd
+def assertedOf (hash : Hash) (D : ObjectObservations) (c : Value) : List ObjectRef :=
+  references c ++ ((DevBudget.keysOver hash D c).map (DevBudget.recordView D)).flatMap Prod.snd
 
-def ownedOf (D : ObjectObservations) (c : Value) : List ObjectKey :=
-  DevBudget.ownedKeys D (DevBudget.keysOver D c) (assertedOf D c)
+def ownedOf (hash : Hash) (D : ObjectObservations) (c : Value) : List ObjectKey :=
+  DevBudget.ownedKeys D (DevBudget.keysOver hash D c) (assertedOf hash D c)
 
-def decOf (D : ObjectObservations) (c : Value) : Nat :=
-  (((DevBudget.keysOver D c).map (DevBudget.recordView D)).map Prod.fst).sum
+def decOf (hash : Hash) (D : ObjectObservations) (c : Value) : Nat :=
+  (((DevBudget.keysOver hash D c).map (DevBudget.recordView D)).map Prod.fst).sum
 
 def srcOf (R : Std.HashSet ObjectKey) (D : ObjectObservations) (owned : Std.HashSet ObjectKey)
     (k : ObjectKey) : Nat :=
   if R.contains k then 0 else DevBudget.ownedSource D owned k
 
 /-- The batch owned-key set (`chargedBytes`' own expression). -/
-def ownedSet (D : ObjectObservations) (cs : List Value) : Std.HashSet ObjectKey :=
-  Std.HashSet.ofList ((cs.map (DevBudget.commandCharge D)).flatMap fun x => x.2.2)
+def ownedSet (hash : Hash) (D : ObjectObservations) (cs : List Value) : Std.HashSet ObjectKey :=
+  Std.HashSet.ofList ((cs.map (DevBudget.commandCharge hash D)).flatMap fun x => x.2.2)
 
 theorem chargedBytes_eq (R : Std.HashSet ObjectKey) (D : ObjectObservations) (header : Value)
     (cs : List Value) :
-    DevBudget.chargedBytes R D ⟨header, []⟩ cs =
+    DevBudget.chargedBytes hash R D ⟨header, []⟩ cs =
       Fvapi.Store.DevBudget.valueBytes header +
-        ((dedupKeys (cs.map (DevBudget.keysOver D))).map (srcOf R D (ownedSet D cs))).sum +
-        (cs.map (decOf D)).sum + 128 * (dedupKeys (cs.map (DevBudget.keysOver D))).length := by
+        ((dedupKeys (cs.map (DevBudget.keysOver hash D))).map
+          (srcOf R D (ownedSet hash D cs))).sum +
+        (cs.map (decOf hash D)).sum + 128 * (dedupKeys
+          (cs.map (DevBudget.keysOver hash D))).length := by
   unfold DevBudget.chargedBytes
   simp only [List.map_map, List.map_nil, List.sum_nil, Nat.add_zero]
   rw [FvapiProof.Store.CostGuard.foldl_add, Nat.zero_add]
@@ -961,7 +965,8 @@ theorem sum_map_mul {α : Type} (n : Nat) (f : α → Nat) : ∀ l : List α,
   | x :: l => by
     simp only [List.map_cons, List.sum_cons, sum_map_mul n f l, Nat.mul_add]
 
-theorem keysOver_nodup (D : ObjectObservations) (c : Value) : (DevBudget.keysOver D c).Nodup := by
+theorem keysOver_nodup (D : ObjectObservations) (c : Value) :
+    (DevBudget.keysOver hash D c).Nodup := by
   unfold DevBudget.keysOver
   exact FvapiProof.Store.CostGuard.eraseDups_nodup _
 
@@ -971,26 +976,27 @@ theorem charged_le_sum (R : Std.HashSet ObjectKey) (D : ObjectObservations) (hea
     (tickets : List (Value × Value))
     (hheader : Fvapi.Store.DevBudget.valueBytes header ≤
       (tickets.map fun t => Fvapi.Store.DevBudget.valueBytes t.1).sum) :
-    DevBudget.chargedBytes R D ⟨header, []⟩ (tickets.map Prod.snd) ≤
-      (tickets.map fun t => DevBudget.chargedBytes R D ⟨t.1, []⟩ [t.2]).sum := by
+    DevBudget.chargedBytes hash R D ⟨header, []⟩ (tickets.map Prod.snd) ≤
+      (tickets.map fun t => DevBudget.chargedBytes hash R D ⟨t.1, []⟩ [t.2]).sum := by
   rw [chargedBytes_eq]
   simp only [chargedBytes_eq]
   rw [sum_map_add4]
-  obtain ⟨nodupU, memU⟩ := dedup_reverse ((tickets.map Prod.snd).map (DevBudget.keysOver D)).flatten
-  have hdc := double_count (srcOf R D (ownedSet D (tickets.map Prod.snd)))
-    (fun t => srcOf R D (ownedSet D [t.2])) (fun t => DevBudget.keysOver D t.2) tickets
-    (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver D))) nodupU (fun k hk => by
+  obtain ⟨nodupU, memU⟩ := dedup_reverse ((tickets.map Prod.snd).map
+    (DevBudget.keysOver hash D)).flatten
+  have hdc := double_count (srcOf R D (ownedSet hash D (tickets.map Prod.snd)))
+    (fun t => srcOf R D (ownedSet hash D [t.2])) (fun t => DevBudget.keysOver hash D t.2) tickets
+    (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver hash D))) nodupU (fun k hk => by
       unfold dedupKeys at hk
       rw [memU k] at hk
       simp only [List.mem_flatten, List.mem_map, List.map_map] at hk
       obtain ⟨_, ⟨t, ht, rfl⟩, hkt⟩ := hk
-      by_cases ho : (ownedSet D (tickets.map Prod.snd)).contains k = true
+      by_cases ho : (ownedSet hash D (tickets.map Prod.snd)).contains k = true
       · unfold ownedSet at ho
         rw [Std.HashSet.contains_ofList, List.contains_iff_mem, List.mem_flatMap] at ho
         obtain ⟨x, hx, hko⟩ := ho
         rw [List.map_map] at hx
         obtain ⟨t', ht', rfl⟩ := List.mem_map.mp hx
-        have hko' : k ∈ ownedOf D t'.2 := hko
+        have hko' : k ∈ ownedOf hash D t'.2 := hko
         obtain ⟨_, _, _, hk', _⟩ := (mem_ownedKeys _ _ _ _).mp hko'
         refine ⟨t', ht', hk', ?_⟩
         unfold srcOf
@@ -1011,21 +1017,21 @@ theorem charged_le_sum (R : Std.HashSet ObjectKey) (D : ObjectObservations) (hea
           intro h
           exact absurd h ho)
   have hsub : (tickets.map fun t =>
-      ((DevBudget.keysOver D t.2).map (srcOf R D (ownedSet D [t.2]))).sum).sum ≤
-      (tickets.map fun t => ((dedupKeys ([t.2].map (DevBudget.keysOver D))).map
-        (srcOf R D (ownedSet D [t.2]))).sum).sum :=
+      ((DevBudget.keysOver hash D t.2).map (srcOf R D (ownedSet hash D [t.2]))).sum).sum ≤
+      (tickets.map fun t => ((dedupKeys ([t.2].map (DevBudget.keysOver hash D))).map
+        (srcOf R D (ownedSet hash D [t.2]))).sum).sum :=
     FvapiProof.Store.CostGuard.sum_map_le _ _ tickets (fun t _ =>
       FvapiProof.Store.CostGuard.sum_le_of_subset _ _ _ (keysOver_nodup D t.2) (fun x hx => by
         unfold dedupKeys
         rw [(dedup_reverse _).2 x]
         simpa using hx))
   have hsrc := Nat.le_trans hdc hsub
-  have hdec : (((tickets.map Prod.snd).map (decOf D))).sum =
-      (tickets.map fun t => ([t.2].map (decOf D)).sum).sum := by
+  have hdec : (((tickets.map Prod.snd).map (decOf hash D))).sum =
+      (tickets.map fun t => ([t.2].map (decOf hash D)).sum).sum := by
     simp only [List.map_map, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       Nat.add_zero, Function.comp_def]
-  have hlen : (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver D))).length ≤
-      (tickets.map fun t => (dedupKeys ([t.2].map (DevBudget.keysOver D))).length).sum := by
+  have hlen : (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver hash D))).length ≤
+      (tickets.map fun t => (dedupKeys ([t.2].map (DevBudget.keysOver hash D))).length).sum := by
     have h₁ := List.Nodup.length_le_of_subset nodupU (fun x hx => (memU x).mp hx)
     refine Nat.le_trans h₁ ?_
     rw [List.length_flatten, List.map_map, List.map_map]
@@ -1035,7 +1041,7 @@ theorem charged_le_sum (R : Std.HashSet ObjectKey) (D : ObjectObservations) (hea
     rw [(dedup_reverse _).2 x]
     simpa using hx
   have hmul := sum_map_mul 128
-    (fun t : Value × Value => (dedupKeys ([t.2].map (DevBudget.keysOver D))).length) tickets
+    (fun t : Value × Value => (dedupKeys ([t.2].map (DevBudget.keysOver hash D))).length) tickets
   omega
 
 /-- C3b composition: a drain batch over admitted tickets — each certified at enqueue over its
@@ -1046,14 +1052,14 @@ rule B discharges it behind a waiting ticket, `drain_charge_le_queue`, a head ti
 theorem drain_charge_le (R' : Std.HashSet ObjectKey) (D : ObjectObservations) (header : Value)
     (tickets : List (Std.HashSet ObjectKey × ObjectObservations × Value × Value × Nat))
     (hadm : ∀ t ∈ tickets,
-      DevBudget.admissionBytes t.1 t.2.1 ⟨t.2.2.1, []⟩ t.2.2.2.1 = some t.2.2.2.2)
+      DevBudget.admissionBytes hash t.1 t.2.1 ⟨t.2.2.1, []⟩ t.2.2.2.1 = some t.2.2.2.2)
     (hagree : ∀ t ∈ tickets, Agree D t.2.1)
     (hres : ∀ t ∈ tickets, ∀ k, t.1.contains k = true → R'.contains k = true)
     (hheader : Fvapi.Store.DevBudget.valueBytes header ≤
       (tickets.map fun t => Fvapi.Store.DevBudget.valueBytes t.2.2.1).sum) :
-    DevBudget.chargedBytes R' D ⟨header, []⟩ (tickets.map fun t => t.2.2.2.1) ≤
+    DevBudget.chargedBytes hash R' D ⟨header, []⟩ (tickets.map fun t => t.2.2.2.1) ≤
       (tickets.map fun t => t.2.2.2.2).sum := by
-  have h := charged_le_sum R' D header (tickets.map fun t => (t.2.2.1, t.2.2.2.1))
+  have h := charged_le_sum (hash := hash) R' D header (tickets.map fun t => (t.2.2.1, t.2.2.2.1))
     (by rw [List.map_map]; exact hheader)
   simp only [List.map_map] at h
   refine Nat.le_trans h (FvapiProof.Store.CostGuard.sum_map_le _ _ tickets (fun t ht => ?_))

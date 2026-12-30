@@ -514,3 +514,7 @@ drain/tight	E-A66b,E-A60,E-A43,V11	small admitted reply arena charged twice
 drain/count	E-A66b,E-A60,E-A43,V11	count bound ignored
 drain/close	E-A66b,E-A60,E-A43,V11	close uses another prefix rule
 drain/batch	E-A66b,E-A60,E-A43,V11	explicit batch split or changed E-A60 guards
+cert/submit	E-A87,E-A88,R8,E-A80,C04,P17	nameless certified receipt or opaque descriptor rejected through submit
+cert/alone	E-A87,E-A88,R8,E-A81,C04,P17	nameless certified receipt or opaque descriptor rejected through submitAlone
+cert/issue-submit	E-A87,R8,C07,P17	nameless two-offer C07 accepted or classified as duplicate through submit
+cert/issue-alone	E-A87,R8,E-A81,C07,P17	nameless two-offer C07 accepted or classified as duplicate through submitAlone

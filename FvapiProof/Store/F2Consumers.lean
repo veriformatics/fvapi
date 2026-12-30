@@ -2,7 +2,7 @@ import FvapiProof.Store.G4Step
 import FvapiProof.Store.K2Directory
 
 open private Fvapi.Store.checkpointChunks Fvapi.Store.refreshKindChunks
-  Fvapi.Store.refreshViewsChunks from Fvapi.Store.Seal
+  Fvapi.Store.refreshViewsChunks from FvapiRef.Store.Seal
 open private Fvapi.Store.CandidateData.objects Fvapi.Store.objectAddress
   from Fvapi.Store.Candidates
 
@@ -15,11 +15,13 @@ open Fvapi.Store FvapiProof.Store.K2Clean FvapiProof.Store.K2Seal FvapiProof.Sto
   FvapiProof.Store.K2Index FvapiProof.Store.LiveSeal FvapiProof.Store.F2History
   FvapiProof.Store.F2Authority FvapiProof.Store.F2Seal FvapiProof.Store.G4Step
 
+variable {hash : Fvapi.Store.Hash}
+
 section Items
 
 /-- Any map the root's stored authority selects encodes each index item as the root's bindings
 do (the item's refs are authority roots of a valid state). -/
-theorem item_selected {root : SealedRoot} (inv : RootInv root) {A : AddressMap}
+theorem item_selected {root : SealedRoot} (inv : RootInv hash root) {A : AddressMap}
     (selected : AuthorityItems root (headValue root.layout.authority) A)
     {kind : IndexKind} {item : IndexItem} (member : item ∈ index root.state kind) :
     indexItemValue A item = indexItemValue root.data.address item := by
@@ -30,7 +32,7 @@ theorem item_selected {root : SealedRoot} (inv : RootInv root) {A : AddressMap}
       (FvapiProof.Store.K2CleanStartup.item_refs_named root.state kind
         ((FvapiProof.Store.K2Index.mem_index root.state kind item).mp member) inRefs))
 
-theorem part_items {root : SealedRoot} (inv : RootInv root) {kind : IndexKind}
+theorem part_items {root : SealedRoot} (inv : RootInv hash root) {kind : IndexKind}
     {k : List KeyAtom} {p : IndexPart} (part : (root.chunks.get kind).parts[k]? = some p) :
     ∀ item ∈ p.items, item ∈ index root.state kind := by
   intro item member
@@ -39,7 +41,7 @@ theorem part_items {root : SealedRoot} (inv : RootInv root) {kind : IndexKind}
   exact List.mem_flatMap.mpr ⟨(k, p), (mem_toList _ k p).mpr part, member⟩
 
 /-- Any map the root's stored authority selects gives each recorded chunk its held bytes. -/
-theorem chunks_selected {root : SealedRoot} (inv : RootInv root) {A : AddressMap}
+theorem chunks_selected {root : SealedRoot} (inv : RootInv hash root) {A : AddressMap}
     (selected : AuthorityItems root (headValue root.layout.authority) A)
     {kind : IndexKind} {k : List KeyAtom} {p : IndexPart} {r : AnyRecordRef}
     (part : (root.chunks.get kind).parts[k]? = some p) (recorded : p.ref = some r) :
@@ -63,13 +65,14 @@ kind is the view's recorded checkpoint; its read payload's source prefix matches
 bindings, and at every map its source prefix selects, its chunk stream reads the covered index in
 order under that same map. Premises = facts the G4 seal steps hold (`batch_seal_inv`,
 `demand_seal_inv`) plus the actual crossing. -/
-theorem checkpoint_selected (shape : FvapiSpec.Store.Formats.Sha256Output32) {limits : Limits}
+theorem checkpoint_selected (shape : FvapiSpec.Store.Formats.HashShape hash) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (inv : RootInv before) (valid : (toState state).Valid) (grown : Grows before.state state)
+    (inv : RootInv hash before) (valid : (toState state).Valid) (grown : Grows before.state state)
     (extended : FvapiProof.Store.N6Index.Extends before.state state)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (bound : IndexBound state candidate)
-    (sealed : sealBatchChunks before.state.founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks before.state.founder hash limits before state candidate
+      now = .ok root)
     (kind : IndexKind)
     (crossed : Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length
@@ -142,14 +145,14 @@ theorem checkpoint_selected (shape : FvapiSpec.Store.Formats.Sha256Output32) {li
 open FvapiSpec.StoreModel in
 /-- `checkpoint_selected` for the shipped (sized) seal (reviewer-32 F7): the installed root =
 the frozen root with the size cache set, which no conclusion reads. -/
-theorem checkpoint_selected_sized (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem checkpoint_selected_sized (shape : FvapiSpec.Store.Formats.HashShape hash)
     {limits : Limits} {before root : SealedRoot} {state : State} {candidate : CandidateData}
-    {now : Nat} (inv : RootInv before) (valid : (toState state).Valid)
+    {now : Nat} (inv : RootInv hash before) (valid : (toState state).Valid)
     (grown : Grows before.state state)
     (extended : FvapiProof.Store.N6Index.Extends before.state state)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (bound : IndexBound state candidate)
-    (sealed : sealBatchChunksSized before.state.founder limits before state candidate now =
+    (sealed : sealBatchChunksSized before.state.founder hash limits before state candidate now =
       .ok root)
     (kind : IndexKind)
     (crossed : Crosses limits (before.layout.views.get kind)
@@ -168,14 +171,14 @@ theorem checkpoint_selected_sized (shape : FvapiSpec.Store.Formats.Sha256Output3
 open FvapiSpec.StoreModel in
 /-- `checkpoint_selected` for the shipped seal `sealBatchA3` (reviewer-39 F9): the installed root =
 the sized root with the position sidecar set, which no conclusion reads. -/
-theorem checkpoint_selected_a3 (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem checkpoint_selected_a3 (shape : FvapiSpec.Store.Formats.HashShape hash)
     {limits : Limits} {before root : SealedRoot} {state : State} {candidate : CandidateData}
-    {now : Nat} (inv : RootInv before) (valid : (toState state).Valid)
+    {now : Nat} (inv : RootInv hash before) (valid : (toState state).Valid)
     (grown : Grows before.state state)
     (extended : FvapiProof.Store.N6Index.Extends before.state state)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (bound : IndexBound state candidate)
-    (sealed : sealBatchA3 before.state.founder limits before state candidate now = .ok root)
+    (sealed : sealBatchA3 before.state.founder hash limits before state candidate now = .ok root)
     (kind : IndexKind)
     (crossed : Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length
@@ -192,14 +195,15 @@ theorem checkpoint_selected_a3 (shape : FvapiSpec.Store.Formats.Sha256Output32)
 open FvapiSpec.StoreModel in
 /-- `checkpoint_selected` for the shipped seal `sealBatchPoints`: the installed root = the A3 root
 with the point sidecars set, which no conclusion reads. -/
-theorem checkpoint_selected_points (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem checkpoint_selected_points (shape : FvapiSpec.Store.Formats.HashShape hash)
     {limits : Limits} {before root : SealedRoot} {state : State} {candidate : CandidateData}
-    {now : Nat} (inv : RootInv before) (valid : (toState state).Valid)
+    {now : Nat} (inv : RootInv hash before) (valid : (toState state).Valid)
     (grown : Grows before.state state)
     (extended : FvapiProof.Store.N6Index.Extends before.state state)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (bound : IndexBound state candidate)
-    (sealed : sealBatchPoints before.state.founder limits before state candidate now = .ok root)
+    (sealed : sealBatchPoints before.state.founder hash limits before state candidate
+      now = .ok root)
     (kind : IndexKind)
     (crossed : Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length

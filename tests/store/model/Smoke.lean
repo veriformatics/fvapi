@@ -1,9 +1,20 @@
 import Fvapi
-import Fvapi.Store.Fixtures
+import FvapiRef.Store.Fixtures
 import Fvapi.Store.ModelWriter
 import Fvapi.Store.ModelObserve
 import Fvapi.Store.DevFixture
 import tests.store.model.LiveCheck
+import FvapiRef.Store.Apply
+import FvapiRef.Store.Checked
+import FvapiRef.Store.Commands
+import FvapiRef.Store.Fixture
+import FvapiRef.Store.Handoff
+import FvapiRef.Store.History
+import FvapiRef.Store.ModelObserve
+import FvapiRef.Store.Persistence
+import FvapiRef.Store.Seal
+import FvapiRef.Store.Snapshot
+import FvapiRef.Store.Traversal
 
 open Fvapi.Store Fvapi.Json
 
@@ -39,7 +50,8 @@ private def basePersistence : Persistence :=
 
 private def cyclicRecord (referencedBytes : Nat) (kind : Kind := .historyNode) : Bytes :=
   encodeRecord .historyNode (.object [("caller_id", .str "founder"),
-    ("stream", .object [("name", .str "requests")]), ("level", .int 1),
+    ("stream", .object [("name", .str "requests")]),
+    ("level", .int (if kind = .segment then 0 else 1)), -- a leaf lists segments, others nodes
     ("first", .int 1), ("last", .int 1), ("count", .int 1), ("blocks", .int 1),
     ("children", .arr [.object [("first", .int 1), ("last", .int 1), ("count", .int 1),
       ("blocks", .int 1), ("object", refValue ⟨kind, digest '0', referencedBytes⟩)]])])
@@ -149,20 +161,20 @@ def main : IO Unit := do
   expect "cursor_drop_expired" ((expireCursors 10 table).isEmpty)
   expect "reservation_cursor_handles" (reserve limits { cursorCount := 2 }
     { cursorCount := 1 } = .error .cursorHandles)
-  let oldRoot : Directory := .leaf ⟨digest 'b', 1⟩ .requests ⟨1, 1024, 1024⟩
-    ((List.range' 1 1024).map block)
-  let old : Head := ⟨.requests, 1024, 1024, some oldRoot⟩
-  let next ← requireOk "append_directory" (appendDirectory "founder" old [block 1025])
-  expect "history_root_growth" (next.count = 1025 ∧ next.blocks = 1025 ∧
+  let oldRoot : Directory := .leaf ⟨digest 'b', 1⟩ .requests ⟨1, 128, 128⟩
+    ((List.range' 1 128).map block)
+  let old : Head := ⟨.requests, 128, 128, some oldRoot⟩
+  let next ← requireOk "append_directory" (appendDirectory "founder" sha256 old [block 129])
+  expect "history_root_growth" (next.count = 129 ∧ next.blocks = 129 ∧
     next.root.map Directory.level = some 1)
   let root ← requireOk "history_root" (require next.root)
   expect "history_left_reference" (match root with
     | .branch _ _ _ _ _ children => children.head?.map Directory.ref = some oldRoot.ref
     | _ => false)
-  expect "history_seek" (match seek root 1025 with
-    | some (path, found) => path.length = 2 ∧ found = block 1025
+  expect "history_seek" (match seek root 129 with
+    | some (path, found) => path.length = 2 ∧ found = block 129
     | none => false)
-  expect "history_seek_outside" ((seek root 1026).isNone)
+  expect "history_seek_outside" ((seek root 130).isNone)
   let node : Inode := ⟨41, 1, .regular, ⟨#[65, 66, 67]⟩⟩
   let pending ← requireOk "file_create" (step basePersistence (.create node))
   let tornImage : Image := ⟨[{ node with bytes := ⟨#[65]⟩ }], []⟩
@@ -479,15 +491,15 @@ def main : IO Unit := do
   expect "pin_live_view" (readPin.root.data.holds (objectKey (.record genesis.reference)) ∧
     readPin.root.live.objects = 0 ∧ readPin.root.fresh.isEmpty ∧
     readPin.root.data.objectCount = genesis.live.objects)
-  let lastCollection ← requireOk "collection_final_counter" (firstPage roomy.limits
+  let lastCollection ← requireOk "collection_final_counter" ((firstPage sha256 roomy.limits
     { lastCollection := maxNumber - 1 } readPin genesis.data "founder" "catalog" (.object [])
-    none 0 100 1048576 0 [])
+    none 0 100 1048576 0).run []).1
   let expectedCollection := Fvapi.Hash.hex ((List.range 16).map fun index =>
     UInt8.ofNat (maxNumber / 256 ^ (15 - index) % 256)).toByteArray
   expect "collection_final_usable" (lastCollection.1.lastCollection = maxNumber ∧
-    textAt lastCollection.2.1 "collection_id" = expectedCollection)
-  let exhaustedCollection := firstPage roomy.limits lastCollection.1 readPin genesis.data
-    "founder" "catalog" (.object []) none 0 100 1048576 0 []
+    textAt lastCollection.2 "collection_id" = expectedCollection)
+  let exhaustedCollection := ((firstPage sha256 roomy.limits lastCollection.1 readPin genesis.data
+    "founder" "catalog" (.object []) none 0 100 1048576 0).run []).1
   expect "collection_exhaustion_bounded" (match exhaustedCollection with
     | .error (.semantic (.overflow field)) => field == "collection_id"
     | _ => false)

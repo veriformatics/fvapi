@@ -65,7 +65,7 @@ def decode (value : Value) : Except DevCommand.DecodeError Config := do
   if ¬ DevCommand.transportShape schema value then throw .usage
   -- E-A25b grammar: an unknown capture tag or a malformed ack id is transport misuse (rc2).
   if (member value "capture_mode").any (fun mode =>
-      mode != .str "inline" && mode != .str "epoch-paged") then throw .usage
+      Decidable.decide (mode ≠ .str "inline" ∧ mode ≠ .str "epoch-paged")) then throw .usage
   if (member value "capture_ack").any (fun ack =>
       !(member ack "transfer_id").any fun id => Decidable.decide (ScalarDenotes .id128 id)) then
     throw .usage
@@ -101,7 +101,8 @@ def decode (value : Value) : Except DevCommand.DecodeError Config := do
     observationEvents := numberAt observation "events"
     observationBytes := numberAt observation "bytes"
     observationWindows := numberAt observation "windows"
-    captureMode := (member value "capture_mode").map (· == .str "epoch-paged")
+    captureMode := (member value "capture_mode").map fun mode =>
+      Decidable.decide (mode = .str "epoch-paged")
     captureAck := if present value "capture_ack" then
       some (textAt ack "transfer_id", numberAt ack "epoch", numberAt ack "sequence") else none }
 

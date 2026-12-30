@@ -62,7 +62,7 @@ def CheckOffers (s : State) (r : Check) : Prop :=
     match r.verification with
     | .certificate certificate => ∃ value,
         arrayAt r.issuance "offered" = [field entry.payload "archive", value] ∧
-        BlobMatches value certificate ∧ present r.issuance "answer"
+        BlobMatches value certificate
     | _ => arrayAt r.issuance "offered" = [field entry.payload "archive"]
 
 /-- C06 requires a committed C09 fact; staged descriptors and owner assertions do not qualify. -/
@@ -77,6 +77,10 @@ def CommittedChallenge (s : State) (receipt : Value) : Prop :=
 def IssueEntryRetained (s : State) (receipt : Value) : Prop :=
   ∃ entry ∈ s.entries, field receipt "entry" = .obj [
     ("id", .str entry.identity.id), ("revision", .int entry.identity.revision)]
+
+/-- E-A87: only the event of a certified check may offer a certificate without its answer's name. -/
+def CertificateNamed (receipt : Value) : Prop :=
+  (arrayAt receipt "offered").length = 2 → present receipt "answer"
 
 def callerBindings (s : State) : Command → Prop
   | .request ctx _ _ => ctx.CallerBound
@@ -106,7 +110,7 @@ def callerBindings (s : State) : Command → Prop
       numberAt a.entry.payload "unpacked_bytes" =
         numberAt (field a.receipt "binding") "unpacked_bytes"
   | .semanticFailure r => r.context.CallerBound
-  | .issue _ receipt => IssueEntryRetained s receipt
+  | .issue _ receipt => IssueEntryRetained s receipt ∧ CertificateNamed receipt
   | .provision caller _ => caller = s.founder
   | _ => True
 

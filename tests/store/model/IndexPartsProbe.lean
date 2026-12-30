@@ -1,4 +1,5 @@
 import Fvapi.Store.IndexParts
+import FvapiRef.Store.IndexParts
 
 /-! Store walks SW-K2 property probe: random edit sequences on one kind's sidecar (`IndexChunks`)
 against an independent sorted-list model (filter + `mergeSort` by key), checking after every edit

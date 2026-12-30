@@ -119,6 +119,16 @@ def profile_cases(fixture, directory):
     wrong = copy.deepcopy(original)
     wrong["kernels"][0]["timeout_ms"] = 0
     run("positive timeout_ms", wrong, valid=False, field="kernels[0].timeout_ms")
+    # U2 "Limits by kernel" L1 + L2, through the shipped program.
+    for label, fields, field in (
+            ("stack unlimited", {"stack": "unlimited"}, None),
+            ("stack other", {"stack": "default"}, "kernels[0].stack"),
+            ("crash patterns", {"crash_pattern": ["^A", "^B"]}, None),
+            ("crash patterns empty", {"crash_pattern": []}, "kernels[0].crash_pattern"),
+            ("crash patterns one wrong", {"crash_pattern": ["^A", "("]}, "kernels[0].crash_pattern[1]")):
+        value = copy.deepcopy(original)
+        value["kernels"][0].update(fields)
+        run(label, value, valid=field is None, field=field)
     for code in (128, 129, 255):
         value = copy.deepcopy(original)
         value["kernels"][0]["status_map"] = {str(code): "accept"}

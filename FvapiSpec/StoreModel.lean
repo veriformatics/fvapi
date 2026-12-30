@@ -2,10 +2,11 @@ import Fvapi.Store.Model
 import Fvapi.Store.Allocation
 import Fvapi.Store.Page
 import Fvapi.Store.Snapshot
-import Fvapi.Store.Collections
+import FvapiRef.Store.Collections
 import Fvapi.Store.History
 import FvapiSpec.Store.Model
 import FvapiSpec.Store.Surface
+import FvapiRef.Store.History
 
 /-! Exact constructor maps for the production/spec store boundary. -/
 namespace FvapiSpec.StoreModel

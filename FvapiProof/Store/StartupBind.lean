@@ -1,14 +1,10 @@
 import FvapiProof.Store.StartupCandidates
 import FvapiProof.Store.StartupProject
 import FvapiProof.Store.Formats.Meaning
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
 
-open private Fvapi.Store.logicalCompare Fvapi.Store.logicalAddress Fvapi.Store.CandidateData.logical
-  from Fvapi.Store.Candidates
-open private Fvapi.Store.Startup.bindMember Fvapi.Store.Startup.bindEffect
-  Fvapi.Store.Startup.bindReceipt Fvapi.Store.Startup.bindDescriptor
-  Fvapi.Store.Startup.record Fvapi.Store.Startup.graph Fvapi.Store.Startup.entry
-  from Fvapi.Store.Startup
+open private Fvapi.Store.logicalCompare Fvapi.Store.logicalAddress
+  Fvapi.Store.CandidateData.logical from Fvapi.Store.Candidates
 
 /-! S3-b: `CandidateData.bind` changes logical bindings alone (bytes + world unchanged), binds
 the named key, and keeps every other key's address. -/

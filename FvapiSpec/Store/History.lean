@@ -73,7 +73,7 @@ def RangesExact (parent : Range) (children : List Range) : Prop :=
   (children.getLast?.map Range.last) = some parent.last ∧
   (children.map Range.count).sum = parent.count ∧ AdjacentRanges children
 
-def blockCapacity (level : Nat) : Nat := 1024 ^ (level + 1)
+def blockCapacity (level : Nat) : Nat := 128 ^ (level + 1)
 
 /-- Every non-rightmost child is full; rightmost shape is checked recursively. -/
 def PackedChildren (children : List Directory) : Prop :=
@@ -81,7 +81,7 @@ def PackedChildren (children : List Directory) : Prop :=
 
 inductive Directory.Valid : Directory → Prop
   | leaf {ref : RecordRef .historyNode} {stream : Stream} {summary : Range} {blocks : List Block} :
-      ref.erase.Valid → 0 < blocks.length → blocks.length ≤ 1024 →
+      ref.erase.Valid → 0 < blocks.length → blocks.length ≤ 128 →
       RangesExact summary (blocks.map Block.range) →
       (∀ block ∈ blocks, block.stream = stream ∧ block.ref.Valid ∧
         (match stream with
@@ -90,8 +90,8 @@ inductive Directory.Valid : Directory → Prop
       Directory.Valid (.leaf ref stream summary blocks)
   | branch {ref : RecordRef .historyNode} {stream : Stream} {summary : Range}
       {level blocks : Nat} {children : List Directory} :
-      ref.erase.Valid → 0 < level → level ≤ 5 →
-      0 < children.length → children.length ≤ 1024 →
+      ref.erase.Valid → 0 < level → level ≤ 7 →
+      0 < children.length → children.length ≤ 128 →
       (∀ child ∈ children, Directory.Valid child) →
       (∀ child ∈ children, child.stream = stream ∧ child.level + 1 = level) →
       RangesExact summary (children.map Directory.range) →
@@ -101,7 +101,7 @@ inductive Directory.Valid : Directory → Prop
 
 def Directory.RootValid (d : Directory) : Prop := d.Valid ∧
   d.range.first = 1 ∧ d.blocks ≤ maxNumber ∧
-  (d.level = 0 ∨ 1024 ^ d.level < d.blocks) ∧
+  (d.level = 0 ∨ 128 ^ d.level < d.blocks) ∧
   (match d with | .branch _ _ _ _ _ children => 2 ≤ children.length | _ => True)
 
 structure Head where

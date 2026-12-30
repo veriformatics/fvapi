@@ -7,10 +7,13 @@ import json
 import random
 from typing import Any
 
+from TestsU4.image import Image
 from TestsU4.oracle import (
     BOUNDS,
     CURRENT,
     GENERIC,
+    HISTORY_MAX_LEVEL,
+    HISTORY_WIDTH,
     INDEXES,
     KINDS,
     MAX,
@@ -84,6 +87,70 @@ def payload_case(ident: str, kind: str, payload: dict[str, Any], source: str = "
         equal(harness.codec(["record", kind], data), expected, ident)
 
     return Case(ident, "T1", source, run)
+
+
+def node_summary(sample: dict[str, Any], level: int, blocks: int) -> dict[str, Any]:
+    """One-item segments. V00 checks this node alone, not the referenced objects."""
+    capacity = HISTORY_WIDTH ** level
+    kind = "history-node" if level else "segment"
+    children = []
+    for offset in range(0, blocks, capacity):
+        count = min(capacity, blocks - offset)
+        children.append({"first": offset + 1, "last": offset + count, "count": count, "blocks": count,
+                         "object": record_ref(kind, str(offset).encode())})
+    return {**sample, "level": level, "last": blocks, "count": blocks, "blocks": blocks, "children": children}
+
+
+def second_height(h: Harness) -> None:
+    # Actual addressed directories, without a 16,385-generation writer run.
+    image = Image()
+    stream = {"name": "authority"}
+    edges = node_summary(sample_payloads()["history-node"], 0, 16385)["children"]
+    before = image.directory(stream, edges[:-1])
+    after = image.directory(stream, edges)
+    for head, blocks, level in ((before, 16384, 1), (after, 16385, 2)):
+        equal((head["count"], head["blocks"], head["level"]), (blocks, blocks, level), "minimal directory height")
+        ref = head["root"]
+        root = image.record(ref)
+        equal(h.codec(["record", "history-node", "--ref", ref["sha256"], str(ref["bytes"])], image.read(ref)), {"ok": root})
+    left, right = image.record(after["root"])["children"]
+    equal(left["object"], before["root"], "old full level1 root retained as the left child")
+    for level in (1, 0):
+        node = image.record(right["object"])
+        equal((node["level"], node["first"], node["last"], node["blocks"]), (level, 16385, 16385, 1), "new unary spine")
+        equal(h.codec(["record", "history-node"], image.read(right["object"])), {"ok": node})
+        right, = node["children"]
+    equal(right, edges[-1], "new right spine ends at the appended descriptor")
+
+
+def history_cases(samples: dict[str, dict[str, Any]]) -> list[Case]:
+    source = "E-A83/P19/P20b/P24/V00"
+    out = [Case("P-E-A83-history-16384-to-16385", "T1", source, second_height)]
+
+    def add(ident: str, kind: str, p: dict[str, Any], *, valid: bool) -> None:
+        expected = {"ok": p} if valid else {"error": {"tag": "corrupt", "stage": "payload"}}
+        equal(codec_record(canonical(envelope(kind, p)), kind), expected, ident)
+        out.append(payload_case("P-E-A83-" + ident, kind, p, source))
+
+    old = genesis()
+    old["compatibility"]["history"] = "append1024-v1"
+    add("generation-old-history", "generation", old, valid=False)
+    for width in (129, 1024, 1025):
+        # Summaries, ordering and references valid: width is the only defect.
+        add(f"leaf-{width}", "history-node", node_summary(samples["history-node"], 0, width), valid=False)
+    for level in (7, 8):
+        add(f"unary-level-{level}", "history-node", node_summary(samples["history-node"], level, 1), valid=level == 7)
+    for level in range(HISTORY_MAX_LEVEL + 1):
+        # Both ends of each minimal-height interval; the final one stops at P00b MAX.
+        for blocks in (1 if not level else HISTORY_WIDTH ** level + 1, min(MAX, HISTORY_WIDTH ** (level + 1))):
+            node = node_summary(samples["history-node"], level, blocks)
+            add(f"node-{blocks}", "history-node", node, valid=True)
+            head = {"root": reference("history-node", node), "count": blocks, "blocks": blocks, "level": level}
+            checkpoint = {**samples["index-checkpoint"], "source": {"operation": blocks, "authority": head}}
+            add(f"head-{blocks}", "index-checkpoint", checkpoint, valid=True)
+            if blocks == MAX:
+                add("head-level-8", "index-checkpoint", replaced(checkpoint, ("source", "authority", "level"), 8), valid=False)
+    return out
 
 
 def _variants(samples: dict[str, dict[str, Any]]) -> list[tuple[str, str, dict[str, Any]]]:
@@ -168,10 +235,9 @@ def _variants(samples: dict[str, dict[str, Any]]) -> list[tuple[str, str, dict[s
     p = copy.deepcopy(samples["segment"])
     p.update(last=1024, count=1024, items=[{**p["items"][0], "operation": i} for i in range(1, 1025)])
     result.append(("segment-1024-items", "segment", p))
-    p = copy.deepcopy(samples["history-node"])
-    p.update(last=1024, count=1024, blocks=1024,
-             children=[{**p["children"][0], "first": i, "last": i} for i in range(1, 1025)])
-    result.append(("history-1024-descriptors", "history-node", p))
+    for width, level in ((128, 0), (1024, 1)):
+        p = node_summary(samples["history-node"], level, width)
+        result.append((f"history-{width}-descriptors", "history-node", p))
     p = copy.deepcopy(samples["index-chunk"])
     p.update(items=[{"entry": {"id": f"e{i:04d}", "revision": 1}, "record": record_ref("entry-revision")} for i in range(1024)])
     result.append(("index-1024-items", "index-chunk", p))
@@ -286,6 +352,7 @@ def cases() -> list[Case]:
                 out.append(payload_case(f"P-variant-{label}-{slug}-extra", kind,
                                         replaced(p, path, {**value, "unexpected": 0})))
     out.extend(_relocated_chunk_cases(samples))
+    out.extend(history_cases(samples))
 
     def raw_case(ident: str, data: bytes, expected_kind: str = "row-origin", *, ref: dict[str, Any] | None = None) -> None:
         expected = codec_record(data, expected_kind, ref)
@@ -391,11 +458,11 @@ def cases() -> list[Case]:
     def golden(h: Harness) -> None:
         generation = genesis()
         data = canonical(envelope("generation", generation))
-        equal(len(data), 1125, "genesis byte count")
-        equal(sha(data), "6dce8f513ca3bdbde7829f286a3390197ffb042acfb5abfe8542e160b40f7ae8", "genesis address")
+        equal(len(data), 1124, "genesis byte count")
+        equal(sha(data), "df85dfbabba39368359ec48762e64f06f4c1cd8c2159cbc904234fa4616567f7", "genesis address")
         control = canonical(current(reference("generation", generation), 0))
         equal(len(control), 170, "CURRENT byte count")
-        equal(sha(control), "29109f09a8787570b5a50c1a7140fda55abdfd0c390bd2ab804c8b9d486e7b12", "CURRENT byte digest")
+        equal(sha(control), "9a570bc35535000c958788d4893d00a4b32c338e032c3d6eb23c8414008caf4e", "CURRENT byte digest")
         equal(sha(RAW), "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50", "binary control digest")
         equal(h.codec(["record", "generation", "--ref", sha(data), str(len(data))], data), {"ok": generation})
         equal(h.codec(["current"], control), {"ok": current(reference("generation", generation), 0)})
@@ -428,7 +495,7 @@ def oracle_controls() -> None:
         ref["bytes"] = 0
     equal(codec_record(canonical(envelope("delivery-receipt", zero_receipt)), "delivery-receipt"),
           {"ok": zero_receipt}, "A30 standalone BlobRef zero lengths preserve the exact payload; graph joins are separate")
-    equal(len(canonical(envelope("generation", genesis()))), 1125, "fixture width")
+    equal(len(canonical(envelope("generation", genesis()))), 1124, "fixture width")
     for code in list(range(128)) + [0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF, 0x2028, 0x2029, 0xFDD0]:
         value = chr(code)
         expected = json.dumps(value, ensure_ascii=False).replace(chr(127), "\\u007f").encode("utf-8")

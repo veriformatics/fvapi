@@ -3,10 +3,10 @@ import FvapiProof.Store.StartupSound
 import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.Prepare
 import Fvapi.Store.Apply
+import FvapiRef.Store.GraphBy
 
-open private Fvapi.Store.attemptHead Fvapi.Store.attemptHeadIdx Fvapi.Store.writeDirectory
-  from Fvapi.Store.Prepare
-open private Fvapi.Store.propose Fvapi.Store.typedProposal from Fvapi.Store.Apply
+open private Fvapi.Store.attemptHead Fvapi.Store.attemptHeadIdx from FvapiRef.Store.Prepare
+open private Fvapi.Store.propose Fvapi.Store.typedProposal from FvapiRef.Store.Apply
 
 /-! Store walks SW-N6a: the oracle chain at the frozen oracle = the frozen chain; with exact
 indexes the indexed construction checker and preparation = the frozen ones on every state that

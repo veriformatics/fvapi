@@ -159,12 +159,6 @@ def versionBindingsPartR (d j : Nat) (v : ModelTables.NameMap) (_ a b : Nat) : L
   ObserveWindow.flat v ObserveWindow.entryCount
     (ObserveWindow.entryPart (pendingBindingRow d j)) a (b - a)
 
-/-- A directory bucket's `directory_pending_bindings` rows `[a, b)` (`pendingBindingsPart`). -/
-def pendingBindingsPartR (d : Nat) (bucket : List (ModelTables.DirSlot × Nat)) (_ a b : Nat) :
-    List Row :=
-  ObserveWindow.flatL (histIndexed (pendingHist bucket)) (fun _ v => nameCount v)
-    (versionBindingsPartR d) a (b - a)
-
 /-- SW-N26s c2b: one reached version's `directory_pending_bindings` rows (`flatL`'s append arm at
 the version's first item `t.2.1`; window `[a, e)`). -/
 def versionAt (d a e : Nat) (t : Nat × Nat × ModelTables.NameMap) : List Row :=
@@ -324,11 +318,5 @@ def sectionRows (m : Option ModelIO.Machine) (acks : Hist Acknowledgment)
       | "files" => filesRows t r.live r.stable p k
       | "data" => dataRows t size r.live r.stable r.liveParts r.stableParts p k
       | _ => []
-
-/-- The first `n` rows' widths, summed (no list built). -/
-def widthSum : Nat → List Row → Nat
-  | 0, _ => 0
-  | _, [] => 0
-  | n + 1, r :: rs => r.width + widthSum n rs
 
 end Fvapi.Store.ObserveRows

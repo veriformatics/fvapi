@@ -9,12 +9,14 @@ and the projection pass it unchanged; the batch's edits are `sidecar_extend`. Ge
 (`sealGenesisLive_chunks`) + the seal step (`sealBatchChunks_exact`); parts maps equal up to refs
 (`SameItems`) carry the shape and projection. -/
 open private Fvapi.Store.checkpointChunks Fvapi.Store.refreshKindChunks
-  Fvapi.Store.refreshViewsChunks Fvapi.Store.finishLive Fvapi.Store.refreshKind
-  Fvapi.Store.refreshViews from Fvapi.Store.Seal
+  Fvapi.Store.refreshViewsChunks Fvapi.Store.refreshKind Fvapi.Store.refreshViews
+  from FvapiRef.Store.Seal
 
 namespace FvapiProof.Store.K2Seal
 
 open Fvapi.Store Std FvapiProof.Store.K2Tree FvapiProof.Store.K2Parts FvapiProof.Store.K2Index
+
+variable {hash : Fvapi.Store.Hash}
 
 section Same
 
@@ -275,7 +277,7 @@ theorem chunksExact_same {a b : IndexSidecar} {state : State} (exact : ChunksExa
 (the batch's edits, then crossings that record refs alone). -/
 theorem sealBatchChunks_exact {founder : String} {limits : Limits} {before : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat} {after : SealedRoot}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok after)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok after)
     (exact : ChunksExact before.chunks before.state) (grown : Grows before.state state)
     (valid : (FvapiSpec.StoreModel.toState state).Valid) :
     ChunksExact after.chunks after.state := by
@@ -454,8 +456,8 @@ theorem sealBatchChunks_quiet {founder : String} {limits : Limits} {before : Sea
       (state.authority.drop before.state.authority.length).length
       (tailBytes (eventValue candidate.address)
         (state.authority.drop before.state.authority.length))) :
-    sealBatchChunks founder limits before state candidate now =
-      (sealBatchSpine founder limits before state candidate now).map
+    sealBatchChunks founder hash limits before state candidate now =
+      (sealBatchSpine founder hash limits before state candidate now).map
         fun root => { root with chunks := before.chunks.extend before.state state } := by
   unfold sealBatchChunks sealBatchSpine
   dsimp only
@@ -564,13 +566,13 @@ theorem refreshViewsChunks_keeps {founder : String} {hash : Hash} {limits : Limi
 
 open FvapiProof.Store.LiveSeal FvapiProof.Store.N4Spine in
 /-- SW-N4's writer invariant survives the shipped seal (as `sealBatchSpine_inv`). -/
-theorem sealBatchChunks_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem sealBatchChunks_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
     {root : SealedRoot}
-    (inv : SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
-    SpineInv root := by
+    (inv : SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
+    SpineInv hash root := by
   obtain ⟨⟨validA, validR, validAn, validC⟩, storedA, storedR, storedAn, storedC⟩ := inv
   unfold sealBatchChunks at sealed
   dsimp only at sealed
@@ -608,11 +610,14 @@ theorem sealBatchChunks_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {fo
   · show LayoutValid sealedRoot.layout
     rw [layoutEq]
     exact ⟨s1.1, s2.1, s3.1, s4.1⟩
-  · show (w1 = true → HeadStored sealedRoot.state.founder sealedRoot.data
+  · show (w1 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
           sealedRoot.layout.authority) ∧
-      (w2 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.requests) ∧
-      (w3 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.answers) ∧
-      (w4 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.changes)
+      (w2 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.requests) ∧
+      (w3 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.answers) ∧
+      (w4 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.changes)
     rw [layoutEq, stateEq, ← founderEq]
     exact ⟨fun flagged => headStored_keeps (s1.2 flagged) k1end,
       fun flagged => headStored_keeps (s2.2 flagged) k2end,
@@ -737,7 +742,7 @@ theorem viewsTailExact_chunks {founder : String} {limits : Limits} {before root 
     (length : before.state.authority.toList.length = before.state.counters.operation)
     (grown : before.state.authority.toList <+: state.authority.toList)
     (counted : state.counters.operation = state.authority.toList.length)
-    (ran : sealBatchChunks founder limits before state candidate now = .ok root)
+    (ran : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (kind : IndexKind) :
     TailExact (eventValue candidate.address) root.state (root.layout.views.get kind) ∧
       (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
@@ -801,13 +806,13 @@ section Live
 open FvapiProof.Store.LiveSeal FvapiProof.Store.N4Spine in
 /-- `sealBatchLive_spec` for the shipped seal: the root keeps the candidate's bytes and its live
 set = the previous one advanced by the root walk (under the SW-N4 writer premises). -/
-theorem sealBatchChunks_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem sealBatchChunks_spec (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (inv : SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (inv : SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     Keeps candidate root.data ∧ ∃ fast found,
-      traverseLive sha256 root.data.observe before.live addressKeyBudget {}
+      traverseLive hash root.data.observe before.live addressKeyBudget {}
         [.enter (.record root.reference)] [] = (.ok fast, found) ∧
       root.live = before.live.advance found (some (objectKey (.record root.reference)))
         (some (objectKey (.record before.reference))) ∧
@@ -855,13 +860,13 @@ theorem sealBatchChunks_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {f
 
 open FvapiProof.Store.LiveSeal FvapiProof.Store.LiveExact in
 /-- SW-K1 `liveExact_seal` for the shipped seal. -/
-theorem exact_seal_chunks (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem exact_seal_chunks (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (exact : LiveExact sha256 before.data.observe before.live before.reference)
-    (inv : FvapiProof.Store.N4Spine.SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
-    LiveExact sha256 root.data.observe root.live root.reference := by
+    (exact : LiveExact hash before.data.observe before.live before.reference)
+    (inv : FvapiProof.Store.N4Spine.SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
+    LiveExact hash root.data.observe root.live root.reference := by
   obtain ⟨keepsRoot, fast, found, walked, liveEq, -⟩ :=
     sealBatchChunks_spec shape callerValid inv keeps sealed
   exact exact_of_walk exact keeps keepsRoot walked liveEq
@@ -870,7 +875,7 @@ open FvapiProof.Store.N6Index in
 /-- SW-N6a `sealBatchIdx_exact` for the shipped seal: its gens/rows sidecars stay exact. -/
 theorem sealBatchChunks_n6 {founder : String} {limits : Limits} {before : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat} {after : SealedRoot}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok after)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok after)
     (genExact : GenExact before.gens before.state) (rowExact : RowExact before.rows before.state)
     (grown : Extends before.state state) :
     GenExact after.gens after.state ∧ RowExact after.rows after.state := by

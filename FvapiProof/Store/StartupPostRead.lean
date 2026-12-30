@@ -1,6 +1,6 @@
 import FvapiProof.Store.StartupWrapper
 
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 namespace FvapiProof.Store.Startup
 
@@ -82,11 +82,11 @@ theorem run_invalid_postread (correct : ReconstructionExact) (hash : Hash) (limi
     after
 
 /-- Wrapper assembly only; ReconstructionExact remains an explicit proof obligation. -/
-theorem startup_exact_of_reconstruction (correct : ReconstructionExact) (base : PureSurface) :
-    StartupExactFor (bind base) := by
-  intro hash limits observed result trace limitsValid
-  change run hash limits observed = (result, trace) ↔
-    StartupOutcome hash limits observed result trace
+theorem run_exact (correct : ReconstructionExact) (hash : Hash) (limits : Limits)
+    (observed : StartupObservations) (result : Except ReadError State)
+    (trace : List StartupEvent) (limitsValid : limits.Valid) :
+    run hash limits observed = (result, trace) ↔
+      StartupOutcome hash limits observed result trace := by
   constructor
   · intro execution
     cases before : observed.beforeRead with
@@ -192,6 +192,9 @@ theorem startup_exact_of_reconstruction (correct : ReconstructionExact) (base : 
         adopted =>
       simpa only [adopted, Except.map] using run_valid_postread correct hash limits observed current
         generation root cache reads state limitsValid before control reference visited postread
+
+theorem startup_exact_of_reconstruction (correct : ReconstructionExact) (base : PureSurface) :
+    StartupExactFor (bind base) := run_exact correct
 
 #print axioms startup_exact_of_reconstruction
 #print axioms run_valid_postread

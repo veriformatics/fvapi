@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from TestsU4 import (
     cases_analysis,
     cases_catalog,
+    cases_certificates,
     cases_checkpoints,
     cases_source_envelope,
     cases_observation_bounds,
@@ -64,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 
 def inventory() -> list[Case]:
-    cases = [case for module in (cases_codec, cases_commands, cases_domains, cases_views, cases_analysis, cases_resources, cases_retention, cases_errata, cases_diagnostic, cases_epochs, cases_queue, cases_catalog, cases_history, cases_prefix, cases_preflight, cases_crash, cases_faults, cases_driver, cases_grammar, cases_receipt_time, cases_issue, cases_staging, cases_prepared_sources, cases_pin_retirement, cases_no_normal, cases_checkpoints, cases_descriptors, cases_drain, cases_actor_join, cases_transfer_ids, cases_observation_bounds, cases_source_envelope, cases_proposal_queue)
+    cases = [case for module in (cases_codec, cases_commands, cases_domains, cases_views, cases_analysis, cases_resources, cases_retention, cases_errata, cases_diagnostic, cases_epochs, cases_queue, cases_catalog, cases_history, cases_prefix, cases_preflight, cases_crash, cases_faults, cases_driver, cases_grammar, cases_receipt_time, cases_issue, cases_staging, cases_prepared_sources, cases_pin_retirement, cases_no_normal, cases_checkpoints, cases_descriptors, cases_drain, cases_actor_join, cases_transfer_ids, cases_observation_bounds, cases_source_envelope, cases_proposal_queue, cases_certificates)
              for case in module.cases()]
     ids = [case.ident for case in cases]
     check(len(ids) == len(set(ids)), "unique case ids")
@@ -85,7 +86,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.self_test:
         try:
-            for module in (cases_codec, cases_commands, cases_domains, cases_views, cases_analysis, cases_resources, cases_retention, cases_errata, cases_diagnostic, cases_epochs, cases_queue, cases_prefix, cases_preflight, cases_driver, cases_grammar, cases_receipt_time, cases_issue, cases_staging, cases_prepared_sources, cases_pin_retirement, cases_no_normal, cases_checkpoints, cases_descriptors, cases_drain, cases_actor_join, cases_transfer_ids, cases_observation_bounds, cases_source_envelope, cases_proposal_queue):
+            for module in (cases_codec, cases_commands, cases_domains, cases_views, cases_analysis, cases_resources, cases_retention, cases_errata, cases_diagnostic, cases_epochs, cases_queue, cases_prefix, cases_preflight, cases_driver, cases_grammar, cases_receipt_time, cases_issue, cases_staging, cases_prepared_sources, cases_pin_retirement, cases_no_normal, cases_checkpoints, cases_descriptors, cases_drain, cases_actor_join, cases_transfer_ids, cases_observation_bounds, cases_source_envelope, cases_proposal_queue, cases_certificates):
                 module.oracle_controls()
                 print(f"ORACLE {module.__name__} PASS")
             oracle_controls.run()

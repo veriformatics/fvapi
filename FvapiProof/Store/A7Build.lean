@@ -3,7 +3,7 @@ import FvapiProof.Store.A3Agrees
 import FvapiProof.Store.K7Demand
 
 open private Fvapi.Store.propose Fvapi.Store.typedProposal Fvapi.Store.proposalDemand
-  from Fvapi.Store.Apply
+  from FvapiRef.Store.Apply
 
 /-! Store walks SW-A7 (checkpoint 2): the shipped build's NEW-row `attempt_count` from the prestate
 overlay's attempt facts (`prepareRecordsA7`) = the frozen walk (`prepareRecordsIdx`) on every

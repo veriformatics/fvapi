@@ -6,6 +6,8 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
 
+variable {hash : Fvapi.Store.Hash}
+
 def RootAppendInvariant (old : Fvapi.Store.Directory) (block : Fvapi.Store.Block)
     (next : Fvapi.Store.Directory) : Prop :=
   next.RootValid ∧ next.stream = old.stream ∧ next.flatten = old.flatten ++ [block] ∧
@@ -15,7 +17,7 @@ def RootAppendInvariant (old : Fvapi.Store.Directory) (block : Fvapi.Store.Block
 
 theorem rootValidOfMinimal (directory : Fvapi.Store.Directory) (valid : directory.Valid)
     (first : directory.range.first = 1) (bounded : directory.blocks ≤ Fvapi.Store.maxNumber)
-    (minimal : directory.level = 0 ∨ 1024 ^ directory.level < directory.blocks) :
+    (minimal : directory.level = 0 ∨ 128 ^ directory.level < directory.blocks) :
     directory.RootValid := by
   refine ⟨valid, first, bounded, minimal, ?_⟩
   cases valid with
@@ -32,12 +34,12 @@ theorem rootValidOfMinimal (directory : Fvapi.Store.Directory) (valid : director
         have childCapacity := directoryCapacity child (childValid child (by simp))
         have height := (childShape child (by simp)).2
         have single : blocks = child.blocks := by simpa using blockCount
-        have bound : child.blocks ≤ 1024 ^ level := by
+        have bound : child.blocks ≤ 128 ^ level := by
           simpa only [Fvapi.Store.blockCapacity, height] using childCapacity
         rcases minimal with zero | above
         · change level = 0 at zero
           omega
-        · change 1024 ^ level < blocks at above
+        · change 128 ^ level < blocks at above
           omega
 
 theorem rootInvariantOfNode (old next : Fvapi.Store.Directory) (block : Fvapi.Store.Block)
@@ -45,7 +47,7 @@ theorem rootInvariantOfNode (old next : Fvapi.Store.Directory) (block : Fvapi.St
     (invariant : AppendNodeInvariant old block next none) : RootAppendInvariant old block next := by
   obtain ⟨nextValid, nextLevel, nextStream, nextFlatten, nextBlocks, nextFirst, nextLast,
     nextCount, _, shared⟩ := invariant
-  have minimal : next.level = 0 ∨ 1024 ^ next.level < next.blocks := by
+  have minimal : next.level = 0 ∨ 128 ^ next.level < next.blocks := by
     rcases valid.2.2.2.1 with zero | above
     · exact Or.inl (nextLevel.trans zero)
     · apply Or.inr
@@ -55,7 +57,7 @@ theorem rootInvariantOfNode (old next : Fvapi.Store.Directory) (block : Fvapi.St
     (nextFirst.trans valid.2.1) (by rw [nextBlocks]; exact blocksBound) minimal
   exact ⟨nextRoot, nextStream, nextFlatten, nextBlocks, nextFirst, nextLast, nextCount, shared⟩
 
-theorem splitRootInvariant (shape : Sha256Output32) (caller : String)
+theorem splitRootInvariant (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (old sibling : Fvapi.Store.Directory) (block : Fvapi.Store.Block)
     (valid : old.RootValid) (streamValid : old.stream.Valid)
@@ -64,10 +66,10 @@ theorem splitRootInvariant (shape : Sha256Output32) (caller : String)
     (first : block.range.first = old.range.last + 1)
     (invariant : AppendNodeInvariant old block old (some sibling)) :
     RootAppendInvariant old block
-      (Fvapi.Store.branch caller old.stream (old.level + 1) [old, sibling]) := by
+      (Fvapi.Store.branch caller hash old.stream (old.level + 1) [old, sibling]) := by
   obtain ⟨_, full, siblingValid, siblingLevel, siblingStream, siblingFlatten,
     siblingBlocks, siblingRange⟩ := invariant
-  have below := splitBelowFive old valid.1 blocksBound full
+  have below := splitBelowTop old valid.1 blocksBound full
   have childrenValid : ∀ child ∈ [old, sibling], child.Valid := by
     intro child member
     rcases List.mem_cons.mp member with same | member
@@ -97,7 +99,7 @@ theorem splitRootInvariant (shape : Sha256Output32) (caller : String)
   have packed : Fvapi.Store.PackedChildren [old, sibling] := by
     simpa [Fvapi.Store.PackedChildren] using full
   have nextCapacity : Fvapi.Store.blockCapacity (old.level + 1) =
-      Fvapi.Store.blockCapacity old.level * 1024 := by
+      Fvapi.Store.blockCapacity old.level * 128 := by
     simp only [Fvapi.Store.blockCapacity, Nat.pow_succ]
   have capacity : ([old, sibling].map Fvapi.Store.Directory.blocks).sum ≤
       Fvapi.Store.blockCapacity (old.level + 1) := by
@@ -106,7 +108,7 @@ theorem splitRootInvariant (shape : Sha256Output32) (caller : String)
     rw [nextCapacity, full]
     have positive := blockCapacityExceedsOne old.level
     omega
-  let proposed := Fvapi.Store.branch caller old.stream (old.level + 1) [old, sibling]
+  let proposed := Fvapi.Store.branch caller hash old.stream (old.level + 1) [old, sibling]
   have proposedValid : proposed.Valid := branchValid shape caller callerValid old.stream streamValid
     _ _ [old, sibling] (by omega) (by omega) (by simp) (by simp) childrenValid childrenShape ranges
     packed capacity (by simpa only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
@@ -119,9 +121,9 @@ theorem splitRootInvariant (shape : Sha256Output32) (caller : String)
       ⟨old.range.first, block.range.last, old.range.count + block.range.count⟩ := by
     change Fvapi.Store.summary [old.range, sibling.range] = _
     simp [Fvapi.Store.summary, siblingRange]
-  have minimal : proposed.level = 0 ∨ 1024 ^ proposed.level < proposed.blocks := by
+  have minimal : proposed.level = 0 ∨ 128 ^ proposed.level < proposed.blocks := by
     apply Or.inr
-    change 1024 ^ (old.level + 1) < proposed.blocks
+    change 128 ^ (old.level + 1) < proposed.blocks
     rw [proposedBlocks, full]
     exact Nat.lt_succ_self _
   have rootValid : proposed.RootValid := rootValidOfMinimal proposed proposedValid

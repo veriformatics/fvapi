@@ -371,7 +371,7 @@ theorem generation_bound : FvapiSpec.StoreCoherence.GenerationBound := by
   rw [generic.2.2.1]
   exact schema_length_bound _ value allowed schema
 
-theorem generation_bound_value : generationBound = 31335 := by decide
+theorem generation_bound_value : generationBound = 31334 := by decide
 
 #print axioms generation_bound
 #print axioms generation_bound_value

@@ -2,8 +2,8 @@ import FvapiProof.Store.SectionDelta
 import FvapiProof.Store.A3Seal
 import FvapiProof.Store.A1Points
 
-open private Fvapi.Store.finishLive from Fvapi.Store.Seal
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 /-! Store walks SW-A2 + SW-A1: a root's point sidecars are exact for its state — the origin +
 answer id sets hold exactly the ids of its origins and answers (their union = `allocatedHas`); the
@@ -14,6 +14,8 @@ NEW suffixes through the shipped seal `sealBatchPoints` (`sealBatchA3` + the ext
 namespace FvapiProof.Store.A2Points
 
 open Fvapi.Store FvapiProof.Store.SectionDelta
+
+variable {hash : Fvapi.Store.Hash}
 
 structure PointsExact (points : PointSidecars) (state : State) : Prop where
   originIds : ∀ id, points.originIds.contains id = state.origins.any (·.id == id)
@@ -139,7 +141,7 @@ theorem finishLive_points {founder : String} {hash : Hash} {state : State}
 
 /-- Genesis: no origins, no answers, empty sidecars. -/
 theorem genesis_points {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) :
     PointsExact root.points root.state := by
   have empty : root.points = {} := by
     unfold sealGenesisLive at sealed
@@ -187,8 +189,8 @@ theorem startup_points {hash : Hash} {limits : Limits} {current : Bytes}
 /-- The shipped seal = the A3 seal + the extended sidecars (G4's factory rewrite). -/
 theorem sealBatchPoints_eq (founder : String) (limits : Limits) (before : SealedRoot)
     (state : State) (candidate : CandidateData) (now : Nat) :
-    sealBatchPoints founder limits before state candidate now =
-      (sealBatchA3 founder limits before state candidate now).map fun root =>
+    sealBatchPoints founder hash limits before state candidate now =
+      (sealBatchA3 founder hash limits before state candidate now).map fun root =>
         { root with
           points := before.points.extend (StateDelta.of before.state state)
           basisIdx := (before.basisIdx.extend
@@ -198,8 +200,8 @@ theorem sealBatchPoints_eq (founder : String) (limits : Limits) (before : Sealed
 /-- A successful shipped seal = a successful A3 seal with the extended sidecars. -/
 theorem sealBatchPoints_ok {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchPoints founder limits before state candidate now = .ok root) :
-    ∃ a3, sealBatchA3 founder limits before state candidate now = .ok a3 ∧
+    (sealed : sealBatchPoints founder hash limits before state candidate now = .ok root) :
+    ∃ a3, sealBatchA3 founder hash limits before state candidate now = .ok a3 ∧
       root = { a3 with
         points := before.points.extend (StateDelta.of before.state state)
         basisIdx := (before.basisIdx.extend

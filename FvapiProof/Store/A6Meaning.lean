@@ -1,7 +1,7 @@
 import FvapiProof.Store.A7Build
 
 open private Fvapi.Store.propose Fvapi.Store.typedProposal Fvapi.Store.proposalDemand
-  from Fvapi.Store.Apply
+  from FvapiRef.Store.Apply
 
 /-! Store walks SW-A6 (`docs/contracts/U4A-storewalk.md` `| SW-A6 |`): the construction checker's
 NEW-root meaning over the serial step's delta (`meaningStep`, Fvapi/Store/GraphBy.lean) = the frozen

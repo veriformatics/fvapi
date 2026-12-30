@@ -3,7 +3,7 @@ import Fvapi.Store.ModelTables
 import Fvapi.Store.Handoff
 import Fvapi.Store.RuntimeError
 import Fvapi.Store.ModelFaults
-import Fvapi.Store.Startup
+import Fvapi.Store.Opening
 
 namespace Fvapi.Store.ModelIO
 
@@ -218,21 +218,6 @@ def freshParent : Persistence :=
   ⟨⟨[parent], []⟩, [⟨0, some parent, []⟩], [⟨0, [], []⟩],
     ⟨false, none, none, false, false⟩, 1, 0, 0⟩
 
-/-- The frozen list persistence: every method = the expression the interpreter used before the
-skeleton was shared (pinned to lane `1de98d5`). -/
-instance : ModelStore Persistence where
-  fresh := freshParent
-  inode p := p.live.inode
-  binding p := p.live.binding
-  step := Fvapi.Store.step
-  windowCount p := p.files.length + p.directories.length
-  liveBytes p := (p.live.inodes.map fun inode => inode.bytes.size).sum
-  source root p path := sourceFromImage root p.live path
-  root p := p.root
-  selector p := p.selector
-  withLock p lock := { p with lock }
-  withRoot p root := { p with root }
-
 /-- The keyed tables (SW-N22): `project` of every result = the list instance's result on `project`
 (`FvapiProof/Store/N22Machine.lean`). -/
 instance : ModelStore Tables where
@@ -249,7 +234,6 @@ instance : ModelStore Tables where
   withRoot := Tables.withRoot
 
 abbrev Machine := MachineOf Tables
-abbrev Failure := FailureOf Tables
 
 def fresh [ModelStore σ] (events bytes windows : Nat) (temporaries : List Entropy) : MachineOf σ :=
   { persistence := ModelStore.fresh, nextInode := 1, eventLimit := events, byteLimit := bytes,
@@ -826,11 +810,13 @@ private def callFailure [World σ] (machine : MachineOf σ) (call : Call) (callI
     | _ => pure ()
   if let some error := terminal then
     if name = "entropy" ∧ machine.collectingEntropy then
+      -- The run goes on: the next draw has all its retries (S16).
       machine := { machine with
         lastFact := some .unavailable
         entropyActive := none
         entropyPurpose := none
-        entropyOffset := 0 }
+        entropyOffset := 0
+        retries := 0 }
     else following := [.abort error]
     machine := { machine with faults := { machine.faults with armed := none } }
   return { machine with
@@ -1041,21 +1027,27 @@ private def action [World σ] (machine : MachineOf σ) (instruction : Instructio
     if !wholeRead machine found then
       let stage := if slot = "current" then CorruptStage.current else .length
       throw (.operation (.object (.corrupt stage)) machine)
-    let acquisition := match instruction with
-      | .captureCurrent => { acquisition with current := bytes }
-      | .captureObject key => { acquisition with
-          index := acquisition.index.insert key (.bytes bytes) }
-      | _ => acquisition
+    -- One owner: a table that the machine still names is copied whole at each object read
+    -- (half of an opening's CPU at 10,240 requests).
+    let machine := { machine with acquisition := none }
+    let ⟨limits, current, index, suspended⟩ := acquisition
+    let acquisition : Acquisition := match instruction with
+      | .captureCurrent => ⟨limits, bytes, index, suspended⟩
+      | .captureObject key => ⟨limits, current, index.insert key (.bytes bytes), suspended⟩
+      | _ => ⟨limits, current, index, suspended⟩
     return { machine with acquisition := some acquisition }
   | .startupNext =>
     let some acquisition := machine.acquisition |
       throw (.diagnostic "model_startup_acquisition" machine)
-    let acquired : ObjectKey → Option SourceRead := fun key => acquisition.index[key]?
-    -- startupBegin/startupResume = `startup` one demand at a time (startupBegin_sound): each
-    -- `.need` = the frozen traversal's next read, never another DFS; reconstruct runs once.
-    let step := match acquisition.suspended with
-      | some suspended => startupResume (World.hash σ) acquisition.limits acquired suspended
-      | none => startupBegin (World.hash σ) acquisition.limits acquisition.current acquired
+    -- One owner, as above: the suspended traversal's tables change in place.
+    let machine := { machine with acquisition := none }
+    let ⟨limits, current, index, suspended⟩ := acquisition
+    let acquired : ObjectKey → Option SourceRead := fun key => index[key]?
+    -- openingBegin/openingResume = the whole closure visit one demand at a time: each `.need` =
+    -- its next read, never another DFS; the reconstruction runs once.
+    let step := match suspended with
+      | some suspended => openingResume (World.hash σ) limits acquired suspended
+      | none => openingBegin (World.hash σ) limits current acquired
     match step with
     | .need key suspended =>
       let path := objectPath key
@@ -1070,7 +1062,7 @@ private def action [World σ] (machine : MachineOf σ) (instruction : Instructio
         calls [.close "selected", .close "read_shard"] ++ [.startupNext] ++ machine.program
       return { machine with
         program
-        acquisition := some { acquisition with suspended := some suspended } }
+        acquisition := some ⟨limits, current, index, some suspended⟩ }
     | .done (result, _) =>
       match result with
       | .error error => throw (.operation (.object error) machine)
@@ -1144,8 +1136,6 @@ def waits [World σ] (machine : MachineOf σ) : Bool :=
   World.external σ && match machine.program with
     | .execute _ _ _ _ :: _ => true
     | _ => false
-
-theorem waits_model [ModelStore σ] (machine : MachineOf σ) : waits machine = false := rfl
 
 /-- File factories, eight-candidate allocation, byte progress and 64-EINTR retry blocks
 have a finite input-derived expansion. Exhaustion is diagnostic, never a store success. -/

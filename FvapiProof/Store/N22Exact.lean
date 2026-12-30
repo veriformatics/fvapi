@@ -1,5 +1,8 @@
 import Fvapi.Store.ModelTables
 import FvapiProof.Store.SurfacePrivate
+import FvapiRef.Store.ModelTables
+import FvapiRef.Store.ModelTablesList
+import FvapiRef.Store.Persistence
 
 /-! Store walks SW-N22: the keyed tables refine the frozen lists (`Persistence`): lookups = the
 frozen first matches on `project`, each `step` = the frozen step on `project` (success state and
@@ -9,7 +12,8 @@ namespace FvapiProof.Store.N22Exact
 open Fvapi.Store Fvapi.Store.ModelTables Std
 open Fvapi.Store.ModelTables.Core (version bindingValue fileValue directoryValue)
 
-open private Fvapi.Store.directoryWindow Fvapi.Store.sealedDirectory from Fvapi.Store.Persistence
+open private Fvapi.Store.directoryWindow Fvapi.Store.sealedDirectory
+  from FvapiRef.Store.Persistence
 
 theorem find?_congr {α : Type} {p q : α → Bool} :
     ∀ {l : List α}, (∀ x ∈ l, p x = q x) → l.find? p = l.find? q

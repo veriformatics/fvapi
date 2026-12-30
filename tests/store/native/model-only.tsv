@@ -119,6 +119,7 @@ D-paged-pause-after.write-crash	cut
 D-paged-pause-before.write-continue	cut
 D-paged-pause-before.write-crash	cut
 D-pause-export-actual-CURRENT-not-installed-summary	cut
+I3-history-128-to-129-sealed-blocks-deep-seek	configure
 K-after.close-current_temp-stable	cut
 K-after.close-object_temp-stable	cut
 K-after.create_file-current_temp-stable	cut

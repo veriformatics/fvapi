@@ -1,7 +1,8 @@
+import FvapiRef.Store.ReadValues
 import FvapiProof.Store.SnapshotReadBridge
 import FvapiProof.Store.SnapshotPageBounds
 
-open private Fvapi.Store.optionalEqual Fvapi.Store.selectedRows from Fvapi.Store.Read
+open private Fvapi.Store.selectedRows from FvapiRef.Store.ReadValues
 
 namespace FvapiProof.Store.Snapshot
 

@@ -1,6 +1,6 @@
 import FvapiProof.Store.N26Build
 import FvapiProof.Store.SurfacePrivate
-import Fvapi.Store.ModelCapture
+import FvapiRef.Store.ModelCapture
 
 /-! Store walks SW-N26b (b1): the frozen eager observation sections (`ModelCapture.sections`)
 restated in closed form (`sections_some`, `sections_none`): each section's items as a list over the
@@ -12,7 +12,7 @@ namespace FvapiProof.Store.N26Sections
 open Fvapi.Json Fvapi.Store Fvapi.Store.DevTransfer
 open FvapiProof.Store.N26Size (sortedLive sortedFiles sortedDirs)
 
-open private Fvapi.Store.ModelCapture.image from Fvapi.Store.ModelCapture
+open private Fvapi.Store.ModelCapture.image from FvapiRef.Store.ModelCapture
 
 /-- The frozen capture's image item at file ordinal `n` (`ModelCapture.image` at
 `files.size + 1 = n`). -/

@@ -181,41 +181,12 @@ def a3Oracle (state : State) (ov : A3Overlay) : StateOracle :=
 
 def a3Source : OracleSource A3Overlay := ⟨a3Oracle, A3Overlay.observe⟩
 
-/-- The driver's construction checker: the K7 step checker with the `.attempts` positions read
-from `ov` (the decision's tentative overlay = the proposal's). -/
-def constructionValidA3 (gens : GenIndex) (base : State) (ov : A3Overlay) : ConstructionChecker :=
-  fun hash input proposal cache => constructionValidStepK
-    (expectedStreamGenerationBy ov.positions.first? (introducedGenerationIdx gens base proposal)
-      proposal) hash input proposal cache
-
-/-- SW-A6: the driver's construction checker = `constructionValidA3` with the NEW-root meaning over
-the serial step's delta + SW-A7's exact row encoder (count = the tentative overlay's attempt facts;
-`FvapiProof.Store.A6Meaning`). -/
-def constructionValidA6 (gens : GenIndex) (base : State) (ov : A3Overlay) : ConstructionChecker :=
-  fun hash input proposal cache => constructionValidA6K
-    (expectedStreamGenerationBy ov.positions.first? (introducedGenerationIdx gens base proposal)
-      proposal) (fun row => ov.points.facts.countAfter row) hash input proposal cache
-
-/-- SW-A1 P17: `deliveryBinding`'s per-entry predicate verbatim on the one entry the payload's exact
-`entry` tuple names (`entries` = the tentative overlay's entry map; identities are unique on a valid
-proposal, so the frozen `any` = this one entry; `FvapiProof.Store.A1Bind`). -/
+/-- SW-A1 P17: `deliveryBinding` on the one entry the payload's exact `entry` tuple names
+(`entries` = the tentative overlay's entry map; identities are unique on a valid proposal, so the
+frozen `any` = this one entry; `FvapiProof.Store.A1Bind`). -/
 def deliveryBindingA1 (entries : EntryKey → Option Entry) (world : World)
     (payload : Fvapi.Json.Value) : Bool :=
-  ((entryKeyOf? (field payload "entry")).bind entries).any fun entry =>
-    Decidable.decide (entryValue entry.identity = field payload "entry" ∧
-      textAt entry.payload "terms" = textAt payload "terms") &&
-    ((Decidable.decide (field payload "offered" = .arr [field entry.payload "archive"]) &&
-      (member payload "answer").all (fun reference =>
-        (world.recordAt reference).all (fun answer =>
-          Decidable.decide (textAt (field (field answer "result") "verification") "status" ≠
-            "kernel_certificate")))) ||
-      (member payload "answer").any (fun reference =>
-        recordCheck world reference fun answer =>
-          Decidable.decide (field (field answer "result") "entry" = field payload "entry" ∧
-            textAt (field (field answer "result") "verification") "status" =
-              "kernel_certificate" ∧
-            field payload "offered" = .arr [field entry.payload "archive",
-              field (field (field answer "result") "verification") "certificate"])))
+  ((entryKeyOf? (field payload "entry")).bind entries).any (receiptBinds world payload)
 
 /-- SW-A1: `crossRecordBy` with the delivery receipt's entry binding by key (`deliveryBindingA1`);
 the receipt's audit + answer checks and every other kind unchanged. -/
@@ -273,15 +244,6 @@ def constructionValidA1 (gens : GenIndex) (base : State) (ov : A3Overlay) : Cons
     (expectedStreamGenerationBy ov.positions.first? (introducedGenerationIdx gens base proposal)
       proposal) (fun row => ov.points.facts.countAfter row) (fun key => ov.points.entries.get? key)
       hash input proposal cache
-
-/-- The driver's build: `prepareRecordsIdx` with the old row + its attempt positions read from
-`ov` (the serial prestate's overlay). -/
-def prepareRecordsA3 (gens : GenIndex) (base : State) (founder : String) (hash : Hash)
-    (ov : A3Overlay) : State → CandidateData → State → Result → Except ReadError CandidateData :=
-  prepareRecordsBy (fun _ => latestRowA3 ov)
-    (fun state => expectedStreamGenerationBy ov.positions.first?
-      (introducedGenerationIdx gens base state) state)
-    (introducedGenerationIdx gens base) founder hash
 
 /-- SW-A7 build: `prepareRecordsA3` with each NEW row's `attempt_count` from the prestate overlay's
 attempt facts + its appended attempts (`AttemptFacts.countAfter`: 0 without attempts, else one

@@ -1,11 +1,11 @@
+import FvapiProof.Store.BuiltRecord
 import FvapiProof.Store.K2Seal
 
 open private Fvapi.Store.checkpointChunks Fvapi.Store.refreshKindChunks
-  Fvapi.Store.refreshViewsChunks Fvapi.Store.finishLive Fvapi.Store.appendItemsSpine
-  from Fvapi.Store.Seal
-open private Fvapi.Store.writeDirectory Fvapi.Store.writeSpine from Fvapi.Store.Prepare
-open private Fvapi.Store.insertObject Fvapi.Store.CandidateData.logical
-  Fvapi.Store.logicalAddress from Fvapi.Store.Candidates
+  Fvapi.Store.refreshViewsChunks Fvapi.Store.appendItemsSpine from FvapiRef.Store.Seal
+open private Fvapi.Store.writeSpine from FvapiRef.Store.Prepare
+open private Fvapi.Store.insertObject Fvapi.Store.CandidateData.logical Fvapi.Store.logicalAddress
+  from Fvapi.Store.Candidates
 
 /-! Store walks SW-K2 (clean refs): a sidecar part's recorded chunk ref (`Held`) names an
 index-chunk record whose key holds, in the root's data, the canonical bytes of the founder's chunk
@@ -18,6 +18,8 @@ namespace FvapiProof.Store.K2Clean
 
 open Fvapi.Store Std FvapiProof.Store.K2Tree FvapiProof.Store.K2Parts FvapiProof.Store.K2Index
   FvapiProof.Store.K2Seal FvapiProof.Store.LiveSeal
+
+variable {hash : Fvapi.Store.Hash}
 
 section Logical
 
@@ -55,6 +57,7 @@ theorem putRecord_logical {data after : CandidateData} {hash : Hash} {kind : Kin
     SameLogical data after := by
   unfold CandidateData.putRecord at stored
   dsimp only at stored
+  rw [BuiltRecord.decodeBuilt_eq] at stored
   split at stored
   next =>
     change (Except.error (.corrupt .reference) : Except ReadError (CandidateData × AnyRecordRef)) =
@@ -179,17 +182,17 @@ theorem writeSpine_rel (w : WriteRel R) (founder : String) (hash : Hash) :
 theorem prepareDirectory_rel (w : WriteRel R) {founder : String} {hash : Hash}
     {data after : CandidateData} {directory : Directory}
     (prepared : prepareDirectory founder hash data directory = .ok after) : R data after :=
-  writeDirectory_rel w founder hash 6 data directory after prepared
+  writeDirectory_rel w founder hash 8 data directory after prepared
 
 theorem prepareSpine_rel (w : WriteRel R) {founder : String} {hash : Hash}
     {data after : CandidateData} {directory : Directory}
     (prepared : prepareSpine founder hash data directory = .ok after) : R data after :=
-  writeSpine_rel w founder hash 6 data directory after prepared
+  writeSpine_rel w founder hash 8 data directory after prepared
 
 theorem appendItemsSpine_rel (w : WriteRel R) {founder : String} {generation : Nat}
     {initial : CandidateData} {old : Head} {stored : Bool} {values : List Fvapi.Json.Value}
     {data : CandidateData} {head : Head} {flag : Bool}
-    (ran : Fvapi.Store.appendItemsSpine founder generation initial old stored values =
+    (ran : Fvapi.Store.appendItemsSpine founder hash generation initial old stored values =
       .ok (data, head, flag)) : R initial data := by
   unfold Fvapi.Store.appendItemsSpine at ran
   dsimp only at ran
@@ -307,11 +310,11 @@ theorem finishLive_rel (w : WriteRel R) {founder : String} {hash : Hash} {state 
 /-- The shipped seal's four appends (premise-free form): the data they hand to the refresh. -/
 theorem sealBatchChunks_steps {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     ∃ (d4 : CandidateData) (authority : Head) (views : IndexViews) (side : IndexSidecar)
       (d5 : CandidateData),
       (∀ {R : CandidateData → CandidateData → Prop}, WriteRel R → R candidate d4) ∧
-      Fvapi.Store.refreshViewsChunks founder sha256 limits state authority d4 before.layout.views
+      Fvapi.Store.refreshViewsChunks founder hash limits state authority d4 before.layout.views
         (before.chunks.extend before.state state) (eventValue candidate.address)
         (state.authority.drop before.state.authority.length) = .ok (d5, views, side) ∧
       root.chunks = side ∧
@@ -345,7 +348,7 @@ theorem sealBatchChunks_steps {founder : String} {limits : Limits} {before root 
 /-- The shipped seal writes objects alone (any `WriteRel`, e.g. `Keeps`, `SameLogical`). -/
 theorem sealBatchChunks_rel (w : WriteRel R) {founder : String} {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     R candidate root.data := by
   obtain ⟨d4, authority, views, side, d5, first, refreshed, -, last, -⟩ :=
     sealBatchChunks_steps sealed
@@ -353,13 +356,13 @@ theorem sealBatchChunks_rel (w : WriteRel R) {founder : String} {limits : Limits
 
 theorem sealBatchChunks_logical {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     SameLogical candidate root.data :=
   sealBatchChunks_rel logicalRel sealed
 
 theorem sealBatchChunks_address {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     root.data.address = candidate.address :=
   (sameLogical_address (sealBatchChunks_logical sealed)).symm
 
@@ -771,13 +774,13 @@ keeping the base's bytes and bindings, and the sealed state's index items bound 
 candidate. -/
 theorem sealBatchChunks_clean {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (exact : ChunksExact before.chunks before.state) (grown : Grows before.state state)
     (valid : (FvapiSpec.StoreModel.toState state).Valid)
-    (clean : CleanRefs founder sha256 before.chunks before.data)
+    (clean : CleanRefs founder hash before.chunks before.data)
     (keeps : Keeps before.data candidate)
     (logical : LogicalKeeps before.data candidate) (bound : IndexBound state candidate) :
-    CleanRefs founder sha256 root.chunks root.data := by
+    CleanRefs founder hash root.chunks root.data := by
   obtain ⟨d4, authority, views, side, d5, first, refreshed, chunksIs, last, -⟩ :=
     sealBatchChunks_steps sealed
   have grown4 : Grown candidate d4 := first grownRel
@@ -785,7 +788,7 @@ theorem sealBatchChunks_clean {founder : String} {limits : Limits} {before root 
   have logical4 : LogicalKeeps before.data d4 :=
     logicalKeeps_trans logical (logicalKeeps_of_same grown4.2)
   have extExact := sidecar_extend grown valid (fun kind => exact kind)
-  have clean4 : CleanRefs founder sha256 (before.chunks.extend before.state state) d4 := by
+  have clean4 : CleanRefs founder hash (before.chunks.extend before.state state) d4 := by
     intro kind k p found
     rcases kept_sidecar before.chunks before.state state kind k p found with none | ⟨k', old⟩
     · intro r refIs
@@ -1004,7 +1007,7 @@ theorem checkpointChunks_spec {founder : String} {hash : Hash} {state : State}
     (ran : Fvapi.Store.checkpointChunks founder hash state authority initial kind chunks =
       .ok (sealed, reference, out)) :
     (∀ e ∈ out.parts.toList, e.2.ref.isSome) ∧ ∃ head,
-      buildDirectory founder (.checkpoint kind) (blocksOf kind 0 out.parts.toList) = .ok head ∧
+      buildDirectory founder hash (.checkpoint kind) (blocksOf kind 0 out.parts.toList) = .ok head ∧
       (∀ d, head.root = some d → FvapiProof.Store.N4Spine.NodeStored founder hash sealed d) ∧
       reference = FvapiProof.Store.N4Spine.recordRef hash .indexCheckpoint
         (checkpointValue founder kind state authority head) ∧
@@ -1070,7 +1073,7 @@ theorem checkpointChunks_spec {founder : String} {hash : Hash} {state : State}
       rw [rootSome] at rootSome'
       obtain rfl := Option.some.inj rootSome'
       exact FvapiProof.Store.N4Spine.nodeStored_keeps (putRecord_keeps put)
-        (FvapiProof.Store.N4Spine.writeDirectory_stored 6 _ _ _ prepared)
+        (FvapiProof.Store.N4Spine.writeDirectory_stored 8 _ _ _ prepared)
 
 end Checkpoint
 
@@ -1181,7 +1184,7 @@ recorded), its directory built over them with every node stored, its source = th
 operation + the root's authority head. -/
 theorem sealBatchChunks_crossing {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (kind : IndexKind)
     (crossed : Crosses limits (before.layout.views.get kind)
       (state.authority.drop before.state.authority.length).length
@@ -1189,10 +1192,10 @@ theorem sealBatchChunks_crossing {founder : String} {limits : Limits} {before ro
         (state.authority.drop before.state.authority.length))) :
     ∃ c head, root.layout.views.get kind = ⟨some c, state.counters.operation, 0, 0⟩ ∧
       (∀ e ∈ (root.chunks.get kind).parts.toList, e.2.ref.isSome) ∧
-      buildDirectory founder (.checkpoint kind)
+      buildDirectory founder hash (.checkpoint kind)
         (blocksOf kind 0 (root.chunks.get kind).parts.toList) = .ok head ∧
-      (∀ d, head.root = some d → FvapiProof.Store.N4Spine.NodeStored founder sha256 root.data d) ∧
-      c = FvapiProof.Store.N4Spine.recordRef sha256 .indexCheckpoint
+      (∀ d, head.root = some d → FvapiProof.Store.N4Spine.NodeStored founder hash root.data d) ∧
+      c = FvapiProof.Store.N4Spine.recordRef hash .indexCheckpoint
         (checkpointValue founder kind state root.layout.authority head) ∧
       root.data.observe (objectKey (.record c)) = .bytes (encodeRecord .indexCheckpoint
         (checkpointValue founder kind state root.layout.authority head)) := by
@@ -1230,10 +1233,10 @@ items through the root's own bindings (no hash-injectivity premise); the parts a
 `index`. Premises = `sealBatchChunks_clean`'s. -/
 theorem sealBatchChunks_checkpoint {founder : String} {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root)
     (exact : ChunksExact before.chunks before.state) (grown : Grows before.state state)
     (valid : (FvapiSpec.StoreModel.toState state).Valid)
-    (clean : CleanRefs founder sha256 before.chunks before.data)
+    (clean : CleanRefs founder hash before.chunks before.data)
     (keeps : Keeps before.data candidate)
     (logical : LogicalKeeps before.data candidate) (bound : IndexBound state candidate)
     (kind : IndexKind)
@@ -1242,15 +1245,15 @@ theorem sealBatchChunks_checkpoint {founder : String} {limits : Limits}
       (tailBytes (eventValue candidate.address)
         (state.authority.drop before.state.authority.length))) :
     ∃ c head, root.layout.views.get kind = ⟨some c, state.counters.operation, 0, 0⟩ ∧
-      buildDirectory founder (.checkpoint kind)
+      buildDirectory founder hash (.checkpoint kind)
         (blocksOf kind 0 (root.chunks.get kind).parts.toList) = .ok head ∧
-      (∀ d, head.root = some d → FvapiProof.Store.N4Spine.NodeStored founder sha256 root.data d) ∧
-      c = FvapiProof.Store.N4Spine.recordRef sha256 .indexCheckpoint
+      (∀ d, head.root = some d → FvapiProof.Store.N4Spine.NodeStored founder hash root.data d) ∧
+      c = FvapiProof.Store.N4Spine.recordRef hash .indexCheckpoint
         (checkpointValue founder kind state root.layout.authority head) ∧
       root.data.observe (objectKey (.record c)) = .bytes (encodeRecord .indexCheckpoint
         (checkpointValue founder kind state root.layout.authority head)) ∧
       (∀ e ∈ (root.chunks.get kind).parts.toList, ∃ r, e.2.ref = some r ∧
-        r = FvapiProof.Store.N4Spine.recordRef sha256 .indexChunk
+        r = FvapiProof.Store.N4Spine.recordRef hash .indexChunk
           (chunkValue founder kind root.data.address e.2.items) ∧ r.Valid ∧
         root.data.observe (objectKey (.record r)) =
           .bytes (encodeRecord .indexChunk (chunkValue founder kind root.data.address e.2.items))) ∧
@@ -1280,23 +1283,23 @@ theorem sealBatchChunks_refines {founder : String} {limits : Limits} {before : S
         (state.authority.drop before.state.authority.length).length
         (tailBytes (eventValue candidate.address)
           (state.authority.drop before.state.authority.length))) →
-      sealBatchChunks founder limits before state candidate now =
-        (sealBatchSpine founder limits before state candidate now).map
+      sealBatchChunks founder hash limits before state candidate now =
+        (sealBatchSpine founder hash limits before state candidate now).map
           fun root => { root with chunks := before.chunks.extend before.state state }) ∧
-    ∀ root, sealBatchChunks founder limits before state candidate now = .ok root →
+    ∀ root, sealBatchChunks founder hash limits before state candidate now = .ok root →
       ChunksExact before.chunks before.state → Grows before.state state →
       (FvapiSpec.StoreModel.toState state).Valid →
-      CleanRefs founder sha256 before.chunks before.data → Keeps before.data candidate →
+      CleanRefs founder hash before.chunks before.data → Keeps before.data candidate →
       LogicalKeeps before.data candidate → IndexBound state candidate →
-      ChunksExact root.chunks root.state ∧ CleanRefs founder sha256 root.chunks root.data ∧
+      ChunksExact root.chunks root.state ∧ CleanRefs founder hash root.chunks root.data ∧
       ∀ kind, Crosses limits (before.layout.views.get kind)
           (state.authority.drop before.state.authority.length).length
           (tailBytes (eventValue candidate.address)
             (state.authority.drop before.state.authority.length)) →
         ∃ c head, root.layout.views.get kind = ⟨some c, state.counters.operation, 0, 0⟩ ∧
-          buildDirectory founder (.checkpoint kind)
+          buildDirectory founder hash (.checkpoint kind)
             (blocksOf kind 0 (root.chunks.get kind).parts.toList) = .ok head ∧
-          c = FvapiProof.Store.N4Spine.recordRef sha256 .indexCheckpoint
+          c = FvapiProof.Store.N4Spine.recordRef hash .indexCheckpoint
             (checkpointValue founder kind state root.layout.authority head) := by
   refine ⟨sealBatchChunks_quiet, fun root sealed exact grown valid clean keeps logical bound =>
     ⟨sealBatchChunks_exact sealed exact grown valid,

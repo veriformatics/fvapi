@@ -1,4 +1,5 @@
 import Std
+import Fvapi.Json.Ascii
 
 /-! The store's libc calls as data (tables Syscalls-v1 S00–S16). What each may answer, and what it
 leaves on the disk: `FvapiSpec/StoreNative.lean`; performed one at a time by
@@ -9,8 +10,21 @@ namespace Fvapi.Sys.Files
 def Component (name : String) : Prop :=
   name ≠ "" ∧ name ≠ "." ∧ name ≠ ".." ∧ '/' ∉ name.toList ∧ '\x00' ∉ name.toList
 
-instance (name : String) : Decidable (Component name) := by
+instance componentDecidable (name : String) : Decidable (Component name) := by
   unfold Component; infer_instance
+
+/-- Over the name's bytes: it is asked for each file that is opened. -/
+def componentBytesDecidable (name : String) : Decidable (Component name) :=
+  decidable_of_iff (name ≠ "" ∧ name ≠ "." ∧ name ≠ ".." ∧
+      Fvapi.Json.without '/'.toUInt8 '\x00'.toUInt8 name = true) (by
+    rw [show Fvapi.Json.without '/'.toUInt8 '\x00'.toUInt8 name = true ↔ _ from
+      Fvapi.Json.without_eq '/' '\x00' (by decide) (by decide) name]
+    rfl)
+
+@[csimp] theorem componentDecidable_eq_bytes :
+    @componentDecidable = @componentBytesDecidable := by
+  funext name
+  exact Subsingleton.elim _ _
 
 /-- A store's root: a parent that whoever runs the store vouches for + one name in it. -/
 structure RootPath where

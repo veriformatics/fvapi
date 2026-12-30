@@ -245,10 +245,115 @@ theorem push_append_ofList (acc : String) (c : Char) (cs : List Char) :
   apply String.toList_inj.mp
   simp [List.append_assoc]
 
+/-- The text of a run of plain bytes. -/
+private def runText (b : ByteArray) (i : Nat) : String :=
+  String.ofByteArray (b.extract i (plainEnd b i)) (plainEnd_valid b i)
+
+private theorem parseStr_run {b : ByteArray} {i : Nat} (h : i < b.size) (p : plain b[i] = true)
+    (acc : String) : parseStr b i acc = parseStr b (plainEnd b i) (acc ++ runText b i) := by
+  have marks : (b[i] == 0x22) = false ∧ (b[i] == 0x5C) = false := by
+    simpa [plain, and_assoc] using (by simpa [plain, and_assoc] using p : _ ∧ _ ∧ _ ∧ _).2.2
+  rw [parseStr]
+  simp only [h, ↓reduceDIte, marks.1, marks.2, Bool.false_eq_true, ↓reduceIte, p]
+  congr 1
+  split
+  · rename_i empty
+    rw [String.isEmpty_iff.mp empty, String.empty_append]
+    rfl
+  · rfl
+
+private theorem runText_step {b : ByteArray} {i : Nat} (h : i < b.size)
+    (p : plain b[i] = true) (acc : String) :
+    acc ++ runText b i = acc.push (Char.ofUInt8 b[i]) ++ runText b (i + 1) := by
+  rw [String.push_eq_append, String.append_assoc]
+  congr 1
+  apply String.toByteArray_inj.mp
+  rw [String.toByteArray_append, String.toByteArray_singleton, plain_encode p]
+  change b.extract i (plainEnd b i) = _ ++ b.extract (i + 1) (plainEnd b (i + 1))
+  rw [plainEnd_step h p]
+  exact extract_one h (plainEnd_ge b (i + 1))
+
+/-- One scalar at a time: what the run copies come to. -/
+theorem parseStr_raw {b : ByteArray} {i : Nat} (h : i < b.size) (acc : String)
+    (quote : b[i] ≠ 0x22) (slash : b[i] ≠ 0x5C) (control : ¬ b[i] < 0x20) :
+    parseStr b i acc =
+      match b.utf8DecodeChar? i with
+      | some c => parseStr b (i + c.utf8Size) (acc.push c)
+      | none => none := by
+  by_cases p : plain b[i] = true
+  · have code : String.utf8EncodeChar (Char.ofUInt8 b[i]) = [b[i]] := by
+      have same := congrArg (fun a : ByteArray => a.data.toList) (plain_encode p)
+      simpa [List.utf8Encode_singleton] using same
+    have one : (Char.ofUInt8 b[i]).utf8Size = 1 := by
+      rw [← String.length_utf8EncodeChar, code]
+      rfl
+    have found : b.utf8DecodeChar? i = some (Char.ofUInt8 b[i]) := by
+      rw [utf8DecodeChar_iff, code, one]
+      exact bytesAt_cons h
+    rw [found]
+    dsimp only
+    rw [one, parseStr_run h p, runText_step h p, plainEnd_step h p]
+    by_cases more : ∃ next : i + 1 < b.size, plain b[i + 1] = true
+    · obtain ⟨next, p'⟩ := more
+      rw [parseStr_run next p']
+    · have stop : plainEnd b (i + 1) = i + 1 := by
+        rw [plainEnd]
+        split
+        · rename_i next
+          rw [ite_eq_right_iff.mpr fun p' => absurd ⟨next, p'⟩ more]
+        · rfl
+      have empty : runText b (i + 1) = "" := by
+        apply String.toByteArray_inj.mp
+        change b.extract (i + 1) (plainEnd b (i + 1)) = _
+        rw [stop]
+        simp
+      rw [empty, String.append_empty, stop]
+  · conv => lhs; rw [parseStr]
+    simp only [h, ↓reduceDIte, beq_eq_false_iff_ne.mpr quote, beq_eq_false_iff_ne.mpr slash,
+      Bool.false_eq_true, ↓reduceIte, p, control]
+    split <;> rename_i found <;> simp only [found]
+
+/-- `parseStr` one scalar at a time: its text without the run copies. -/
+theorem parseStr_step (b : ByteArray) (i : Nat) (acc : String) :
+    parseStr b i acc =
+      if h : i < b.size then
+        if b[i] == 0x22 then some (acc, i + 1)
+        else if b[i] == 0x5C then
+          match escape b (i + 1) with
+          | some (c, j) => parseStr b j (acc.push c)
+          | none => none
+        else if b[i] < 0x20 then none
+        else match b.utf8DecodeChar? i with
+          | some c => parseStr b (i + c.utf8Size) (acc.push c)
+          | none => none
+      else none := by
+  by_cases h : i < b.size
+  · simp only [h, ↓reduceDIte]
+    by_cases quote : (b[i] == 0x22) = true
+    · rw [parseStr]
+      simp only [h, ↓reduceDIte, quote, ↓reduceIte]
+    · by_cases slash : (b[i] == 0x5C) = true
+      · rw [parseStr]
+        simp only [h, ↓reduceDIte, quote, slash, Bool.false_eq_true, ↓reduceIte]
+        split <;> rename_i found <;> simp only [found]
+      · simp only [quote, slash, Bool.false_eq_true, ↓reduceIte]
+        by_cases low : b[i] < 0x20
+        · have rough : plain b[i] = false := by
+            have : ¬ 0x20 ≤ b[i] := UInt8.not_le.mpr low
+            simp [plain, this]
+          rw [parseStr]
+          simp only [h, ↓reduceDIte, quote, slash, rough, low, Bool.false_eq_true, ↓reduceIte]
+        · rw [parseStr_raw h acc (fun same => quote (beq_iff_eq.mpr same))
+            (fun same => slash (beq_iff_eq.mpr same)) low]
+          simp only [low, ↓reduceIte]
+  · rw [parseStr]
+    simp only [h, ↓reduceDIte]
+
 theorem parseStr_sound {b : ByteArray} {i j : Nat} {acc s : String}
     (h : parseStr b i acc = some (s, j)) :
     ∃ chs, FvapiSpec.Json.StrBody (bytesAt b i) chs (bytesAt b j) ∧
       s = acc ++ String.ofList chs ∧ i < j ∧ j ≤ b.size := by
+  have whole := h
   rw [parseStr] at h
   by_cases hi : i < b.size
   · simp only [hi, dite_true] at h
@@ -273,8 +378,16 @@ theorem parseStr_sound {b : ByteArray} {i j : Nat} {acc s : String}
           · have := escape_lt he
             omega
         · contradiction
-      · simp [hq, hb] at h
-        rcases h with ⟨hge, h⟩
+      · have low : ¬ b[i] < 0x20 := by
+          intro low
+          have : plain b[i] = false := by
+            have : ¬ 0x20 ≤ b[i] := UInt8.not_le.mpr low
+            simp [plain, this]
+          simp [hq, hb, this, low] at h
+        have hge : 0x20 ≤ b[i] := UInt8.not_lt.mp low
+        rw [parseStr_raw hi acc (fun same => hq (beq_iff_eq.mpr same))
+          (fun same => hb (beq_iff_eq.mpr same)) low] at whole
+        replace h := whole
         split at h
         · rename_i c hd
           have hstep := c.utf8Size_pos
@@ -331,9 +444,7 @@ theorem parseStr_complete {b : ByteArray} {i : Nat} {rest : List UInt8} {chs : L
     have hstep := c.utf8Size_pos
     rcases parseStr_complete ht (acc.push c) with ⟨j, hp, hr⟩
     refine ⟨j, ?_, hr⟩
-    rw [parseStr]
-    simp only [hi, dite_true, beq_eq_false_iff_ne.mpr hsafe.1,
-      beq_eq_false_iff_ne.mpr hsafe.2, Bool.false_eq_true, ite_false, hn]
+    rw [parseStr_raw hi acc hsafe.1 hsafe.2 hn]
     split
     · rename_i c' hd'
       have hec : c' = c := Option.some.inj (hd'.symm.trans hd)

@@ -98,8 +98,8 @@ def comparator():
         return 2
     result = subprocess.run([CONFIG["real_lake"], *argv], check=False)
     event(role="comparator-result", rc=result.returncode)
-    if result.returncode == 0 and mode == "change-solution":
-        change(solution)
+    if result.returncode == 0 and mode in {"change-challenge", "change-solution"}:
+        change(challenge if mode == "change-challenge" else solution)
     return result.returncode
 
 

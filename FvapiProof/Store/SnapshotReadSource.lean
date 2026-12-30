@@ -2,7 +2,7 @@ import FvapiProof.Store.SnapshotReadRecord
 import FvapiProof.Store.TraversalWorld
 import FvapiProof.Store.TraversalComplete
 
-open private Fvapi.Store.snapshotSource from Fvapi.Store.Collections
+open private Fvapi.Store.snapshotSource from FvapiRef.Store.Collections
 
 namespace FvapiProof.Store.Snapshot
 

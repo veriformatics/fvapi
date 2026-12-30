@@ -7,12 +7,14 @@ instance : Hashable ObjectKey :=
   ⟨fun key => mixHash (hash (key.space == .record)) (hash key.digest.hex)⟩
 
 /-- `traverse`'s ReadCache, indexed: `entries` in insertion order, `index` = key → position of
-its (unique) entry, `shades` = key → shade. The reference list's linear `cached`, whole-list
-`blacken` map and `cache ++ [entry]` made a whole-closure visit (the per-batch seal) O(m²). -/
+its (unique) entry, `shades` = key → shade, `checked` = key → the reference of a further name, read
++ found good (`recheck`). The reference list's linear `cached`, whole-list `blacken` map and
+`cache ++ [entry]` made a whole-closure visit (the per-batch seal) O(m²). -/
 structure FastCache where
   entries : Array (ObjectKey × Bytes) := #[]
   index : Std.HashMap ObjectKey Nat := {}
   shades : Std.HashMap ObjectKey Shade := {}
+  checked : Std.HashMap ObjectKey ObjectRef := {}
 
 def FastCache.entry (cache : FastCache) (key : ObjectKey) (bytes : Bytes) : CacheEntry :=
   ⟨key, bytes, cache.shades.getD key .gray⟩
@@ -24,25 +26,48 @@ def FastCache.find? (cache : FastCache) (key : ObjectKey) : Option CacheEntry :=
   cache.index[key]?.bind fun position =>
     cache.entries[position]?.map fun (key, bytes) => cache.entry key bytes
 
+/-- Fields taken out before the insert: a table that the old cache still holds is copied whole. -/
 def FastCache.blacken (cache : FastCache) (key : ObjectKey) : FastCache :=
-  { cache with shades := cache.shades.insert key .black }
+  let ⟨entries, index, shades, checked⟩ := cache
+  ⟨entries, index, shades.insert key .black, checked⟩
+
+theorem FastCache.blacken_eq (cache : FastCache) (key : ObjectKey) :
+    cache.blacken key = { cache with shades := cache.shades.insert key .black } := by
+  cases cache
+  rfl
 
 /-- Position read before the push: `size` evaluated after it kept the old array alive, so every
 push copied the whole array (profiled at 131k objects: ≈ 40 % of a pure batch). -/
 def FastCache.push (cache : FastCache) (key : ObjectKey) (bytes : Bytes) : FastCache :=
-  let ⟨entries, index, shades⟩ := cache
+  let ⟨entries, index, shades, checked⟩ := cache
   let position := entries.size
   { entries := entries.push (key, bytes)
     index := index.insert key position
-    shades := shades.insert key .gray }
+    shades := shades.insert key .gray
+    checked }
 
 theorem FastCache.push_eq (cache : FastCache) (key : ObjectKey) (bytes : Bytes) :
     cache.push key bytes =
       { entries := cache.entries.push (key, bytes)
         index := cache.index.insert key cache.entries.size
-        shades := cache.shades.insert key .gray } := by
+        shades := cache.shades.insert key .gray
+        checked := cache.checked } := by
   cases cache
   rfl
+
+/-- `readObject` where a name leads to an object that the walk holds: once for a reference, however
+many names there are. Every name cost the object's hash + decoding again: an export under the 256
+targets of one admission, 256 times in each walk of it. -/
+def FastCache.recheck (cache : FastCache) (hash : Hash) (reference : ObjectRef) (bytes : Bytes) :
+    Except ReadError FastCache :=
+  let key := objectKey reference
+  if cache.checked[key]? = some reference then .ok cache
+  else
+    match readObject hash reference (.bytes bytes) with
+    | .error error => .error error
+    | .ok _ =>
+      let ⟨entries, index, shades, checked⟩ := cache
+      .ok ⟨entries, index, shades, checked.insert key reference⟩
 
 /-- `traverse` over the indexed cache: the same recursion, tasks, reads and errors. -/
 def traverseFast (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
@@ -57,9 +82,9 @@ def traverseFast (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
       let key := objectKey reference
       match cache.find? key with
       | some entry =>
-        match readObject hash reference (.bytes entry.bytes) with
+        match cache.recheck hash reference entry.bytes with
         | .error error => (.error error, readsRev.reverse)
-        | .ok _ =>
+        | .ok cache =>
           if entry.shade = .gray then (.error (.corrupt .graph), readsRev.reverse)
           else traverseFast hash observed fuel cache rest readsRev
       | none =>
@@ -89,22 +114,25 @@ def visitListFast (hash : Hash) (observed : ObjectObservations) (cache : ReadCac
     (result.map FastCache.toList, reads)
   | _ => traverse hash observed addressKeyBudget cache (references.map VisitTask.enter) []
 
-
 /-- `fast` represents the reference list `cache`: same entries + shades in order, unique keys,
-exact index. -/
-structure FastCache.Represents (fast : FastCache) (cache : ReadCache) : Prop where
+exact index, every checked reference good over its entry's bytes. -/
+structure FastCache.Represents (hash : Hash) (fast : FastCache) (cache : ReadCache) : Prop where
   list : fast.toList = cache
   nodup : (fast.entries.toList.map Prod.fst).Nodup
   index : ∀ key position, fast.index[key]? = some position ↔
     ∃ h : position < fast.entries.size, fast.entries[position].1 = key
+  checked : ∀ key reference, fast.checked[key]? = some reference → ∃ entry value,
+    cached cache key = some entry ∧ readObject hash reference (.bytes entry.bytes) = .ok value
 
-theorem FastCache.represents_empty : FastCache.Represents {} [] where
+theorem FastCache.represents_empty {hash : Hash} : FastCache.Represents hash {} [] where
   list := rfl
   nodup := by simp
   index := by simp
+  checked := by simp
 
-theorem FastCache.find?_eq {fast : FastCache} {cache : ReadCache}
-    (rep : fast.Represents cache) (key : ObjectKey) : fast.find? key = cached cache key := by
+theorem FastCache.find?_eq {hash : Hash} {fast : FastCache} {cache : ReadCache}
+    (rep : fast.Represents hash cache) (key : ObjectKey) :
+    fast.find? key = cached cache key := by
   rw [← rep.list]
   unfold FastCache.find? cached FastCache.toList
   rw [List.find?_map]
@@ -137,12 +165,20 @@ theorem FastCache.find?_eq {fast : FastCache} {cache : ReadCache}
       exact distinct (by simpa using equal)
     simp [first, h]
 
-theorem FastCache.blacken_represents {fast : FastCache} {cache : ReadCache}
-    (rep : fast.Represents cache) (key : ObjectKey) :
-    (fast.blacken key).Represents (Fvapi.Store.blacken cache key) where
+theorem cached_blacken (cache : ReadCache) (key other : ObjectKey) :
+    cached (blacken cache key) other = (cached cache other).map fun item =>
+      if item.key = key then { item with shade := .black } else item := by
+  unfold cached blacken
+  rw [List.find?_map]
+  refine congrArg (fun test => (cache.find? test).map _) (funext fun item => ?_)
+  by_cases same : item.key = key <;> simp [same]
+
+theorem FastCache.blacken_represents {hash : Hash} {fast : FastCache} {cache : ReadCache}
+    (rep : fast.Represents hash cache) (key : ObjectKey) :
+    (fast.blacken key).Represents hash (Fvapi.Store.blacken cache key) where
   list := by
-    rw [← rep.list]
-    unfold FastCache.blacken FastCache.toList Fvapi.Store.blacken FastCache.entry
+    rw [← rep.list, FastCache.blacken_eq]
+    unfold FastCache.toList Fvapi.Store.blacken FastCache.entry
     simp only [List.map_map]
     apply List.map_congr_left
     intro pair _
@@ -151,17 +187,23 @@ theorem FastCache.blacken_represents {fast : FastCache} {cache : ReadCache}
     · simp [same, Std.HashMap.getD_insert, Ne.symm same]
   nodup := rep.nodup
   index := rep.index
+  checked other reference seen := by
+    obtain ⟨entry, value, found, good⟩ := rep.checked other reference seen
+    rw [cached_blacken, found]
+    refine ⟨_, value, rfl, ?_⟩
+    by_cases same : entry.key = key <;> simpa only [same, ↓reduceIte] using good
 
-theorem FastCache.push_represents {fast : FastCache} {cache : ReadCache}
-    (rep : fast.Represents cache) {key : ObjectKey} (absent : cached cache key = none)
-    (bytes : Bytes) : (fast.push key bytes).Represents (cache ++ [⟨key, bytes, .gray⟩]) := by
+theorem FastCache.push_represents {hash : Hash} {fast : FastCache} {cache : ReadCache}
+    (rep : fast.Represents hash cache) {key : ObjectKey} (absent : cached cache key = none)
+    (bytes : Bytes) :
+    (fast.push key bytes).Represents hash (cache ++ [⟨key, bytes, .gray⟩]) := by
   have missing : ∀ (position : Nat) (h : position < fast.entries.size),
       fast.entries[position].1 ≠ key := by
     intro position h same
     rw [← FastCache.find?_eq rep] at absent
     have hidx := (rep.index key position).mpr ⟨h, same⟩
     simp [FastCache.find?, hidx, h] at absent
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · rw [← rep.list]
     rw [FastCache.push_eq]
     unfold FastCache.toList FastCache.entry
@@ -208,11 +250,45 @@ theorem FastCache.push_represents {fast : FastCache} {cache : ReadCache}
         · have inside : position < fast.entries.size := by omega
           rw [Array.getElem_push_lt inside] at entry
           exact ⟨inside, entry⟩
+  · intro other reference seen
+    rw [FastCache.push_eq] at seen
+    obtain ⟨entry, value, found, good⟩ := rep.checked other reference seen
+    refine ⟨entry, value, ?_, good⟩
+    unfold cached at found ⊢
+    rw [List.find?_append, found]
+    rfl
+
+/-- A further name: `readObject`'s error, or its success + a cache that still represents. -/
+theorem FastCache.Represents.recheck {hash : Hash} {fast : FastCache} {cache : ReadCache}
+    (rep : fast.Represents hash cache) {reference : ObjectRef} {entry : CacheEntry}
+    (found : cached cache (objectKey reference) = some entry) :
+    (∀ error, readObject hash reference (.bytes entry.bytes) = .error error →
+      fast.recheck hash reference entry.bytes = .error error) ∧
+    ∀ value, readObject hash reference (.bytes entry.bytes) = .ok value →
+      ∃ next, fast.recheck hash reference entry.bytes = .ok next ∧
+        next.Represents hash cache := by
+  unfold FastCache.recheck
+  by_cases seen : fast.checked[objectKey reference]? = some reference
+  · obtain ⟨held, value, same, good⟩ := rep.checked _ _ seen
+    obtain rfl : entry = held := Option.some.inj (found.symm.trans same)
+    refine ⟨fun error bad => ?_, fun _ _ => ⟨fast, by simp only [seen, ↓reduceIte], rep⟩⟩
+    rw [good] at bad
+    cases bad
+  · refine ⟨fun error bad => by simp only [seen, bad, ↓reduceIte], fun value good =>
+      ⟨{ fast with checked := fast.checked.insert (objectKey reference) reference },
+        by simp only [seen, good, ↓reduceIte], rep.list, rep.nodup, rep.index, ?_⟩⟩
+    intro key other held
+    by_cases same : objectKey reference = key
+    · subst same
+      obtain rfl : reference = other := by simpa using held
+      exact ⟨entry, value, found, good⟩
+    · refine rep.checked key other ?_
+      simpa [Std.HashMap.getElem?_insert, same] using held
 
 /-- The indexed traversal computes `traverse`'s exact result, reads + errors. -/
 theorem traverseFast_spec (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
     (cache : ReadCache) (tasks : List VisitTask) (readsRev : List ObjectKey)
-    (fast : FastCache) (rep : fast.Represents cache) :
+    (fast : FastCache) (rep : fast.Represents hash cache) :
     (traverseFast hash observed fuel fast tasks readsRev).2 =
         (traverse hash observed fuel cache tasks readsRev).2 ∧
       (traverseFast hash observed fuel fast tasks readsRev).1.map FastCache.toList =
@@ -245,11 +321,12 @@ theorem traverseFast_spec (hash : Hash) (observed : ObjectObservations) (fuel : 
                 (objectKey reference :: readsRev) (fast.push (objectKey reference) bytes)
                 (FastCache.push_represents rep hc bytes)
       · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
-        · simp [hr, Except.map]
-        · by_cases gray : entry.shade = .gray
-          · simp [hr, gray, Except.map]
-          · simp only [hr, gray, ↓reduceIte]
-            exact traverseFast_spec hash observed fuel cache rest readsRev fast rep
+        · simp [(rep.recheck hc).1 error hr, hr, Except.map]
+        · obtain ⟨next, again, kept⟩ := (rep.recheck hc).2 value hr
+          by_cases gray : entry.shade = .gray
+          · simp [again, hr, gray, Except.map]
+          · simp only [again, hr, gray, ↓reduceIte]
+            exact traverseFast_spec hash observed fuel cache rest readsRev next kept
     · simp [valid, Except.map]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega

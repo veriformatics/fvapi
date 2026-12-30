@@ -1,40 +1,22 @@
+import FvapiProof.Store.BuiltRecord
 import FvapiProof.Store.StartupEnvelope
 import FvapiProof.Store.SurfacePrivate
-import Std.Data.TreeMap.Lemmas
+import Std.Data.ExtTreeMap.Lemmas
+import FvapiRef.Store.Candidates
 
-open private Fvapi.Store.objectCompare Fvapi.Store.objectAddress Fvapi.Store.insertObject
-  from Fvapi.Store.Candidates
+open private Fvapi.Store.objectAddress Fvapi.Store.insertObject from Fvapi.Store.Candidates
 
 namespace FvapiProof.Store.Startup
 
 open Fvapi.Store Fvapi.Json
 
-private instance : Ord (Bool × String) := lexOrd
-
-theorem object_compare_pair (first second : Bool × String) :
-    Fvapi.Store.objectCompare first second = compare first second := by
-  obtain ⟨first, a⟩ := first
-  obtain ⟨second, b⟩ := second
-  cases first <;> cases second <;> rfl
-
-private instance : Std.TransCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private instance : Std.LawfulEqCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private theorem map_insert_get (data : Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare)
+private theorem map_insert_get
+    (data : Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare)
     (inserted selected : Bool × String) (bytes : Bytes) :
     (data.insert inserted bytes).get? selected =
-      if Fvapi.Store.objectCompare inserted selected = .eq then some bytes
+      if Fvapi.Store.addressCompare inserted selected = .eq then some bytes
       else data.get? selected :=
-  Std.TreeMap.getElem?_insert
+  Std.ExtTreeMap.getElem?_insert
 
 theorem object_address_injective (first second : ObjectKey) :
     Fvapi.Store.objectAddress first = Fvapi.Store.objectAddress second ↔ first = second := by
@@ -106,6 +88,7 @@ theorem put_record_observe (before after : CandidateData) (hash : Hash) (kind : 
   dsimp only
   unfold CandidateData.putRecord at stored
   dsimp only at stored
+  rw [BuiltRecord.decodeBuilt_eq] at stored
   split at stored
   next invalid =>
     change (Except.error (.corrupt .reference) : Except ReadError (CandidateData × AnyRecordRef)) =
@@ -137,7 +120,6 @@ theorem put_record_observe (before after : CandidateData) (hash : Hash) (kind : 
 
 #print axioms put_blob_observe
 #print axioms put_record_observe
-#print axioms object_compare_pair
 #print axioms object_address_injective
 #print axioms insert_object_observe
 

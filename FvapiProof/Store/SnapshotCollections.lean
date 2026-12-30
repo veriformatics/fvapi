@@ -6,9 +6,8 @@ import FvapiProof.Store.SnapshotFactoryBasic
 import FvapiProof.Store.StartupProject
 import FvapiProof.Store.StartupCurrent
 
-open private Fvapi.Store.logicalSnapshot Fvapi.Store.rowSnapshot Fvapi.Store.matchesIndex
-  Fvapi.Store.selectedRows Fvapi.Store.knownMembers Fvapi.Store.entryId Fvapi.Store.optionalEqual
-  from Fvapi.Store.Read
+open private Fvapi.Store.rowSnapshot Fvapi.Store.selectedRows Fvapi.Store.knownMembers
+  from FvapiRef.Store.ReadValues
 
 /-! Collection reads over a sealed root: `readCollectionWithSelector` returns exactly the items
 the reviewed `CollectionDenotes` fixes, read from the root's own world + bindings. -/
@@ -1113,7 +1112,31 @@ theorem native_ref_of {v : Fvapi.Json.Value} {r : AnyRecordRef}
     rw [same]
     rfl
 
-theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.SealedRoot}
+/-- What the root stores for the attempts of one of its row revisions: its record, and one record
+per attempt event in their order. -/
+structure AttemptFacts (hash : Hash) (root : Fvapi.Store.SealedRoot) (row : Fvapi.Store.Row)
+    (payload : Fvapi.Json.Value) (items : List Fvapi.Json.Value) : Prop where
+  present : (Convert.world root.data.world).records (toAddress root.data.address
+    (.row (toRow row).caller (toRow row).id (toRow row).revision)) = some payload
+  numbered : AttemptHistoryFrom [] (toRow row).attempts
+  history : HistoryAt (toState root.state) (Convert.world root.data.world)
+    (field payload "attempts") (.attempts (toRow row).caller (toRow row).id) items
+  length : items.length = (toRow row).attempts.length
+  reads : ∀ (i : Nat) (h : i < items.length), ∃ r stored attempt,
+    (toRow row).attempts[i]? = some attempt ∧
+    objectRefOf items[i] = some (.record r) ∧
+    (Convert.world root.data.world).records r = some stored ∧
+    stored = attemptValue (toRow row).caller (toRow row).id attempt ∧
+    Fvapi.Store.recordSnapshot root.data (Convert.recordBack r) (Convert.hashBack hash) =
+      .ok (jsonObject [("record", items[i]), ("payload", stored)])
+  snapshot : ∃ value, Fvapi.Store.rowSnapshot root row (Convert.hashBack hash) = .ok value ∧
+    Fvapi.Store.field (Fvapi.Store.field value "payload") "attempts" =
+      Fvapi.Store.field payload "attempts"
+  headLocal : Fvapi.Store.HeadLocal (Fvapi.Store.field payload "attempts")
+  native : Fvapi.Store.historyItems? root.state root.data.world
+    (Fvapi.Store.field payload "attempts") (.attempts row.caller row.id) = some items
+
+theorem attempt_facts {hash : Hash} {limits : Limits} {root : Fvapi.Store.SealedRoot}
     {rootRef : RecordRef .generation}
     (rep : Representation hash limits (toState root.state) (toAddress root.data.address)
       (Convert.world root.data.world) rootRef)
@@ -1121,37 +1144,9 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
       Fvapi.Store.PayloadAdmissible ref.kind payload)
     (ascend : ∀ ref payload, root.data.world.records ref = some payload →
       FvapiSpec.Json.keysAscend payload = true)
-    (select : Fvapi.Store.CollectionSelector) (policy : CollectionPolicy) (caller : String)
-    (filters : Fvapi.Json.Value) (valid : (⟨.attempts, caller, filters⟩ : Query).Valid)
-    (missingNone : missingTarget (toState root.state) ⟨.attempts, caller, filters⟩ = none) :
-    ∃ items, Fvapi.Store.readCollectionWithSelector root caller "attempts" filters select
-      (Convert.hashBack hash) = .ok items ∧
-      CollectionDenotes policy (toState root.state) (toAddress root.data.address)
-        (Convert.world root.data.world) ⟨.attempts, caller, filters⟩ items := by
+    {rowN : Fvapi.Store.Row} (rowIn : rowN ∈ root.state.revisions.toList) :
+    ∃ payload items, AttemptFacts hash root rowN payload items := by
   have stateValid := rep.2.1.1
-  have anyRow : ∃ rowN ∈ root.state.revisions, (rowN.caller == caller &&
-      rowN.id == Fvapi.Store.textAt filters "row" &&
-      rowN.revision == Fvapi.Store.numberAt filters "revision") = true := by
-    simp only [missingTarget] at missingNone
-    split at missingNone
-    · rename_i holds
-      simp only [toState, chron_eq, List.any_map, List.any_eq_true, Function.comp_def,
-        FvapiProof.Store.Hist.mem_toList] at holds
-      obtain ⟨rowN, rowIn, key⟩ := holds
-      exact ⟨rowN, rowIn, by simpa [toRow] using key⟩
-    · cases missingNone
-  obtain ⟨rowN, foundRow⟩ : ∃ rowN, root.state.revisions.find? (fun row => row.caller == caller &&
-      row.id == Fvapi.Store.textAt filters "row" &&
-      row.revision == Fvapi.Store.numberAt filters "revision") = some rowN := by
-    rw [FvapiProof.Store.Hist.find?_eq]
-    exact Option.isSome_iff_exists.mp (List.find?_isSome.mpr
-      (by simpa only [FvapiProof.Store.Hist.mem_toList] using anyRow))
-  have foundList := foundRow
-  rw [FvapiProof.Store.Hist.find?_eq] at foundList
-  have rowIn := List.mem_of_find?_eq_some foundList
-  have rowKey := List.find?_some foundList
-  simp only [Bool.and_eq_true, beq_iff_eq] at rowKey
-  obtain ⟨⟨callerAt, idAt⟩, revisionAt⟩ := rowKey
   have rowSIn : toRow rowN ∈ (toState root.state).revisions := List.mem_map_of_mem rowIn
   have history0 : AttemptHistoryFrom [] (toRow rowN).attempts := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rows, _⟩ := stateValid
@@ -1198,10 +1193,10 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
   rw [kindN] at admissibleN
   have headLocal : Fvapi.Store.HeadLocal (Fvapi.Store.field payload "attempts") := admissibleN.2.1
   have historyN : Fvapi.Store.historyItems? root.state root.data.world
-      (Fvapi.Store.field payload "attempts") (.attempts caller rowN.id) = some attemptItems :=
+      (Fvapi.Store.field payload "attempts") (.attempts rowN.caller rowN.id) = some attemptItems :=
     (FvapiProof.Store.Formats.history_items_exact root.state root.data.world locals _ headLocal
-      (.attempts caller rowN.id) attemptItems).mpr (by
-        simpa [toStream, toRow, callerAt] using history)
+      (.attempts rowN.caller rowN.id) attemptItems).mpr (by
+        simpa [toStream, toRow] using history)
   have attemptsField : Fvapi.Store.field (Fvapi.Store.field (jsonObject [("record", refValue
       (Convert.record (root.data.address (.row rowN.caller rowN.id rowN.revision)))),
         ("payload", payload)]) "payload") "attempts" = Fvapi.Store.field payload "attempts" := by
@@ -1214,6 +1209,93 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
         (by show (["record", "payload"] : List String).Nodup; decide) (by simp)]
       rfl
     rw [inner]
+  have related' := related_index related
+  have recordAtItem : ∀ (i : Nat) (h : i < attemptItems.length),
+      ∃ r stored, objectRefOf attemptItems[i] = some (.record r) ∧
+        (Convert.world root.data.world).records r = some stored ∧
+        stored = attemptValue (toRow rowN).caller (toRow rowN).id (toRow rowN).attempts[i] := by
+    intro i h
+    obtain ⟨stored, storedAt, storedEq⟩ := related'.2 i h (by rw [← related'.1]; exact h)
+    unfold World.recordAt at storedAt
+    cases shape : objectRefOf attemptItems[i] with
+    | none => simp [shape] at storedAt
+    | some ref =>
+      cases ref with
+      | blob _ => simp [shape] at storedAt
+      | record r =>
+        simp only [shape] at storedAt
+        exact ⟨r, stored, rfl, storedAt, storedEq⟩
+  refine ⟨payload, attemptItems, presentSpec, history0, history, related'.1, fun i h => ?_,
+    ⟨_, snapshotAt, attemptsField⟩, headLocal, historyN⟩
+  obtain ⟨r, stored, shape, storedAt, storedEq⟩ := recordAtItem i h
+  have reachedJ := FvapiProof.Store.SnapshotLocal.within_ref
+    (itemsWithin _ (List.getElem_mem h)) shape
+  have storedRef : Stored hash (Convert.world root.data.world)
+      (.record (Convert.record (Convert.recordBack r))) := by
+    rw [FvapiProof.Store.Formats.record_roundtrip_spec]
+    obtain ⟨_, _, members, stored, _⟩ := closure
+    exact stored _ ((members _).mpr reachedJ)
+  obtain ⟨payloadJ, payloadJAt, snapJ⟩ := FvapiProof.Store.Snapshot.recordSnapshotStored hash
+    root.data _ storedRef
+  rw [FvapiProof.Store.Formats.record_roundtrip_spec] at payloadJAt snapJ
+  obtain rfl : payloadJ = stored := Option.some.inj (payloadJAt.symm.trans storedAt)
+  obtain ⟨segRef, seg, segAt, segKind, itemIn⟩ := itemsSegments _ (List.getElem_mem h)
+  have segNative : root.data.world.records (Convert.recordBack segRef) = some seg := segAt
+  have segAdmissible : PayloadAdmissible .segment seg := by
+    have native := (FvapiProof.Store.Formats.payload_admissible _ seg).mp
+      (locals _ seg segNative)
+    simpa only [Convert.recordBack, FvapiProof.Store.Formats.kind_roundtrip_spec, segKind]
+      using native
+  have canonical := segment_item_canonical segAdmissible (ascend _ seg segNative) itemIn shape
+  refine ⟨r, payloadJ, _, List.getElem?_eq_getElem (by rw [← related'.1]; exact h), shape, storedAt,
+    storedEq, ?_⟩
+  rw [canonical]
+  exact snapJ
+
+theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.SealedRoot}
+    {rootRef : RecordRef .generation}
+    (rep : Representation hash limits (toState root.state) (toAddress root.data.address)
+      (Convert.world root.data.world) rootRef)
+    (locals : ∀ ref payload, root.data.world.records ref = some payload →
+      Fvapi.Store.PayloadAdmissible ref.kind payload)
+    (ascend : ∀ ref payload, root.data.world.records ref = some payload →
+      FvapiSpec.Json.keysAscend payload = true)
+    (select : Fvapi.Store.CollectionSelector) (policy : CollectionPolicy) (caller : String)
+    (filters : Fvapi.Json.Value) (valid : (⟨.attempts, caller, filters⟩ : Query).Valid)
+    (missingNone : missingTarget (toState root.state) ⟨.attempts, caller, filters⟩ = none) :
+    ∃ items, Fvapi.Store.readCollectionWithSelector root caller "attempts" filters select
+      (Convert.hashBack hash) = .ok items ∧
+      CollectionDenotes policy (toState root.state) (toAddress root.data.address)
+        (Convert.world root.data.world) ⟨.attempts, caller, filters⟩ items := by
+  have stateValid := rep.2.1.1
+  have anyRow : ∃ rowN ∈ root.state.revisions, (rowN.caller == caller &&
+      rowN.id == Fvapi.Store.textAt filters "row" &&
+      rowN.revision == Fvapi.Store.numberAt filters "revision") = true := by
+    simp only [missingTarget] at missingNone
+    split at missingNone
+    · rename_i holds
+      simp only [toState, chron_eq, List.any_map, List.any_eq_true, Function.comp_def,
+        FvapiProof.Store.Hist.mem_toList] at holds
+      obtain ⟨rowN, rowIn, key⟩ := holds
+      exact ⟨rowN, rowIn, by simpa [toRow] using key⟩
+    · cases missingNone
+  obtain ⟨rowN, foundRow⟩ : ∃ rowN, root.state.revisions.find? (fun row => row.caller == caller &&
+      row.id == Fvapi.Store.textAt filters "row" &&
+      row.revision == Fvapi.Store.numberAt filters "revision") = some rowN := by
+    rw [FvapiProof.Store.Hist.find?_eq]
+    exact Option.isSome_iff_exists.mp (List.find?_isSome.mpr
+      (by simpa only [FvapiProof.Store.Hist.mem_toList] using anyRow))
+  have foundList := foundRow
+  rw [FvapiProof.Store.Hist.find?_eq] at foundList
+  have rowIn := List.mem_of_find?_eq_some foundList
+  have rowKey := List.find?_some foundList
+  simp only [Bool.and_eq_true, beq_iff_eq] at rowKey
+  obtain ⟨⟨callerAt, idAt⟩, revisionAt⟩ := rowKey
+  have rowSIn : toRow rowN ∈ (toState root.state).revisions := List.mem_map_of_mem rowIn
+  obtain ⟨payload, attemptItems, facts⟩ := attempt_facts rep locals ascend rowIn
+  obtain ⟨value, snapshotRow, attemptsField⟩ := facts.snapshot
+  have historyN := facts.native
+  rw [callerAt] at historyN
   have guard : ¬ (¬ Fvapi.Store.ScalarDenotes .token (.str caller) ∨
       ¬ Fvapi.Store.collectionFilterValid "attempts" filters = true ∨
       ¬ Fvapi.Store.JsonValid filters) := guard_pass valid
@@ -1223,11 +1305,7 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
     rw [missingNone] at mapped
     exact Option.map_eq_none_iff.mp mapped
   have kind : Fvapi.Store.internalKind "attempts" = none := rfl
-  have snapshotRow : Fvapi.Store.rowSnapshot root rowN (Convert.hashBack hash) =
-      .ok (jsonObject [("record", refValue (Convert.record (root.data.address
-        (.row rowN.caller rowN.id rowN.revision)))), ("payload", payload)]) := snapshotAt
-  have related' := related_index related
-  have projection := projection_exact (toRow rowN) history0
+  have projection := projection_exact (toRow rowN) facts.numbered
   have attemptsBack : (toRow rowN).attempts.map fromAttempt = rowN.attempts.toList := by
     simp [toRow, List.map_map, Function.comp_def]
   rw [attemptsBack, FvapiProof.Store.Hist.ofList_toList] at projection
@@ -1243,60 +1321,31 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
     have aRow : a ∈ rowN.attempts.toList := (List.mem_filter.mp
       (by simpa only [FvapiProof.Store.Hist.filter_eq] using List.mem_mergeSort.mp aIn)).1
     have aSpec : toAttempt a ∈ (toRow rowN).attempts := List.mem_map_of_mem aRow
-    obtain ⟨hj, atJ⟩ := attempt_at_event history0 aSpec
-    have eventAt := attempt_events history0 _ hj
+    obtain ⟨hj, atJ⟩ := attempt_at_event facts.numbered aSpec
+    have eventAt := attempt_events facts.numbered _ hj
     simp only [List.length_nil, atJ] at eventAt
     have hjItems : (toAttempt a).event - 1 < attemptItems.length := by
-      rw [related'.1]
+      rw [facts.length]
       exact hj
-    have recordAtItem : ∀ (i : Nat) (h : i < attemptItems.length),
-        ∃ r stored, objectRefOf attemptItems[i] = some (.record r) ∧
-          (Convert.world root.data.world).records r = some stored ∧
-          stored = attemptValue (toRow rowN).caller (toRow rowN).id (toRow rowN).attempts[i] := by
-      intro i h
-      obtain ⟨stored, storedAt, storedEq⟩ := related'.2 i h (by rw [← related'.1]; exact h)
-      unfold World.recordAt at storedAt
-      cases shape : objectRefOf attemptItems[i] with
-      | none => simp [shape] at storedAt
-      | some ref =>
-        cases ref with
-        | blob _ => simp [shape] at storedAt
-        | record r =>
-          simp only [shape] at storedAt
-          exact ⟨r, stored, rfl, storedAt, storedEq⟩
-    obtain ⟨rj, storedJ, shapeJ, presentJ, storedJEq⟩ := recordAtItem _ hjItems
-    have reachedJ := FvapiProof.Store.SnapshotLocal.within_ref
-      (itemsWithin _ (List.getElem_mem hjItems)) shapeJ
-    have storedRef : Stored hash (Convert.world root.data.world)
-        (.record (Convert.record (Convert.recordBack rj))) := by
-      rw [FvapiProof.Store.Formats.record_roundtrip_spec]
-      obtain ⟨_, _, members, stored, _⟩ := closure
-      exact stored _ ((members _).mpr reachedJ)
-    obtain ⟨payloadJ, payloadJAt, snapJ⟩ := FvapiProof.Store.Snapshot.recordSnapshotStored hash
-      root.data _ storedRef
-    rw [FvapiProof.Store.Formats.record_roundtrip_spec] at payloadJAt snapJ
-    obtain rfl : payloadJ = storedJ := Option.some.inj (payloadJAt.symm.trans presentJ)
-    obtain ⟨segRef, seg, segAt, segKind, itemIn⟩ := itemsSegments _ (List.getElem_mem hjItems)
-    have segNative : root.data.world.records (Convert.recordBack segRef) = some seg := segAt
-    have segAdmissible : PayloadAdmissible .segment seg := by
-      have native := (FvapiProof.Store.Formats.payload_admissible _ seg).mp
-        (locals _ seg segNative)
-      simpa only [Convert.recordBack, FvapiProof.Store.Formats.kind_roundtrip_spec, segKind]
-        using native
-    have canonical := segment_item_canonical segAdmissible (ascend _ seg segNative) itemIn shapeJ
-    rw [atJ] at storedJEq
-    refine ⟨jsonObject [("record", attemptItems[(toAttempt a).event - 1]), ("payload", payloadJ)],
-      ?_, attemptItems[(toAttempt a).event - 1], payloadJ, by simp [hjItems], ?_, storedJEq, rfl⟩
+    obtain ⟨rj, storedJ, attemptJ, atAttempt, shapeJ, presentJ, storedJEq, snapJ⟩ :=
+      facts.reads _ hjItems
+    rw [List.getElem?_eq_getElem hj, atJ, Option.some.injEq] at atAttempt
+    subst atAttempt
+    refine ⟨jsonObject [("record", attemptItems[(toAttempt a).event - 1]), ("payload", storedJ)],
+      ?_, attemptItems[(toAttempt a).event - 1], storedJ, by simp [hjItems], ?_, storedJEq, rfl⟩
     · rw [find_index (j := (toAttempt a).event - 1) hjItems]
       · simp only [native_ref_of shapeJ]
-        rw [canonical]
         exact snapJ
       · intro i h
-        obtain ⟨r, stored, shape, storedAt, storedEq⟩ := recordAtItem i h
+        obtain ⟨r, stored, attempt, atI, shape, storedAt, storedEq, _⟩ := facts.reads i h
         have nativeStored : root.data.world.records (Convert.recordBack r) = some stored :=
           storedAt
-        have eventI := attempt_events history0 i (by rw [← related'.1]; exact h)
-        simp only [List.length_nil] at eventI
+        have hi : i < (toRow rowN).attempts.length := by
+          rw [← facts.length]
+          exact h
+        have eventI := attempt_events facts.numbered i hi
+        rw [List.getElem?_eq_getElem hi, Option.some.injEq] at atI
+        simp only [List.length_nil, atI] at eventI
         simp only [native_ref_of shape, nativeStored, storedEq, attempt_value_event]
         apply Bool.eq_iff_iff.mpr
         simp only [beq_iff_eq, decide_eq_true_eq]
@@ -1307,7 +1356,7 @@ theorem read_attempts {hash : Hash} {limits : Limits} {root : Fvapi.Store.Sealed
       exact presentJ
   · intro bs relatedBs
     exact ⟨valid, toRow rowN, _, attemptItems, rowSIn, callerAt, idAt, revisionAt, projection,
-      payload, presentSpec, history,
+      payload, facts.present, facts.history,
       (FvapiProof.Store.Snapshot.relatedMapLeft _ toAttempt _ bs).mpr relatedBs⟩
 
 end Attempts

@@ -1,5 +1,5 @@
 import Std.Data.DTreeMap.Internal.Balanced
-import Fvapi.Store.CostTree
+import FvapiRef.Store.CostTree
 
 /-! E-A40 factory slice: a balanced `Std` tree map (weight-balanced, δ = 3) of `n` nodes has
 height ≤ `heightBound n` = 5·(⌊log₂ n / 2⌋ + 1), so an insert's path copy is logarithmic

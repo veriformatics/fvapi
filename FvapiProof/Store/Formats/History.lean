@@ -138,7 +138,7 @@ theorem packed_children_exact (children : List Fvapi.Store.Directory) :
 
 theorem spec_leaf_shape (ref : RecordRef .historyNode) (stream : Stream) (range : Range)
     (blocks : List Block) : Directory.Valid (.leaf ref stream range blocks) ↔
-      ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 1024 ∧
+      ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 128 ∧
       RangesExact range (blocks.map Block.range) ∧
       (∀ block ∈ blocks, block.stream = stream ∧ block.ref.Valid ∧
         (match stream with
@@ -153,7 +153,7 @@ theorem spec_leaf_shape (ref : RecordRef .historyNode) (stream : Stream) (range 
 theorem impl_leaf_shape (ref : Fvapi.Store.RecordRef .historyNode) (stream : Fvapi.Store.Stream)
     (range : Fvapi.Store.Range) (blocks : List Fvapi.Store.Block) :
     Fvapi.Store.Directory.Valid (.leaf ref stream range blocks) ↔
-      ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 1024 ∧
+      ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 128 ∧
       Fvapi.Store.RangesExact range (blocks.map Fvapi.Store.Block.range) ∧
       (∀ block ∈ blocks, block.stream = stream ∧ block.ref.Valid ∧
         (match stream with
@@ -168,7 +168,7 @@ theorem impl_leaf_shape (ref : Fvapi.Store.RecordRef .historyNode) (stream : Fva
 theorem spec_branch_shape (ref : RecordRef .historyNode) (stream : Stream) (range : Range)
     (level blocks : Nat) (children : List Directory) :
     Directory.Valid (.branch ref stream range level blocks children) ↔
-      ref.erase.Valid ∧ 0 < level ∧ level ≤ 5 ∧ 0 < children.length ∧ children.length ≤ 1024 ∧
+      ref.erase.Valid ∧ 0 < level ∧ level ≤ 7 ∧ 0 < children.length ∧ children.length ≤ 128 ∧
       (∀ child ∈ children, child.Valid) ∧
       (∀ child ∈ children, child.stream = stream ∧ child.level + 1 = level) ∧
       RangesExact range (children.map Directory.range) ∧
@@ -184,7 +184,7 @@ theorem impl_branch_shape (ref : Fvapi.Store.RecordRef .historyNode)
     (stream : Fvapi.Store.Stream) (range : Fvapi.Store.Range) (level blocks : Nat)
     (children : List Fvapi.Store.Directory) :
     Fvapi.Store.Directory.Valid (.branch ref stream range level blocks children) ↔
-      ref.erase.Valid ∧ 0 < level ∧ level ≤ 5 ∧ 0 < children.length ∧ children.length ≤ 1024 ∧
+      ref.erase.Valid ∧ 0 < level ∧ level ≤ 7 ∧ 0 < children.length ∧ children.length ≤ 128 ∧
       (∀ child ∈ children, child.Valid) ∧
       (∀ child ∈ children, child.stream = stream ∧ child.level + 1 = level) ∧
       Fvapi.Store.RangesExact range (children.map Fvapi.Store.Directory.range) ∧

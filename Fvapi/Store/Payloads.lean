@@ -198,7 +198,7 @@ def edgeSchema : Schema := .record [req "first" .positive, req "last" .positive,
 def historyPayload : Schema := payload [required "stream" streamSchema,
   req "level" .number, req "first" .positive, req "last" .positive,
   req "count" .positive, req "blocks" .positive,
-  required "children" (.array 1 1024 edgeSchema)]
+  required "children" (.array 1 128 edgeSchema)]
 
 def indexItemSchema (index : String) : Schema :=
   if index = "entries" ∨ index = "entry-heads" then
@@ -229,7 +229,7 @@ def compatibilitySchema : Schema := .record [
   required "format" (literal "fvapi.store.write.v1"), required "version" (atom (.integer 1 1)),
   required "requires" (.array 0 0 (atom .ident)),
   required "namespace" (literal "sha256-v1"), required "authority" (literal "effects-v1"),
-  required "history" (literal "append1024-v1"), required "lock" (literal "flock-v1"),
+  required "history" (literal "append128-v1"), required "lock" (literal "flock-v1"),
   required "commit" (literal "root-last-v1")]
 
 def generationPayload : Schema := payload [req "store_id" .id128, req "number" .number,
@@ -259,7 +259,7 @@ def currentSchema : Schema := .record [required "format" (literal "fvapi.store.c
   required "generation" (refSchema .generation), req "number" .number]
 
 def recordBound (k : Kind) : Nat := schemaBound (envelopeSchema (payloadSchema k))
-def generationBound : Nat := recordBound .generation
+
 def currentBound : Nat := schemaBound currentSchema
 
 /-- Missing fields are rejected by schema; these projections only express refinements. -/
@@ -275,10 +275,10 @@ def HeadLocal (v : Value) : Prop :=
   (numberAt v "count" = 0 ∧ numberAt v "blocks" = 0 ∧
     ¬ present v "root" ∧ ¬ present v "level") ∨
   (0 < numberAt v "count" ∧ 0 < numberAt v "blocks" ∧
-    present v "root" ∧ present v "level" ∧ numberAt v "level" ≤ 5 ∧
+    present v "root" ∧ present v "level" ∧ numberAt v "level" ≤ 7 ∧
     numberAt v "blocks" ≤ numberAt v "count" ∧
-    numberAt v "blocks" ≤ 1024 ^ (numberAt v "level" + 1) ∧
-    (0 < numberAt v "level" → 1024 ^ numberAt v "level" < numberAt v "blocks"))
+    numberAt v "blocks" ≤ 128 ^ (numberAt v "level" + 1) ∧
+    (0 < numberAt v "level" → 128 ^ numberAt v "level" < numberAt v "blocks"))
 
 def ChildrenAdjacent : List Value → Prop
   | [] | [_] => True
@@ -292,6 +292,25 @@ def ChildrenLocal (v : Value) : Prop :=
     some (numberAt v "first") ∧
   ((arrayAt v "children").getLast?.map (fun child => numberAt child "last")) =
     some (numberAt v "last") ∧ ChildrenAdjacent (arrayAt v "children")
+
+/-- E-A84: the kind P19 gives a node's children, told by the node's own level + stream. -/
+def childKind (v : Value) : String :=
+  if numberAt v "level" = 0 then
+    if textAt (field v "stream") "name" = "checkpoint" then "index-chunk" else "segment"
+  else "history-node"
+
+/-- Children of one kind; those of `whole` hold `full` blocks each (arguments: worked out once a
+node, not once a child). -/
+def EdgesPacked (kind : String) (full : Nat) (edges whole : List Value) : Prop :=
+  (∀ edge ∈ edges, textAt (field edge "object") "kind" = kind) ∧
+    ∀ edge ∈ whole, numberAt edge "blocks" = full
+
+/-- E-A84: P19's packing as far as a node's own bytes show it. A leaf's children are one block each,
+its last too; above a leaf the last child may still fill. -/
+def PackingLocal (v : Value) : Prop :=
+  numberAt v "blocks" ≤ 128 ^ (numberAt v "level" + 1) ∧
+  EdgesPacked (childKind v) (128 ^ numberAt v "level") (arrayAt v "children")
+    (if numberAt v "level" = 0 then arrayAt v "children" else (arrayAt v "children").dropLast)
 
 def AuthorityOrdinals (v : Value) : Prop :=
   ∀ indexed ∈ (arrayAt v "items").zipIdx,
@@ -389,14 +408,11 @@ def PayloadLocal (kind : Kind) (v : Value) : Prop :=
           numberAt item "generation" = numberAt v "generation") ∧ AuthorityOrdinals v
       else ∃ k, SegmentKind name = some k ∧
         ∀ item ∈ arrayAt v "items", Denotes (refSchema k) item
-  | .historyNode => numberAt v "level" ≤ 5 ∧
+  | .historyNode => numberAt v "level" ≤ 7 ∧
       numberAt v "count" = ((arrayAt v "children").map (fun e => numberAt e "count")).sum ∧
       numberAt v "blocks" = ((arrayAt v "children").map (fun e => numberAt e "blocks")).sum ∧
       numberAt v "last" + 1 = numberAt v "first" + numberAt v "count" ∧ ChildrenLocal v ∧
-      -- E-A56 P19: a checkpoint-stream leaf's descriptors are single index-chunk blocks.
-      (textAt (field v "stream") "name" = "checkpoint" → numberAt v "level" = 0 →
-        ∀ edge ∈ arrayAt v "children", numberAt edge "blocks" = 1 ∧
-          textAt (field edge "object") "kind" = "index-chunk")
+      PackingLocal v
   | .indexChunk => KeysAscending ((arrayAt v "items").map (itemKeyOf (textAt v "index")))
   | .indexCheckpoint => HeadLocal (field v "chunks") ∧
       HeadLocal (field (field v "source") "authority") ∧
@@ -446,6 +462,48 @@ instance (v : Value) : Decidable (TargetsLocal v) := by
   unfold TargetsLocal
   infer_instance
 
+/-- Each item stands before the next one. -/
+@[specialize] def ascending {α : Type} (before : α → α → Prop) [DecidableRel before] : List α → Bool
+  | a :: b :: rest => decide (before a b) && ascending before (b :: rest)
+  | _ => true
+
+theorem ascending_iff {α : Type} {before : α → α → Prop} [DecidableRel before]
+    (trans : ∀ a b c, before a b → before b c → before a c) :
+    ∀ items : List α, ascending before items = true ↔ items.Pairwise before
+  | [] => by simp [ascending]
+  | [_] => by simp [ascending]
+  | a :: b :: rest => by
+    rw [show ascending before (a :: b :: rest) =
+      (decide (before a b) && ascending before (b :: rest)) from rfl, Bool.and_eq_true,
+      decide_eq_true_eq, ascending_iff (before := before) trans (b :: rest)]
+    refine ⟨fun ⟨first, after⟩ => List.pairwise_cons.2 ⟨fun c found => ?_, after⟩, fun all =>
+      ⟨List.rel_of_pairwise_cons all List.mem_cons_self, (List.pairwise_cons.1 all).2⟩⟩
+    rcases List.mem_cons.1 found with rfl | found
+    · exact first
+    · exact trans a b c first (List.rel_of_pairwise_cons after found)
+
+theorem LexStrings.trans : ∀ {xs ys zs : List String},
+    LexStrings xs ys → LexStrings ys zs → LexStrings xs zs
+  | [], _ :: _, _ :: _, _, _ => trivial
+  | _ :: _, _ :: _, _ :: _, .inl one, .inl two => .inl (String.lt_trans one two)
+  | _ :: _, _ :: _, _ :: _, .inl one, .inr ⟨same, _⟩ => .inl (same ▸ one)
+  | _ :: _, _ :: _, _ :: _, .inr ⟨same, _⟩, .inl two => .inl (same ▸ two)
+  | _ :: _, _ :: _, _ :: _, .inr ⟨same, one⟩, .inr ⟨other, two⟩ =>
+    .inr ⟨same.trans other, one.trans two⟩
+
+/-- Neighbours decide it: an entry of 256 targets has 32,640 pairs, 32 ms at each reading of its
+record. -/
+def targetsLocalDecidable (v : Value) : Decidable (TargetsLocal v) :=
+  let names (target : Value) := [textAt target "spec_id", textAt target "statement_digest",
+    textAt target "module", textAt target "declaration"]
+  decidable_of_iff _ (ascending_iff (before := fun a b => LexStrings (names a) (names b))
+    (fun _ _ _ => LexStrings.trans) (arrayAt v "targets"))
+
+@[csimp] theorem instDecidableTargetsLocal_eq_neighbours :
+    @instDecidableTargetsLocal = @targetsLocalDecidable := by
+  funext v
+  exact Subsingleton.elim _ _
+
 instance (v : Value) (format : String) : Decidable (TypedFormat v format) := by
   unfold TypedFormat
   infer_instance
@@ -465,6 +523,15 @@ instance childrenAdjacentDecidable (values : List Value) : Decidable (ChildrenAd
 
 instance childrenLocalDecidable (v : Value) : Decidable (ChildrenLocal v) := by
   unfold ChildrenLocal
+  infer_instance
+
+instance edgesPackedDecidable (kind : String) (full : Nat) (edges whole : List Value) :
+    Decidable (EdgesPacked kind full edges whole) := by
+  unfold EdgesPacked
+  infer_instance
+
+instance packingLocalDecidable (v : Value) : Decidable (PackingLocal v) := by
+  unfold PackingLocal
   infer_instance
 
 instance authorityOrdinalsDecidable (v : Value) : Decidable (AuthorityOrdinals v) := by

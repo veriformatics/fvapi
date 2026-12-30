@@ -23,10 +23,6 @@ def StateDelta.of (pre next : State) : StateDelta :=
     next.answers.drop pre.answers.length, next.entries.drop pre.entries.length,
     next.deliveries.drop pre.deliveries.length⟩
 
-instance : Append StateDelta :=
-  ⟨fun a b => ⟨a.revisions ++ b.revisions, a.origins ++ b.origins, a.answers ++ b.answers,
-    a.entries ++ b.entries, a.deliveries ++ b.deliveries⟩⟩
-
 abbrev IdSet := Std.TreeSet String compare
 
 /-- An entry identity `(id, revision)` as a map key. -/

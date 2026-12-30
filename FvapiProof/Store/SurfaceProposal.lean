@@ -2,7 +2,7 @@ import FvapiProof.Store.SurfacePrivate
 import FvapiProof.Store.Model.TransitionBridge
 import Fvapi.Store.Apply
 
-open private Fvapi.Store.propose from Fvapi.Store.Apply
+open private Fvapi.Store.propose from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

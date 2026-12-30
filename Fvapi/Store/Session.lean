@@ -80,7 +80,8 @@ variable [ModelIO.World σ] [ModelOps.Host σ] [Fixtures σ]
 private def step (backend : Backend) (state : StateOf σ) (frame : DevProtocol.Frame) :
     Except Trap (Except Value (StateOf σ × Value)) := do
   let response ← dispatch backend state frame
-  let header := response.header
+  -- An observation alone answers in another form, no step asks for one.
+  let .value header _ := response.reply | throw (.capability "session_reply")
   match member header "error" with
   | some error => return .error error
   | none => return .ok (response.state, header)
@@ -112,24 +113,26 @@ private def named (objects : List (ObjectKey × Bytes)) (command : Value) : List
 
 /-- The audit that a hit or a check is about to write, where the receipt that came with it names it
 + nobody brought it: one source more. -/
-private def owed (objects : List (ObjectKey × Bytes)) (command : Value) : List Source :=
+private def owed (hash : Hash) (objects : List (ObjectKey × Bytes)) (command : Value) :
+    List Source :=
   match DevCommand.answerAudit command with
   | none => []
   | some bytes =>
-    let reference : ObjectRef := .record ⟨.requestRecord, sha256 bytes, bytes.size⟩
+    let reference : ObjectRef := .record ⟨.requestRecord, hash bytes, bytes.size⟩
     if (named objects command).contains reference &&
         !objects.any (·.1 == objectKey reference) then [.record .requestRecord bytes] else []
 
 /-- Every object that the command or one of its own sources names is one of these sources, one the
 root keeps, exactly as it is named, or the audit a row update itself is about to write ⇒ no ticket
 leans on another's, its run finds what its analysis saw. -/
-def whole (root : SealedRoot) (objects : List (ObjectKey × Bytes)) (command : Value) : Bool :=
+def whole (hash : Hash) (root : SealedRoot) (objects : List (ObjectKey × Bytes))
+    (command : Value) : Bool :=
   let own : Std.HashSet ObjectKey := objects.foldl (fun keys item => keys.insert item.1) {}
   (named objects command).all fun reference =>
     let key := objectKey reference
     own.contains key || !passing reference && (root.live.find? key).any (·.ref == reference) ||
-      match ActiveWork.auditView {} [command] key with
-      | .bytes _ => true
+      match ActiveWork.auditView hash {} [command] key with
+      | .bytes bytes => reference == .record ⟨.requestRecord, hash bytes, bytes.size⟩
       | _ => false
 
 /-- One submission, atomic: its sources staged, its command accepted behind the waiting tickets, or
@@ -145,11 +148,12 @@ def SessionOf.submit (backend : Backend) (session : SessionOf σ) (sources : Lis
   match ← stage backend session.state [] sources with
   | .error error => return .error error
   | .ok (state, objects) =>
-  match ← stage backend state objects (owed objects command) with
+  match ← stage backend state objects (owed (ModelIO.World.hash σ) objects command) with
   | .error error => return .error error
   | .ok (state, objects) =>
     let some root := state.root | refused .unavailable
-    if !whole root objects command then return ← refused (.semantic .callerReference)
+    if !whole (ModelIO.World.hash σ) root objects command then
+      return ← refused (.semantic .callerReference)
     let ticket := fixedHex (session.tickets + 1)
     let request := framed "enqueue" [("ticket", .str ticket), ("command", command)]
     match ← step backend state request with

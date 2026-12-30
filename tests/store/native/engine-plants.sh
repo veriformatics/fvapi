@@ -7,8 +7,9 @@
 #   engine-plants.sh [PLANT ...]
 set -u
 EN=Fvapi/Store/Engine.lean SE=Fvapi/Store/Session.lean IO=Fvapi/Store/ModelIO.lean MW=Fvapi/Store/ModelWriter.lean
-HE=Fvapi/Store/Held.lean DM=Fvapi/Store/DevModel.lean BIN=.lake/build/bin
-FILES=("$EN" "$SE" "$IO" "$MW" "$HE" "$DM") EXES=(fvapi-store-engine-probe fvapi-store-native-walk)
+HE=Fvapi/Store/Held.lean DM=Fvapi/Store/DevModel.lean DR=Fvapi/Store/Draw.lean RD=Fvapi/Store/Reader.lean
+BIN=.lake/build/bin
+FILES=("$EN" "$SE" "$IO" "$MW" "$HE" "$DM" "$DR" "$RD") EXES=(fvapi-store-engine-probe fvapi-store-native-walk)
 T=$(mktemp -d) fail=0
 declare -A CASES=()
 for file in "${FILES[@]}"; do cp "$file" "$T/"; done
@@ -58,12 +59,12 @@ plant staged-kept leaks "$SE" \
   '        staged := session.carried.foldl (fun staged ticket => ticket.objects.foldl
           (fun staged (key, bytes) => staged.liveInsert key bytes) staged) root.data' \
   '        staged := session.state.staged'
-plant sources-dropped sources "$SE" \
+plant sources-dropped leftover "$SE" \
   '        staged := session.carried.foldl (fun staged ticket => ticket.objects.foldl
           (fun staged (key, bytes) => staged.liveInsert key bytes) staged) root.data' \
   '        staged := root.data'
 plant old-roots-kept one-caller "$SE" 'data := root.data.over root.live.backing' 'data := root.data'
-plant leaning sources "$SE" 'if !whole root objects command then' 'if false && !whole root objects command then'
+plant leaning sources "$SE" 'if !whole (ModelIO.World.hash σ) root objects command then' 'if false && !whole (ModelIO.World.hash σ) root objects command then'
 plant audit-unbrought kinds "$SE" '(named objects command).contains reference &&' 'false && (named objects command).contains reference &&'
 plant completions-kept completions "$SE" 'state := { session.state with queue }' 'state := { session.state with queue := let _ := queue; session.state.queue }'
 plant new-work-first turns "$EN" '  if !session.carried.isEmpty then
@@ -93,6 +94,7 @@ plant place-freed inbox "$EN" '(some ticket, { inbox with entries, hand' \
   '(some ticket, { inbox with entries, count := inbox.count - 1, hand' \
   '{ inbox with count := inbox.count - 1, bytes' '{ inbox with bytes'
 plant other-kind sources "$SE" '(root.live.find? key).any (·.ref == reference)' 'root.live.contains key'
+plant other-audit sources "$SE" '| .bytes bytes => reference == .record ⟨.requestRecord, hash bytes, bytes.size⟩' '| .bytes _ => true'
 plant passing-kept sources "$SE" '!passing reference && ' ''
 plant readers-left close "$EN" '(return (← get).active = 0)' '(return true)'
 plant taken-after-close close "$EN" 'if (← get).closing then return none' 'if false then return none'
@@ -102,13 +104,27 @@ plant close-in-two one-step "$EN" '  engine.inbox.atomically do
     engine.cell' '  engine.inbox.atomically <| modify fun inbox => { inbox with closing := true }
   IO.sleep 2
   engine.cell'
-plant run-out handover "$EN" 'if let some held := continued then' 'if let some held := (none : Option String) then'
-plant name-alone handover "$EN" ':= cursor reads.cursors now held bound.context |' \
+plant run-out handover "$RD" 'if let some held := continued then' 'if let some held := (none : Option String) then'
+plant name-alone handover "$RD" ':= cursor reads.cursors now held bound.context |' \
   ':= if reads.cursors.any (·.handle == held) then CursorResult.valid position else .invalid |'
-plant owner-unasked handover "$EN" '    owner.isSome && ' '    false && '
+plant owner-unasked handover "$RD" '    owner.isSome && ' '    owner.isSome && false && '
 plant drawn-under-lock cursors "$EN" 'let some handle ← engine.candidate |' 'let some handle ← (engine.cell.atomically do engine.candidate) |'
-plant drawn-in-vain cursors "$EN" '  let mut drawn := []' '  let mut drawn := (← engine.candidate).toList'
-plant last-draw-alone handover "$EN" 'drawn.find? fun handle' 'drawn.getLast?.filter fun handle'
+plant drawn-in-vain cursors "$EN" 'engine.place none bound 0 selected' \
+  'engine.place none bound 0 selected (← engine.candidate).toList'
+plant ninth-draw cursors "$RD" 'if drawn.length < 8' 'if drawn.length < 9'
+plant time-first handover "$EN" '  engine.cell.atomically do
+    let now ← engine.outside.monotonic
+    let cell ← get
+    if cell.closing' '  let now ← engine.outside.monotonic
+  engine.cell.atomically do
+    let cell ← get
+    if cell.closing'
+plant time-last handover "$EN" '  let placed ← engine.cell.atomically do
+    let now ← engine.outside.monotonic' '  let now ← engine.outside.monotonic
+  let placed ← engine.cell.atomically do'
+plant draw-tries draws "$DR" 'draw.ended < 64' 'draw.ended < 63'
+plant draw-afresh draws "$DR" '.ok { got }' '.ok { draw with got }'
+plant last-draw-alone handover "$RD" 'drawn.find? fun handle' 'drawn.getLast?.filter fun handle'
 plant last-page-twice handover "$EN" 'if selected.next.isNone then' 'if false then'
 # shellcheck disable=SC2016 # the policy's own names
 plant root-barrier walk "$IO" '        calls [.syncDirectory "$root" "root"] ++ [.sealRoot,' '        [.sealRoot,'

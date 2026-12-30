@@ -3,10 +3,11 @@ import FvapiProof.Store.A6Meaning
 import FvapiProof.Store.A1Bind
 import FvapiProof.Store.K7Demand
 import Fvapi.Store.DevRuntime
+import FvapiRef.Store.DevRuntime
 
-open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand from Fvapi.Store.Apply
-open private Fvapi.Store.DevRuntime.commandParser Fvapi.Store.DevRuntime.commandParserBy
-  from Fvapi.Store.DevRuntime
+open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand from FvapiRef.Store.Apply
+open private Fvapi.Store.DevRuntime.commandParser from FvapiRef.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.commandParserBy from Fvapi.Store.DevRuntime
 
 /-! Store walks section A at the driver: `DevRuntime`'s switched sites (`apply`, `batch`,
 `batchEvaluation`, `enqueue`; SW-A3's overlay-read checker + build; SW-A2's replay + allocation
@@ -19,6 +20,8 @@ namespace FvapiProof.Store.A3Driver
 open Fvapi.Store FvapiProof.Store.A0Seam FvapiProof.Store.A3Agrees FvapiProof.Store.N6Loop
   FvapiProof.Store.G4Step FvapiProof.Store.K7Step FvapiProof.Store.K2Index
   FvapiProof.Store.SectionDelta FvapiProof.Store.A7Build
+
+variable {hash : Fvapi.Store.Hash}
 
 /-- An accepted pure prepared decision (any checker) = its typed proposal's state. -/
 theorem fastWith_accepted {checker : ConstructionChecker} {policy : OwnerPolicy} {hash : Hash}
@@ -114,27 +117,28 @@ theorem demandWith_step (implementation : Fvapi.Store.OwnerPolicy)
 
 open FvapiSpec.StoreModel in
 /-- `DevRuntime.batch`'s decision over an exact root = the `…With` batch it replaced. -/
-theorem batch_eq {root : SealedRoot} (inv : RootInv root) (implementation : Fvapi.Store.OwnerPolicy)
+theorem batch_eq {root : SealedRoot} (inv : RootInv hash root)
+    (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
     (now : Nat) (ids : List Entropy) (staged : CandidateData) (commands : List Fvapi.Json.Value)
     (founder : String) :
     decideBatchPreparedBy a3Source (constructionValidA1 root.gens root.state) implementation
-        sha256 root.state (A3Overlay.ofRoot root) now ids staged commands
-        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 overlay) pre)
-        (fun pre overlay => prepareRecordsA7 root.gens root.state founder sha256 overlay pre) =
+        hash root.state (A3Overlay.ofRoot root) now ids staged commands
+        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy hash (latestRowA3 overlay) pre)
+        (fun pre overlay => prepareRecordsA7 root.gens root.state founder hash overlay pre) =
       decideBatchPreparedWith (constructionValidStep root.gens root.rows root.state)
-        implementation sha256 root.state now ids staged commands
-        Fvapi.Store.DevRuntime.commandParser
-        (prepareRecordsIdx root.gens root.rows root.state founder sha256) :=
-  a3_batch root _ _ implementation sha256 root.state now ids staged commands
-    (fun latest => Fvapi.Store.DevRuntime.commandParserBy latest)
-    Fvapi.Store.DevRuntime.commandParser (fun _ => rfl) _
-    (prepareRecordsIdx root.gens root.rows root.state founder sha256) inv.rows inv.chunks inv.points
+        implementation hash root.state now ids staged commands
+        (Fvapi.Store.DevRuntime.commandParser hash)
+        (prepareRecordsIdx root.gens root.rows root.state founder hash) :=
+  a3_batch root _ _ implementation hash root.state now ids staged commands
+    (fun latest => Fvapi.Store.DevRuntime.commandParserBy hash latest)
+    (Fvapi.Store.DevRuntime.commandParser hash) (fun _ => rfl) _
+    (prepareRecordsIdx root.gens root.rows root.state founder hash) inv.rows inv.chunks inv.points
     inv.facts inv.basis inv.gens inv.valid
     (fun state grown valid command facts _ _ _ proposed _ => by
       have ext := typedProposal_extends implementation state command facts valid
       rw [proposed] at ext
-      exact prepareRecordsA7_eq root.gens founder sha256 inv.rows inv.positions
+      exact prepareRecordsA7_eq root.gens founder hash inv.rows inv.positions
         inv.facts grown valid ext)
     (fun state grown valid command facts _ _ _ proposed data cache => by
       have shape := typedProposal_shape implementation state command facts
@@ -145,31 +149,31 @@ theorem batch_eq {root : SealedRoot} (inv : RootInv root) (implementation : Fvap
       have ext := typedProposal_appends implementation state command facts
       rw [proposed] at shape one next ext
       exact FvapiProof.Store.A1Bind.constructionValidA1_eq root.gens inv.rows inv.positions
-        inv.facts inv.points (appends_trans grown ext) valid next shape one sha256 facts data cache)
+        inv.facts inv.points (appends_trans grown ext) valid next shape one hash facts data cache)
     (fun _ _ _ _ _ _ valid accepted => fastWith_step implementation policy bridge valid accepted)
 
 open FvapiSpec.StoreModel in
 /-- `DevRuntime.batchEvaluation`'s demand program over an exact root = the `…With` program. -/
-theorem batchDemand_eq {root : SealedRoot} (inv : RootInv root)
+theorem batchDemand_eq {root : SealedRoot} (inv : RootInv hash root)
     (implementation : Fvapi.Store.OwnerPolicy) (policy : FvapiSpec.Store.OwnerPolicy)
     (bridge : OwnerBridge implementation policy) {now : Nat} {ids : List Entropy}
     (hids : Facts.Valid ⟨now, ids⟩) (staged : CandidateData) (commands : List Fvapi.Json.Value)
     (founder : String) :
     decideBatchPreparedDemandBy a3Source (constructionValidA1 root.gens root.state)
-        implementation sha256 root.state (A3Overlay.ofRoot root) ⟨now, ids⟩ staged commands
-        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 overlay) pre)
-        (fun pre overlay => prepareRecordsA7 root.gens root.state founder sha256 overlay pre) =
+        implementation hash root.state (A3Overlay.ofRoot root) ⟨now, ids⟩ staged commands
+        (fun pre overlay => Fvapi.Store.DevRuntime.commandParserBy hash (latestRowA3 overlay) pre)
+        (fun pre overlay => prepareRecordsA7 root.gens root.state founder hash overlay pre) =
       decideBatchPreparedDemandWith (constructionValidStep root.gens root.rows root.state)
-        implementation sha256 root.state ⟨now, ids⟩ staged commands
-        Fvapi.Store.DevRuntime.commandParser
-        (prepareRecordsIdx root.gens root.rows root.state founder sha256) :=
-  a3_batchDemand root _ _ implementation sha256 root.state ⟨now, ids⟩ staged commands
-    (fun latest => Fvapi.Store.DevRuntime.commandParserBy latest)
-    Fvapi.Store.DevRuntime.commandParser (fun _ => rfl) _
-    (prepareRecordsIdx root.gens root.rows root.state founder sha256) inv.rows inv.chunks inv.points
+        implementation hash root.state ⟨now, ids⟩ staged commands
+        (Fvapi.Store.DevRuntime.commandParser hash)
+        (prepareRecordsIdx root.gens root.rows root.state founder hash) :=
+  a3_batchDemand root _ _ implementation hash root.state ⟨now, ids⟩ staged commands
+    (fun latest => Fvapi.Store.DevRuntime.commandParserBy hash latest)
+    (Fvapi.Store.DevRuntime.commandParser hash) (fun _ => rfl) _
+    (prepareRecordsIdx root.gens root.rows root.state founder hash) inv.rows inv.chunks inv.points
     inv.facts inv.basis inv.gens inv.valid
     (fun _ grown valid _ _ _ _ leaf _ =>
-      prepareRecordsA7_eq root.gens founder sha256 inv.rows inv.positions inv.facts
+      prepareRecordsA7_eq root.gens founder hash inv.rows inv.positions inv.facts
         grown valid (demandLeaf_extends implementation hids valid leaf rfl))
     (fun state grown valid command _ _ _ leaf data cache => by
       obtain ⟨shape, next⟩ := FvapiProof.Store.K7Demand.okLeaf_facts implementation policy bridge
@@ -177,34 +181,34 @@ theorem batchDemand_eq {root : SealedRoot} (inv : RootInv root)
       have one := FvapiProof.Store.A6Meaning.demandLeaf_rows implementation hids leaf rfl
       have ext := proposalDemand_appends implementation state command ⟨now, ids⟩ _ leaf
       exact FvapiProof.Store.A1Bind.constructionValidA1_eq root.gens inv.rows inv.positions
-        inv.facts inv.points (appends_trans grown ext) valid next shape one sha256 _ data cache)
+        inv.facts inv.points (appends_trans grown ext) valid next shape one hash _ data cache)
     (fun _ _ _ _ _ _ _ valid leaf accepted =>
       demandWith_step implementation policy bridge hids valid leaf accepted)
 
 /-- `DevRuntime.applyWith`'s decision over an exact root, for an overlay-read checker equal to
 `checker` at the exact overlay of every proposal = the `…With` decision. -/
-theorem apply_eq {root : SealedRoot} (inv : RootInv root)
+theorem apply_eq {root : SealedRoot} (inv : RootInv hash root)
     (checker' : A3Overlay → ConstructionChecker) (checker : ConstructionChecker)
     (implementation : Fvapi.Store.OwnerPolicy) (command : Command) (facts : Facts)
     (checked : ∀ proposal result remaining,
       Fvapi.Store.typedProposal implementation root.state command facts =
           (proposal, .ok result, remaining) →
-        ∀ (data : CandidateData) cache, checker' (overlayOf root root.state proposal) sha256
+        ∀ (data : CandidateData) cache, checker' (overlayOf root root.state proposal) hash
             ⟨root.state, command, facts, data.address, data.observe⟩ proposal cache =
-          checker sha256 ⟨root.state, command, facts, data.address, data.observe⟩ proposal cache)
+          checker hash ⟨root.state, command, facts, data.address, data.observe⟩ proposal cache)
     (data : CandidateData) (founder : String) :
-    decidePreparedFastBy a3Source checker' implementation sha256 root.state
+    decidePreparedFastBy a3Source checker' implementation hash root.state
         (A3Overlay.ofRoot root) command facts data
-        (prepareRecordsA7 root.gens root.state founder sha256 (A3Overlay.ofRoot root)
+        (prepareRecordsA7 root.gens root.state founder hash (A3Overlay.ofRoot root)
           root.state) =
-      decidePreparedFastWith checker implementation sha256 root.state command facts data
-        (prepareRecordsIdx root.gens root.rows root.state founder sha256 root.state) := by
-  refine a3_apply root checker' checker implementation sha256 root.state command facts data _ _
+      decidePreparedFastWith checker implementation hash root.state command facts data
+        (prepareRecordsIdx root.gens root.rows root.state founder hash root.state) := by
+  refine a3_apply root checker' checker implementation hash root.state command facts data _ _
     inv.rows inv.chunks inv.points inv.facts inv.basis inv.gens inv.valid ?_ checked
   intro proposal result remaining proposed data
   have ext := typedProposal_extends implementation root.state command facts inv.valid
   rw [proposed] at ext
-  have built := prepareRecordsA7_eq root.gens founder sha256 inv.rows inv.positions
+  have built := prepareRecordsA7_eq root.gens founder hash inv.rows inv.positions
     inv.facts (FvapiProof.Store.SectionDelta.appends_refl root.state) inv.valid (data := data)
     (result := result) ext
   rw [overlayOf_self] at built
@@ -212,18 +216,18 @@ theorem apply_eq {root : SealedRoot} (inv : RootInv root)
 
 /-- `apply`: the shipped checker (SW-A1, over SW-A6's NEW meaning) at the root = the K7 step
 checker. -/
-theorem apply_eq_a3 {root : SealedRoot} (inv : RootInv root)
+theorem apply_eq_a3 {root : SealedRoot} (inv : RootInv hash root)
     (implementation : Fvapi.Store.OwnerPolicy) (policy : FvapiSpec.Store.OwnerPolicy)
     (bridge : FvapiSpec.StoreModel.OwnerBridge implementation policy) (command : Command)
     (facts : Facts)
     (data : CandidateData) (founder : String) :
-    decidePreparedFastBy a3Source (constructionValidA1 root.gens root.state) implementation sha256
+    decidePreparedFastBy a3Source (constructionValidA1 root.gens root.state) implementation hash
         root.state (A3Overlay.ofRoot root) command facts data
-        (prepareRecordsA7 root.gens root.state founder sha256 (A3Overlay.ofRoot root)
+        (prepareRecordsA7 root.gens root.state founder hash (A3Overlay.ofRoot root)
           root.state) =
       decidePreparedFastWith (constructionValidStep root.gens root.rows root.state)
-        implementation sha256 root.state command facts data
-        (prepareRecordsIdx root.gens root.rows root.state founder sha256 root.state) :=
+        implementation hash root.state command facts data
+        (prepareRecordsIdx root.gens root.rows root.state founder hash root.state) :=
   apply_eq inv _ _ implementation command facts (fun _ _ _ proposed data cache => by
     have shape := typedProposal_shape implementation root.state command facts
     have one :=
@@ -234,24 +238,24 @@ theorem apply_eq_a3 {root : SealedRoot} (inv : RootInv root)
     have ext := typedProposal_appends implementation root.state command facts
     rw [proposed] at shape one next ext
     exact FvapiProof.Store.A1Bind.constructionValidA1_eq root.gens inv.rows inv.positions
-      inv.facts inv.points ext inv.valid next shape one sha256 facts data cache) data founder
+      inv.facts inv.points ext inv.valid next shape one hash facts data cache) data founder
 
 /-- An overlay-independent checker (`G4Driver.apply_idx`'s indexed wrapper). -/
-theorem apply_eq_const {root : SealedRoot} (inv : RootInv root) (checker : ConstructionChecker)
+theorem apply_eq_const {root : SealedRoot} (inv : RootInv hash root) (checker : ConstructionChecker)
     (implementation : Fvapi.Store.OwnerPolicy) (command : Command) (facts : Facts)
     (data : CandidateData) (founder : String) :
-    decidePreparedFastBy a3Source (fun _ => checker) implementation sha256 root.state
+    decidePreparedFastBy a3Source (fun _ => checker) implementation hash root.state
         (A3Overlay.ofRoot root) command facts data
-        (prepareRecordsA7 root.gens root.state founder sha256 (A3Overlay.ofRoot root)
+        (prepareRecordsA7 root.gens root.state founder hash (A3Overlay.ofRoot root)
           root.state) =
-      decidePreparedFastWith checker implementation sha256 root.state command facts data
-        (prepareRecordsIdx root.gens root.rows root.state founder sha256 root.state) :=
+      decidePreparedFastWith checker implementation hash root.state command facts data
+        (prepareRecordsIdx root.gens root.rows root.state founder hash root.state) :=
   apply_eq inv _ _ implementation command facts (fun _ _ _ _ _ _ => rfl) data founder
 
 /-- The `apply` + `enqueue` parse at the root = the frozen parse of the root's state. -/
-theorem root_parser {root : SealedRoot} (inv : RootInv root) :
-    Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 (A3Overlay.ofRoot root)) root.state =
-      Fvapi.Store.DevRuntime.commandParser root.state := by
+theorem root_parser {root : SealedRoot} (inv : RootInv hash root) :
+    Fvapi.Store.DevRuntime.commandParserBy hash (latestRowA3 (A3Overlay.ofRoot root)) root.state =
+      Fvapi.Store.DevRuntime.commandParser hash root.state := by
   rw [a3_root_latest inv.rows]
   rfl
 

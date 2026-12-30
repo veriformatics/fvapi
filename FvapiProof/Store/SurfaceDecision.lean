@@ -3,7 +3,7 @@ import FvapiProof.Store.SurfacePublic
 import FvapiProof.Store.Formats.Construction
 import FvapiProof.Store.TraversalTotal
 
-open private Fvapi.Store.typedProposal Fvapi.Store.checkedWith from Fvapi.Store.Apply
+open private Fvapi.Store.typedProposal Fvapi.Store.checkedWith from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

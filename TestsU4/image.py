@@ -8,6 +8,7 @@ from typing import Any
 
 from TestsU4.oracle import (
     FOUNDER,
+    HISTORY_WIDTH,
     INDEXES,
     STREAM,
     accepts,
@@ -209,8 +210,8 @@ class Image:
             if checkpoint:
                 equal(p["caller_id"], founder, "checkpoint directory founder")
             if not rightmost:
-                equal(p["blocks"], 1024 ** (level + 1), "non-rightmost subtree full")
-                equal(len(p["children"]), 1024, "non-rightmost node fanout full")
+                equal(p["blocks"], HISTORY_WIDTH ** (level + 1), "non-rightmost subtree full")
+                equal(len(p["children"]), HISTORY_WIDTH, "non-rightmost node fanout full")
             results: list[Any] = []
             for i, edge in enumerate(p["children"]):
                 child = self.record(edge["object"])
@@ -240,16 +241,71 @@ class Image:
         rows: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]] = {}
         bindings: dict[tuple[str, str], dict[str, Any]] = {}
         open_misses: dict[tuple[str, bytes], str] = {}
+        audits: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+        answers: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
         for effect in effects:
             caller = effect["caller_id"]
             for member in ("request", "origin", "row", "answer", "entry", "receipt", "descriptor"):
                 if member in effect:
                     payload = self.record(effect[member])
                     equal(payload["caller_id"], caller, "authority primary caller")
-            if effect["command"] == "issue-reference":
+            if "request" in effect:
+                req_ref = effect["request"]
+                audits[req_ref["sha256"]] = self.record(req_ref), req_ref
+            if "answer" in effect:
+                ans_ref = effect["answer"]
+                answers[ans_ref["sha256"]] = self.record(ans_ref), ans_ref
+            if effect["command"] in ("lookup-hit", "check-answer", "issue-reference"):
                 receipt = self.record(effect["receipt"])
-                if (receipt["entry"]["id"], receipt["entry"]["revision"]) not in entries:
+                entry_key = (receipt["entry"]["id"], receipt["entry"]["revision"])
+                if entry_key not in entries:
                     raise Refusal({"tag": "corrupt", "stage": "graph"})
+                entry_p = entries[entry_key][0]
+                if receipt["terms"] != entry_p["terms"]:
+                    raise Refusal({"tag": "corrupt", "stage": "graph"})
+                # E-A87 (AnswerRooted): an event holding a 2-offer nameless receipt must name an answer.
+                if len(receipt["offered"]) == 2 and "answer" not in receipt and "answer" not in effect:
+                    raise Refusal({"tag": "corrupt", "stage": "graph"})
+                if effect["command"] == "issue-reference":
+                    # E-A87 (CertificateNamed): C07 with two offers must name its answer.
+                    if len(receipt["offered"]) == 2 and "answer" not in receipt:
+                        raise Refusal({"tag": "corrupt", "stage": "graph"})
+                    req_pair = audits.get(receipt["request"]["sha256"])
+                    if req_pair is None or req_pair[1] != receipt["request"]:
+                        raise Refusal({"tag": "corrupt", "stage": "graph"})
+                    if any(receipt[k] != req_pair[0][k] for k in ("caller_id", "principal", "credential_id", "scope", "policy")):
+                        raise Refusal({"tag": "corrupt", "stage": "graph"})
+                    if "answer" in receipt:
+                        ans_pair = answers.get(receipt["answer"]["sha256"])
+                        if ans_pair is None or ans_pair[1] != receipt["answer"]:
+                            raise Refusal({"tag": "corrupt", "stage": "graph"})
+                        ans_p = ans_pair[0]
+                        res = ans_p["result"]
+                        expected_offers = ([entry_p["archive"], res["verification"]["certificate"]]
+                                           if res["operation"] == "check" and res["verification"]["status"] == "kernel_certificate"
+                                           else [entry_p["archive"]])
+                        if (ans_p["caller_id"] != receipt["caller_id"]
+                                or ans_p["request"] != receipt["request"]
+                                or res.get("entry") != receipt["entry"]
+                                or receipt["offered"] != expected_offers):
+                            raise Refusal({"tag": "corrupt", "stage": "graph"})
+                    elif receipt["offered"] != [entry_p["archive"]]:
+                        raise Refusal({"tag": "corrupt", "stage": "graph"})
+                else:
+                    req_p = self.record(effect["request"])
+                    ans_ref = effect["answer"]
+                    ans_p = self.record(ans_ref)
+                    res = ans_p["result"]
+                    expected_offers = ([entry_p["archive"], res["verification"]["certificate"]]
+                                       if res["operation"] == "check" and res["verification"]["status"] == "kernel_certificate"
+                                       else [entry_p["archive"]])
+                    if (receipt["request"] != effect["request"]
+                            or ans_p["request"] != effect["request"]
+                            or any(receipt[k] != req_p[k] for k in ("caller_id", "principal", "credential_id", "scope", "policy"))
+                            or res.get("entry") != receipt["entry"]
+                            or receipt["offered"] != expected_offers
+                            or ("answer" in receipt and receipt["answer"] != ans_ref)):
+                        raise Refusal({"tag": "corrupt", "stage": "graph"})
             if "entry" in effect:
                 p = self.record(effect["entry"])
                 identity = p["id"], p["revision"]
@@ -388,11 +444,17 @@ class Image:
             ref = self.put_record("segment", p)
             edges.append({"first": p["first"], "last": p["last"], "count": len(block), "blocks": 1, "object": ref})
             offset = end
+        return self.directory(stream, edges)
+
+    def directory(self, stream: dict[str, Any], edges: list[dict[str, Any]]) -> dict[str, Any]:
+        """P19 bottom-up packing of segment or chunk descriptors, not their items."""
+        if not edges:
+            return empty_head()
         level = 0
         while True:
             nodes: list[dict[str, Any]] = []
-            for offset in range(0, len(edges), 1024):
-                group = edges[offset:offset + 1024]
+            for offset in range(0, len(edges), HISTORY_WIDTH):
+                group = edges[offset:offset + HISTORY_WIDTH]
                 p = {"caller_id": FOUNDER, "stream": stream, "level": level, "first": group[0]["first"],
                      "last": group[-1]["last"], "count": sum(e["count"] for e in group),
                      "blocks": sum(e["blocks"] for e in group), "children": group}

@@ -6,9 +6,8 @@ selected checkpoint's covered partition (`IndexChunks.ofCovered`: the covered in
 chunk directory's block counts), then replay the edits after its covered prefix. This file, part 1:
 `ofCovered` on an ascending item list whose block counts sum to its length (each 1–1,024, at most
 one under 512) is a well-shaped sidecar projecting to that list. -/
-open private Fvapi.Store.Startup.chunkOccupancy Fvapi.Store.Startup.view Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.history Fvapi.Store.Startup.record
-  Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.sidecars from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.view Fvapi.Store.Startup.history Fvapi.Store.Startup.reconstruct
+  Fvapi.Store.Startup.sidecars from FvapiRef.Store.Startup
 
 namespace FvapiProof.Store.K2Startup
 
@@ -573,7 +572,7 @@ theorem historyHead_root {state : State} {world : World} {head : Fvapi.Json.Valu
     (accepted : historyHead? state world head stream = some selected) :
     selected.root = none ∨ (¬ numberAt head "count" = 0 ∧ ∃ reference directory,
       historyRef? (field head "root") = some reference ∧
-      directoryAt? 6 world stream reference = some directory ∧ selected.root = some directory) := by
+      directoryAt? 8 world stream reference = some directory ∧ selected.root = some directory) := by
   by_cases headLocal : HeadLocal head
   · by_cases zero : numberAt head "count" = 0
     · have identity : (⟨stream, 0, 0, none⟩ : Head) = selected := by
@@ -583,7 +582,7 @@ theorem historyHead_root {state : State} {world : World} {head : Fvapi.Json.Valu
     · cases referenceAt : historyRef? (field head "root") with
       | none => simp [historyHead?, headLocal, zero, referenceAt] at accepted
       | some reference =>
-        cases directoryAt : directoryAt? 6 world stream reference with
+        cases directoryAt : directoryAt? 8 world stream reference with
         | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at accepted
         | some directory =>
           have checks : rootDirectoryValid directory = true ∧
@@ -606,7 +605,7 @@ theorem chunkOccupancy_spec {world : World} {head : Fvapi.Json.Value} {kind : In
     (checked : Fvapi.Store.Startup.chunkOccupancy world head kind = .ok ())
     (nonzero : ¬ numberAt head "count" = 0) {reference : RecordRef .historyNode}
     (refAt : historyRef? (field head "root") = some reference) {directory : Directory}
-    (dirAt : directoryAt? 6 world (.checkpoint kind) reference = some directory) :
+    (dirAt : directoryAt? 8 world (.checkpoint kind) reference = some directory) :
     (directory.flatten.filter fun block => decide (block.range.count < 512)).length ≤ 1 := by
   unfold Fvapi.Store.Startup.chunkOccupancy at checked
   simp only [nonzero, reduceIte] at checked
@@ -696,7 +695,7 @@ theorem view_seed {limits : Limits} {state : State} {data : CandidateData} {worl
     · rw [rootIs] at itemsEq ⊢
       simp only [Option.toList_some, List.flatMap_cons, List.flatMap_nil, List.append_nil]
         at itemsEq ⊢
-      have blocks := directoryAt_blocks 6 world (.checkpoint kind) r d dirAt
+      have blocks := directoryAt_blocks 8 world (.checkpoint kind) r d dirAt
       have facts : ∀ b ∈ d.flatten, (blockItems world b).length = b.range.count ∧
           0 < b.range.count ∧ b.range.count ≤ 1024 := fun b member =>
         stored_block (blocks b member).1 (blocks b member).2

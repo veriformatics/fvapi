@@ -1,29 +1,23 @@
 import FvapiProof.Store.G4Machine
 import FvapiProof.Store.N22Fixture
 
-open private Fvapi.Store.DevConfig.tape Fvapi.Store.DevConfig.entropySchema
-  from Fvapi.Store.DevConfig
-open private Fvapi.Store.DevRuntime.evaluatedBatch Fvapi.Store.DevRuntime.batchEvaluation
-  Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.renderOutcome
-  Fvapi.Store.DevRuntime.stoppedOutcomes Fvapi.Store.DevRuntime.failure
-  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.checked
+open private Fvapi.Store.DevConfig.tape Fvapi.Store.DevConfig.entropySchema from
+  Fvapi.Store.DevConfig open private Fvapi.Store.DevRuntime.evaluatedBatch
+  Fvapi.Store.DevRuntime.batchEvaluation Fvapi.Store.DevRuntime.success
+  Fvapi.Store.DevRuntime.renderOutcome Fvapi.Store.DevRuntime.stoppedOutcomes
+  Fvapi.Store.DevRuntime.failure Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.checked
   Fvapi.Store.DevRuntime.operationSchema Fvapi.Store.DevRuntime.clockSchema
-  Fvapi.Store.DevRuntime.configure Fvapi.Store.DevRuntime.clock
-  Fvapi.Store.DevRuntime.importFixture Fvapi.Store.DevRuntime.enqueue
-  Fvapi.Store.DevRuntime.ticketOperation Fvapi.Store.DevRuntime.diagnosticPage
-  Fvapi.Store.DevRuntime.lazyPage
-  Fvapi.Store.DevRuntime.diagnosticRelease Fvapi.Store.DevRuntime.observe
-  Fvapi.Store.DevRuntime.observeWith
-  Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.exportAnswer
-  Fvapi.Store.DevRuntime.finishExport
-  Fvapi.Store.DevRuntime.exportFixture Fvapi.Store.DevRuntime.noBlobs
-  Fvapi.Store.DevRuntime.modelPage Fvapi.Store.DevRuntime.modelBatch
+  Fvapi.Store.DevRuntime.configure Fvapi.Store.DevRuntime.clock Fvapi.Store.DevRuntime.importFixture
+  Fvapi.Store.DevRuntime.enqueue Fvapi.Store.DevRuntime.ticketOperation
+  Fvapi.Store.DevRuntime.lazyPage Fvapi.Store.DevRuntime.diagnosticRelease
+  Fvapi.Store.DevRuntime.observe Fvapi.Store.DevRuntime.observeWith Fvapi.Store.DevRuntime.stage
+  Fvapi.Store.DevRuntime.exportAnswer Fvapi.Store.DevRuntime.noBlobs
+  Fvapi.Store.DevRuntime.pageOperation Fvapi.Store.DevRuntime.modelBatch
   Fvapi.Store.DevRuntime.modelDrainPrefix Fvapi.Store.DevRuntime.readOperation
-  Fvapi.Store.DevRuntime.settleDrain
-  Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.initStore Fvapi.Store.DevRuntime.openStore
-  Fvapi.Store.DevRuntime.initSchema Fvapi.Store.DevRuntime.closeQueue
-  Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.dispatchOperation
-  from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.settleDrain Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.initStore
+  Fvapi.Store.DevRuntime.openStore Fvapi.Store.DevRuntime.initSchema
+  Fvapi.Store.DevRuntime.closeQueue Fvapi.Store.DevRuntime.closeStore
+  Fvapi.Store.DevRuntime.dispatchOperation from Fvapi.Store.DevRuntime
 
 /-! Store walks G4 (driver transport), layer 2, model backend: the driver configuration the
 model serves entropy from is valid (`configure`'s decoder ⇒ `ConfigOK`), and every model
@@ -32,6 +26,10 @@ namespace FvapiProof.Store.G4ModelDriver
 
 open Fvapi.Store FvapiProof.Store.G4Step FvapiProof.Store.G4Driver FvapiProof.Store.G4Model
   FvapiProof.Store.G4Machine
+open FvapiProof.Store.WriterInstalled (Installed genesis_installed)
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 set_option hygiene false in
 /-- Closes one model exit: a throw, or a reply whose state keeps `base`'s view, configuration,
@@ -175,7 +173,7 @@ theorem evaluation_config {st : DevRuntime.State} {config : DevConfig.Config}
 
 /-- The model batch program (`modelBatch`, `modelDrainPrefix`) is `ProgramOK` against an opened
 base with a valid configuration (`evaluation_leaf`). -/
-theorem batch_program_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem batch_program_ok (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {commands : List Fvapi.Json.Value} {operation : String} {tickets : List String}
     (view : ViewInv (stateView st)) (opened : st.opened = true) (rootIs : st.root = some root)
@@ -191,7 +189,7 @@ theorem batch_program_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
   cases found
   exact cfg
 
-/-- A read program (`modelPage`): every leaf keeps the base view + configuration, answers a
+/-- A read program (`pageOperation`): every leaf keeps the base view + configuration, answers a
 non-batch operation and publishes nothing. -/
 theorem page_program_ok {α : Type} {st : DevRuntime.State} {operation : String}
     {program : EntropyDemand α} {g : α → Except DevRuntime.Trap DevRuntime.Evaluated}
@@ -301,24 +299,11 @@ theorem startObservation_minv {st : DevRuntime.State} {request : Fvapi.Json.Valu
        obtain ⟨rfl, -⟩ := ran
        exact modelInv_congr inv rfl rfl rfl rfl rfl rfl rfl)
 
-theorem observe_minv {st : DevRuntime.State} {config : DevConfig.Config}
-    {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
-    (ran : Fvapi.Store.DevRuntime.observe .model st config header = .ok r) :
-    ModelInv r.state := by
-  have ran := FvapiProof.Store.G4Driver.observe_seam ran
-  unfold Fvapi.Store.DevRuntime.observeWith at ran
-  exits
-  all_goals first
-    | mclose inv
-    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
-       subst ran
-       exact startObservation_minv inv ‹_›)
-
 theorem exportResponse_minv {st : DevRuntime.State} {header : Fvapi.Json.Value}
     {nodes : List FixtureNode} {acknowledgments : Hist Acknowledgment}
-    {snapshot : Fvapi.Json.Value} {stopId : Option Nat} {r : DevRuntime.Response}
-    (inv : ModelInv st)
-    (ran : DevRuntime.ModelOps.exportResponse st header nodes acknowledgments snapshot stopId =
+    {snapshot : Fvapi.Json.Value} {stopId : Option Nat}
+    {wrap : Fvapi.Json.Value → Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
+    (ran : DevRuntime.ModelOps.exportResponse st header nodes acknowledgments snapshot stopId wrap =
       .ok r) : ModelInv r.state := by
   unfold DevRuntime.ModelOps.exportResponse at ran
   exits
@@ -453,6 +438,22 @@ theorem modelInv_setModel {st st' : DevRuntime.State} {m : ModelIO.Machine} (inv
   · intro _
     rw [model]
     rfl
+
+theorem observe_minv {st : DevRuntime.State} {config : DevConfig.Config}
+    {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
+    (cfgIs : st.config = some config)
+    (ran : Fvapi.Store.DevRuntime.observe .model st config header = .ok r) :
+    ModelInv r.state := by
+  have cfg := inv.config config cfgIs
+  have ran := FvapiProof.Store.G4Driver.observe_seam ran
+  unfold Fvapi.Store.DevRuntime.observeWith at ran
+  exits
+  all_goals first
+    | mclose inv
+    | (simp only [pure, Except.pure, Except.ok.injEq] at ran
+       subst ran
+       exact startObservation_minv (st := { st with model := some _ })
+         (modelInv_setModel inv rfl (held_ok inv cfg) rfl rfl rfl rfl rfl rfl) ‹_›)
 
 theorem acquisition_ok {m : ModelIO.Machine} {paths : List String} (ok : MachineOK m) :
     MachineOK (ModelWriter.exportAcquisition m paths) :=
@@ -615,8 +616,9 @@ theorem crashOperation_minv {st : DevRuntime.State} {frame : DevProtocol.Frame}
 
 /-- An export's answer over the state its acquisition ended in. -/
 theorem exportAnswer_minv {resp r : DevRuntime.Response} {root : SealedRoot}
-    {nodes : List FixtureNode} {header : Fvapi.Json.Value} (inv : ModelInv resp.state)
-    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header = .ok r) :
+    {nodes : List FixtureNode} {header : Fvapi.Json.Value}
+    {wrap : Fvapi.Json.Value → Fvapi.Json.Value} (inv : ModelInv resp.state)
+    (ran : Fvapi.Store.DevRuntime.exportAnswer resp root nodes header wrap = .ok r) :
     ModelInv r.state := by
   unfold Fvapi.Store.DevRuntime.exportAnswer at ran
   exits
@@ -627,9 +629,11 @@ theorem exportAnswer_minv {resp r : DevRuntime.Response} {root : SealedRoot}
        exact inv)
     | exact exportResponse_minv inv ran
 
-theorem finishExport_minv {resp r : DevRuntime.Response} {header : Fvapi.Json.Value}
-    (inv : ModelInv resp.state)
-    (ran : Fvapi.Store.DevRuntime.finishExport resp header = .ok r) : ModelInv r.state := by
+theorem finishExport_minv {image : ModelIO.Machine → List FixtureNode → List FixtureNode}
+    {resp r : DevRuntime.Response} {header : Fvapi.Json.Value}
+    {wrap : Fvapi.Json.Value → Fvapi.Json.Value} (inv : ModelInv resp.state)
+    (ran : Fvapi.Store.DevRuntime.finishExport image wrap resp header = .ok r) :
+    ModelInv r.state := by
   unfold Fvapi.Store.DevRuntime.finishExport at ran
   exits
   all_goals first
@@ -664,9 +668,11 @@ theorem success_op (st : DevRuntime.State) (op : String) (v : Fvapi.Json.Value) 
   ok_op op v
 
 /-- Model export: its acquisition is driven like any operation's program (E-A72). -/
-theorem exportFixture_minv {st : DevRuntime.State} {root : SealedRoot}
+theorem exportFixture_minv {image : ModelIO.Machine → List FixtureNode → List FixtureNode}
+    {st : DevRuntime.State} {root : SealedRoot}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
-    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : ModelInv r.state := by
+    (ran : Fvapi.Store.DevRuntime.exportFixture image st root header = .ok r) :
+    ModelInv r.state := by
   unfold Fvapi.Store.DevRuntime.exportFixture at ran
   exits
   all_goals first
@@ -690,14 +696,15 @@ theorem opening_ok {m : ModelIO.Machine} {limits : Limits} (ok : MachineOK m) :
       intro s suspended
       cases suspended), started.persistence⟩
 
-theorem modelPage_minv {st : DevRuntime.State} {config : DevConfig.Config} {operation : String}
+theorem pageOperation_minv {st : DevRuntime.State} {config : DevConfig.Config} {operation : String}
     {header : Fvapi.Json.Value} {continuing : Bool} {limit budget : Nat}
-    {r : DevRuntime.Response} (inv : ModelInv st)
+    {r : DevRuntime.Response} (inv : ModelInv st) (modelSome : st.model.isSome = true)
     (notOpen : textAt header "op" ∉ ["init", "open", "recover"])
     (notMixed : operation ∉ ["batch", "drain"])
-    (ran : Fvapi.Store.DevRuntime.modelPage st config operation header continuing limit budget =
+    (ran : Fvapi.Store.DevRuntime.pageOperation st config operation header continuing limit budget =
       .ok r) : ModelInv r.state := by
-  unfold Fvapi.Store.DevRuntime.modelPage at ran
+  unfold Fvapi.Store.DevRuntime.pageOperation at ran
+  simp only [modelSome, ↓reduceIte] at ran
   exits
   all_goals first
     | mclose inv
@@ -723,13 +730,12 @@ theorem readOperation_minv {st : DevRuntime.State} {config : DevConfig.Config}
     ModelInv r.state := by
   have modelSome : st.model.isSome = true := inv.rootModel (by rw [rootIs]; rfl)
   unfold Fvapi.Store.DevRuntime.readOperation at ran
-  simp only [modelSome, ↓reduceIte] at ran
   exits
   all_goals first
     | mclose inv
-    | exact modelPage_minv inv notOpen notMixed ran
+    | exact pageOperation_minv inv modelSome notOpen notMixed ran
 
-theorem modelBatch_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem modelBatch_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
     (cfgIs : st.config = some config) (opened : st.opened = true) (rootIs : st.root = some root)
@@ -744,7 +750,7 @@ theorem modelBatch_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
     | exact evaluate_minv ran inv (batch_program_ok shape inv.view opened rootIs cfg cfgIs)
         notOpen
 
-theorem modelDrainPrefix_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem modelDrainPrefix_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {config : DevConfig.Config} {root : SealedRoot} {request : Fvapi.Json.Value} (fuel : Nat) :
     ∀ {st : DevRuntime.State} {selected : List PendingTicket} {r : DevRuntime.Response},
       ModelInv st → st.config = some config → st.opened = true → st.root = some root →
@@ -777,7 +783,7 @@ theorem settleDrain_minv {st : DevRuntime.State} {selected : List PendingTicket}
 
 /-- A model drain (persistent): poisoned ⇒ unavailable outcomes over the same state; else the
 prefix evaluation (`modelDrainPrefix`). -/
-theorem drain_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem drain_minv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {config : DevConfig.Config} {root : SealedRoot} {header : Fvapi.Json.Value}
     {request : Option Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
     (cfgIs : st.config = some config) (opened : st.opened = true) (rootIs : st.root = some root)
@@ -799,7 +805,7 @@ theorem drain_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRun
       | mclose inv
       | exact modelDrainPrefix_minv shape _ inv cfgIs opened rootIs notOpen ran
 
-/-- Model `init`: the genesis root (`genesis_inv`) driven through the initialization writer. -/
+/-- Model `init`: the genesis root (`genesis_installed`) driven through the init writer. -/
 theorem initStore_minv {st : DevRuntime.State} {config : DevConfig.Config}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : ModelInv st)
     (cfgIs : st.config = some config)
@@ -822,7 +828,7 @@ theorem initStore_minv {st : DevRuntime.State} {config : DevConfig.Config}
       | mclose inv
       | mclose based
       | exact drive_minv ran inv.view
-          ⟨fun root found => (by cases found; exact genesis_inv ‹_› valid.1 valid.2),
+          ⟨fun root found => (by cases found; exact genesis_installed ‹_› valid.1 valid.2),
             fun _ => rfl, fun _ root found => (by
               cases found
               exact ⟨(genesis_founder ‹_›).symm, dataGrows_refl _⟩)⟩
@@ -917,7 +923,7 @@ theorem closeQueue_closed {n : Nat} {st : DevRuntime.State} {config : DevConfig.
     Bool.false_eq_true, not_false_eq_true, ↓reduceIte] <;> rfl
 
 /-- `closeQueue`'s drain (`drain_minv`; the request = `close`, persistent). -/
-theorem closeDrain_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem closeDrain_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {r : DevRuntime.Response}
     (ran : Fvapi.Store.DevRuntime.drain st config root
@@ -929,7 +935,7 @@ theorem closeDrain_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
 
 /-- Model close loop: a pass over an opened store drains it (`closeDrain_minv`), a pause ends
 the loop, a closed pass traps (`closeQueue_closed`). -/
-theorem closeQueue_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat) :
+theorem closeQueue_minv (shape : FvapiSpec.Store.Formats.HashShape hash) (n : Nat) :
     ∀ {st st' : DevRuntime.State} {paused : Option ObserveReply.Reply}, ModelInv st →
       Fvapi.Store.DevRuntime.closeQueue n st = .ok (st', paused) → ModelInv st' := by
   induction n with
@@ -968,7 +974,7 @@ theorem closeQueue_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Na
 
 /-- Model `close`: the settled queue (`closeQueue_minv`); a pause there answers it (its own reply);
 else the closed store (reads dropped, queue emptied) is driven through the closing writer. -/
-theorem closeStore_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem closeStore_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {header : Fvapi.Json.Value} {r : DevRuntime.Response}
     (inv : ModelInv st) (ran : Fvapi.Store.DevRuntime.closeStore st header = .ok r) :
     ModelInv r.state := by
@@ -997,12 +1003,12 @@ theorem closeStore_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
 /-- Model `continue`: the paused operation resumes from its frozen machine (`resume_inv`), then
 `finish` (a close drained by its pause re-enters `closeStore`). -/
 theorem continueOperation_minv {st : DevRuntime.State} {header : Fvapi.Json.Value}
-    {finish : DevRuntime.Deferred → DevRuntime.Response →
+    {finish : (Fvapi.Json.Value → Fvapi.Json.Value) → DevRuntime.Deferred → DevRuntime.Response →
       Except DevRuntime.Trap DevRuntime.Response}
     {r : DevRuntime.Response}
     (ran : DevRuntime.ModelOps.continueOperation st header finish = .ok r) (inv : ModelInv st)
-    (finishOk : ∀ p resp r, ModelInv resp.state → finish p resp = .ok r → ModelInv r.state) :
-    ModelInv r.state := by
+    (finishOk : ∀ wrap p resp r, ModelInv resp.state → finish wrap p resp = .ok r →
+      ModelInv r.state) : ModelInv r.state := by
   unfold DevRuntime.ModelOps.continueOperation at ran
   exits
   all_goals first
@@ -1011,16 +1017,16 @@ theorem continueOperation_minv {st : DevRuntime.State} {header : Fvapi.Json.Valu
        subst ran
        have resumed := resume_inv machineLaws inv.view (inv.pending _ ‹_›)
          (stopped_ok (inv.machine _ ‹_›)) ‹_›
-       have finished := finishOk _ _ _ resumed ‹_›
+       have finished := finishOk _ _ _ _ resumed ‹_›
        exact finished)
 
 /-- `dispatchOperation`'s `continue` (its finish re-enters `closeStore` for a paused close, answers
 a stopped export). -/
-theorem continueClose_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem continueClose_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {header : Fvapi.Json.Value} {r : DevRuntime.Response}
     (ran : DevRuntime.ModelOps.continueOperation st header DevRuntime.finishRun = .ok r)
     (inv : ModelInv st) : ModelInv r.state :=
-  continueOperation_minv ran inv (fun p resp r' respInv fin => by
+  continueOperation_minv ran inv (fun wrap p resp r' respInv fin => by
     unfold DevRuntime.finishRun at fin
     split at fin
     · exact closeStore_minv shape respInv fin
@@ -1045,7 +1051,7 @@ theorem opening_mem {op : String} (h : op = "open" ∨ op = "recover") :
   exact h
 
 /-- `dispatchOperation`'s drain (the request = its own header). -/
-theorem drainHeader_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem drainHeader_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response}
     (ran : Fvapi.Store.DevRuntime.drain st config root header true none = .ok r)
@@ -1060,7 +1066,7 @@ local macro "mleaf " h:term : tactic => `(tactic| (
   first
     | (with_reducible exact configure_minv inv $h)
     | (with_reducible exact importFixture_minv inv ‹_› $h)
-    | (with_reducible exact observe_minv inv $h)
+    | (with_reducible exact observe_minv inv ‹_› $h)
     | (with_reducible exact installCut_minv inv ‹_› $h)
     | (with_reducible exact continueClose_minv shape $h inv)
     | (with_reducible exact crashOperation_minv inv $h)
@@ -1084,7 +1090,7 @@ set_option backward.split false in
 /-- G4 layer 2, model backend: one `dispatchOperation` step keeps `ModelInv`. While an operation
 is paused only observe, export, crash + continue proceed (the busy gate), so `stage` runs with
 nothing paused. -/
-theorem dispatchOperation_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem dispatchOperation_minv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {frame : DevProtocol.Frame} {r : DevRuntime.Response}
     (inv : ModelInv st)
     (ran : Fvapi.Store.DevRuntime.dispatchOperation .model st frame = .ok r) :
@@ -1124,7 +1130,7 @@ theorem dispatchOperation_minv (shape : FvapiSpec.Store.Formats.Sha256Output32)
              mleaf ‹_›)
 
 /-- G4 layer 2, model backend: one `dispatch` step (transfer gate included) keeps `ModelInv`. -/
-theorem dispatch_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem dispatch_minv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {frame : DevProtocol.Frame} {r : DevRuntime.Response} (inv : ModelInv st)
     (ran : DevRuntime.dispatch .model st frame = .ok r) : ModelInv r.state := by
   unfold DevRuntime.dispatch at ran
@@ -1139,7 +1145,7 @@ theorem dispatch_minv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : Dev
     | (simp only [pure, Except.pure, Except.ok.injEq] at ran
        subst ran
        first
-         | (with_reducible exact diagnosticPage_minv inv ‹_›)
+         | (with_reducible_and_instances exact diagnosticPage_minv inv ‹_›)
          | (with_reducible exact diagnosticRelease_minv inv ‹_›)
          | (with_reducible exact dispatchOperation_minv shape inv ‹_›)
          | (with_reducible
@@ -1164,7 +1170,7 @@ inductive ModelReached : DevRuntime.State → Prop
       (next : Nat) : ModelReached st → DevRuntime.dispatch .model st frame = .ok r →
       ModelReached { r.state with transferNext := next }
 
-theorem modelReached_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem modelReached_inv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} (reached : ModelReached st) : ModelInv st := by
   induction reached with
   | empty => exact empty_minv
@@ -1172,24 +1178,24 @@ theorem modelReached_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
     exact modelInv_congr (dispatch_minv shape ih ran) rfl rfl rfl rfl rfl rfl rfl
 
 /-- G4 end to end, model backend: the root a `ModelReached` state holds satisfies the writer
-invariant (`RootInv`), and an opened store's founder + staged data meet the seal premises of the
-model's demand batch (`demand_seal_inv`, via `evaluation_leaf`). -/
-theorem modelReached_root (shape : FvapiSpec.Store.Formats.Sha256Output32)
+invariant + represents its state (`Installed`), and an opened store's founder + staged data meet
+the seal premises of the model's demand batch (`demand_installed`, via `evaluation_leaf`). -/
+theorem modelReached_root (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {root : SealedRoot} (reached : ModelReached st)
     (rootIs : st.root = some root) :
-    RootInv root ∧ (st.opened = true →
+    Installed hash root ∧ (st.opened = true →
       st.founder = root.state.founder ∧ DataGrows root.data st.staged) :=
   have inv := modelReached_inv shape reached
   ⟨inv.view.roots root rootIs, fun isOpen => inv.view.ready isOpen root rootIs⟩
 
-/-- G4 end to end, model backend, a paused operation: the root its saved target holds satisfies
-`RootInv`; a batch/drain target pairs with the live view (`TargetOK`: an opened live store's
+/-- G4 end to end, model backend, a paused operation: the root its saved target holds is
+`Installed`; a batch/drain target pairs with the live view (`TargetOK`: an opened live store's
 founder + the target's staged data meet the seal premises). -/
-theorem modelReached_paused (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem modelReached_paused (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {p : DevRuntime.Deferred} {root : SealedRoot}
     (reached : ModelReached st) (paused : st.pending = some p)
     (rootIs : p.target.root = some root) :
-    RootInv root ∧ (textAt p.header "op" ∈ ["batch", "drain"] → st.opened = true →
+    Installed hash root ∧ (textAt p.header "op" ∈ ["batch", "drain"] → st.opened = true →
       st.founder = root.state.founder ∧ DataGrows root.data p.target.staged) :=
   have pend := (modelReached_inv shape reached).pending p paused
   ⟨pend.target.roots root rootIs, fun mixed isOpen =>
@@ -1340,7 +1346,7 @@ theorem forecastStep_ok {state s : DevRuntime.State}
 /-- The forecasts `modelBatch` and every `modelDrainPrefix` attempt run (`forecast` over
 `batchEvaluation`): every segment start keeps the invariants (`forecastSegment_ok` with
 `batch_program_ok`); `forecastStep_ok` applies with the same program premise. -/
-theorem batchForecast_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem batchForecast_ok (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st s : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {commands : List Fvapi.Json.Value} {operation : String} {tickets : List String}
     {request : Fvapi.Json.Value} {p : DevRuntime.Deferred} {m : ModelIO.Machine}

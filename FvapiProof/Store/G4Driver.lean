@@ -1,31 +1,32 @@
 import FvapiProof.Store.G4Step
+import FvapiProof.Store.RenewSeal
+import FvapiProof.Store.WriterInstalled
 import FvapiProof.Store.K7Chain
 import FvapiProof.Store.A3Driver
 import Fvapi.Store.DevRuntime
 
 open private Fvapi.Store.DevRuntime.batch Fvapi.Store.DevRuntime.runBatch
-  Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.failure
-  Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.checked
-  Fvapi.Store.DevRuntime.commandParser Fvapi.Store.DevRuntime.renderOutcome
+  Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.failure Fvapi.Store.DevRuntime.invalid
+  Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.renderOutcome
   Fvapi.Store.DevRuntime.batchSchema Fvapi.Store.DevRuntime.initSchema
   Fvapi.Store.DevRuntime.operationSchema Fvapi.Store.DevRuntime.noBlobs
   Fvapi.Store.DevRuntime.configure Fvapi.Store.DevRuntime.clock Fvapi.Store.DevRuntime.initStore
   Fvapi.Store.DevRuntime.stage Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith
-  Fvapi.Store.DevRuntime.readOperation
+  Fvapi.Store.DevRuntime.readOperation Fvapi.Store.DevRuntime.pageOperation
   Fvapi.Store.DevRuntime.observe Fvapi.Store.DevRuntime.observeWith
-  Fvapi.Store.DevRuntime.observeInline
-  Fvapi.Store.DevRuntime.importFixture
-  Fvapi.Store.DevRuntime.exportFixture Fvapi.Store.DevRuntime.diagnosticPage
-  Fvapi.Store.DevRuntime.lazyPage
-  Fvapi.Store.DevRuntime.diagnosticRelease Fvapi.Store.DevRuntime.enqueue
-  Fvapi.Store.DevRuntime.ticketOperation Fvapi.Store.DevRuntime.drain
-  Fvapi.Store.DevRuntime.settleDrain Fvapi.Store.DevRuntime.pureDrainPrefix
-  Fvapi.Store.DevRuntime.closeQueue Fvapi.Store.DevRuntime.closeStore
-  Fvapi.Store.DevRuntime.dispatchOperation from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.observeInline Fvapi.Store.DevRuntime.importFixture
+  Fvapi.Store.DevRuntime.lazyPage Fvapi.Store.DevRuntime.diagnosticRelease
+  Fvapi.Store.DevRuntime.enqueue Fvapi.Store.DevRuntime.ticketOperation
+  Fvapi.Store.DevRuntime.drain Fvapi.Store.DevRuntime.settleDrain
+  Fvapi.Store.DevRuntime.pureDrainPrefix Fvapi.Store.DevRuntime.closeQueue
+  Fvapi.Store.DevRuntime.closeStore Fvapi.Store.DevRuntime.dispatchOperation
+  from Fvapi.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.commandParser from FvapiRef.Store.DevRuntime
 
 /-! Store walks G4 (driver transport), layer 2: every root the driver installs satisfies the
-writer invariant (`RootInv`), its founder = the driver's, and the staged data grows from the root's
-data (`DriverInv`), so every seal call meets `sealBatchChunks`' premises. Pure backend: every
+writer invariant (`RootInv`) + represents its state (`Installed`, U4B O1), its founder = the
+driver's, and the staged data grows from the root's data (`DriverInv`), so every seal call meets
+`sealBatchChunks`' premises. Pure backend: every
 `dispatch` step from the empty state keeps `PureInv` (`DriverInv`, no model machine, no paused
 model operation); the development driver's owner policy has a bridge. Every claim here is over the
 materializing `dispatch` reach relation (`Reached`); the streamed session loop (`DevRuntime.serve` →
@@ -34,6 +35,10 @@ roots: `N26Transfers.session_root`). -/
 namespace FvapiProof.Store.G4Driver
 
 open Fvapi.Store FvapiProof.Store.G4Step FvapiProof.Store.K2Clean FvapiProof.Store.LiveSeal
+open FvapiProof.Store.WriterInstalled (Installed batch_installed genesis_installed)
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 section Policy
 
@@ -56,11 +61,11 @@ end Policy
 
 section Inv
 
-/-- The driver invariant over an installed root: its writer invariant, its founder = the
-driver's, the staged data growing from its data. -/
+/-- The driver invariant over an installed root: `Installed`, its founder = the driver's, the
+staged data growing from its data. -/
 def DriverInv (st : DevRuntime.State) : Prop :=
   ∀ root, st.root = some root →
-    RootInv root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged
+    Installed hash root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged
 
 theorem driverInv_congr {st st' : DevRuntime.State} (inv : DriverInv st) (root : st'.root = st.root)
     (founder : st'.founder = st.founder) (staged : st'.staged = st.staged) : DriverInv st' := by
@@ -139,7 +144,7 @@ section Batch
 installs a root satisfying `RootInv` (`batch_seal_inv`) with its own data staged; a batch with no
 operation keeps the root and stages its prepared data (growing from the root's); a seal failure
 poisons the driver and keeps root + staged. -/
-theorem runBatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem runBatch_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {config : DevConfig.Config} {root : SealedRoot} {header : Fvapi.Json.Value}
     {commands : List Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
     (rootIs : st.root = some root)
@@ -154,8 +159,8 @@ theorem runBatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
   · obtain ⟨outcomes, -, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
     try dsimp only at ran
     rw [founderIs] at preparedRan
-    rw [FvapiProof.Store.A3Driver.batch_eq rootInv config.policy (allowPolicy config.allow)
-      (configBridge config)] at preparedRan
+    rw [FvapiProof.Store.A3Driver.batch_eq rootInv.toRootInv config.policy
+      (allowPolicy config.allow) (configBridge config)] at preparedRan
     rw [FvapiProof.Store.K7Chain.decideBatchPreparedWith_step rootInv.gens rootInv.rows
       config.policy (allowPolicy config.allow) (configBridge config) _ _ _ _ _ _ _
       rootInv.valid (rootsBound_keeps rootInv.roots grows)
@@ -173,7 +178,8 @@ theorem runBatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
       subst e
       exact ⟨rootInv, founderIs, ⟨keeps, logical⟩⟩
     · simp only [noOps, ↓reduceIte] at ran
-      cases sealed : sealBatchPoints st.founder config.limits root prepared.state
+      rw [founderIs, RenewSeal.seal_shipped shape rootInv.toRootInv keeps, ← founderIs] at ran
+      cases sealed : sealBatchPoints st.founder hash config.limits root prepared.state
           prepared.data config.clock with
       | error e =>
         simp only [sealed, pure, Except.pure, Except.ok.injEq, Option.some.injEq] at ran
@@ -187,7 +193,7 @@ theorem runBatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
         have e := Option.some.inj found
         subst e
         rw [founderIs] at sealed
-        obtain ⟨newInv, -, founderNew, -⟩ := batch_seal_inv_points config.policy
+        obtain ⟨newInv, -, founderNew, -⟩ := batch_installed config.policy
           (allowPolicy config.allow) (configBridge config) shape rootInv grows
           preparedRan sealed
         refine ⟨newInv, founderIs.trans founderNew.symm, ?_⟩
@@ -196,7 +202,7 @@ theorem runBatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
           | (simp only [noOps, ↓reduceIte]; exact dataGrows_refl _)
 
 /-- G4 pure `batch`: every refusal keeps the state, the rest = `runBatch_inv`. -/
-theorem batch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem batch_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {config : DevConfig.Config} {root : SealedRoot} {header : Fvapi.Json.Value}
     {r : DevRuntime.Response} (inv : PureInv st) (rootIs : st.root = some root)
     (ran : Fvapi.Store.DevRuntime.batch st config root header = .ok r) : PureInv r.state := by
@@ -242,13 +248,13 @@ state holding `PureInv` with an installed root. -/
 theorem apply_decision_idx {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     (inv : PureInv st) (rootIs : st.root = some root) (command : Command) :
     decidePreparedFastWith (constructionValidStep root.gens root.rows root.state) config.policy
-        sha256 root.state command ⟨config.clock, config.ids⟩ st.staged
-        (prepareRecordsIdx root.gens root.rows root.state st.founder sha256 root.state) =
+        hash root.state command ⟨config.clock, config.ids⟩ st.staged
+        (prepareRecordsIdx root.gens root.rows root.state st.founder hash root.state) =
       decidePreparedFastWith (constructionValidIdx root.gens root.rows root.state) config.policy
-        sha256 root.state command ⟨config.clock, config.ids⟩ st.staged
-        (prepareRecordsIdx root.gens root.rows root.state st.founder sha256 root.state) := by
+        hash root.state command ⟨config.clock, config.ids⟩ st.staged
+        (prepareRecordsIdx root.gens root.rows root.state st.founder hash root.state) := by
   obtain ⟨rootInv, -, grows⟩ := inv.driver root rootIs
-  exact FvapiProof.Store.K7Chain.applyStep_idx rootInv grows config.policy
+  exact FvapiProof.Store.K7Chain.applyStep_idx rootInv.toRootInv grows config.policy
     (allowPolicy config.allow) (configBridge config)
 
 /-- SW-K7 (reviewer-33 G9 r2): the actual pure `apply` = the same wrapper over the indexed checker,
@@ -260,9 +266,9 @@ theorem apply_idx {st : DevRuntime.State} {config : DevConfig.Config} {root : Se
         root.state) st config root header := by
   obtain ⟨rootInv, -, -⟩ := inv.driver root rootIs
   unfold Fvapi.Store.DevRuntime.apply Fvapi.Store.DevRuntime.applyWith
-  simp only [FvapiProof.Store.A3Driver.apply_eq_a3 rootInv config.policy (allowPolicy config.allow)
-      (configBridge config),
-    FvapiProof.Store.A3Driver.apply_eq_const rootInv, apply_decision_idx inv rootIs]
+  simp only [FvapiProof.Store.A3Driver.apply_eq_a3 rootInv.toRootInv config.policy
+      (allowPolicy config.allow) (configBridge config),
+    FvapiProof.Store.A3Driver.apply_eq_const rootInv.toRootInv, apply_decision_idx inv rootIs]
 
 theorem enqueue_inv {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
@@ -318,17 +324,29 @@ theorem importFixture_inv {st : DevRuntime.State} {config : DevConfig.Config}
   exits
   all_goals leaf_close inv
 
+/-- A page on the pure backend (no model machine ⇒ its program runs over the tape). -/
+theorem pageOperation_inv {st : DevRuntime.State} {config : DevConfig.Config} {operation : String}
+    {header : Fvapi.Json.Value} {continuing : Bool} {limit budget : Nat}
+    {r : DevRuntime.Response} (inv : PureInv st)
+    (ran : Fvapi.Store.DevRuntime.pageOperation st config operation header continuing limit budget =
+      .ok r) : PureInv r.state := by
+  unfold Fvapi.Store.DevRuntime.pageOperation at ran
+  simp only [inv.model, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at ran
+  exits
+  all_goals leaf_close inv
+
 set_option backward.split false in
-/-- Reads on the pure backend (no model machine ⇒ no modeled page). The old `split` semantics
-re-simplify every `if` of this large hypothesis; the new ones touch the split `if` alone. -/
+/-- Reads on the pure backend. The old `split` semantics re-simplify every `if` of this large
+hypothesis; the new ones touch the split `if` alone. -/
 theorem readOperation_inv {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {operation : String} {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
     (ran : Fvapi.Store.DevRuntime.readOperation st config root operation header = .ok r) :
     PureInv r.state := by
   unfold Fvapi.Store.DevRuntime.readOperation at ran
-  simp only [inv.model, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at ran
   exits
-  all_goals leaf_close inv
+  all_goals first
+    | leaf_close inv
+    | exact pageOperation_inv inv ran
 
 theorem startObservation_inv {st : DevRuntime.State} {request : Fvapi.Json.Value}
     {machine : Option ModelIO.Machine} {acknowledgments : Hist Acknowledgment}
@@ -391,8 +409,10 @@ theorem exportResponse_inv {st : DevRuntime.State} {header : Fvapi.Json.Value}
 
 /-- Export on the pure backend (no model machine ⇒ no modeled acquisition). -/
 theorem exportFixture_inv {st : DevRuntime.State} {root : SealedRoot}
+    {image : ModelIO.Machine → List FixtureNode → List FixtureNode}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
-    (ran : Fvapi.Store.DevRuntime.exportFixture st root header = .ok r) : PureInv r.state := by
+    (ran : Fvapi.Store.DevRuntime.exportFixture image st root header = .ok r) :
+    PureInv r.state := by
   unfold Fvapi.Store.DevRuntime.exportFixture at ran
   simp only [inv.model] at ran
   exits
@@ -468,12 +488,12 @@ theorem init_valid {header : Fvapi.Json.Value}
   | _ => cases storeDen
 
 theorem genesis_founder {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) :
     root.state.founder = founder := by
   have stateEq := FvapiProof.Store.N6Seal.finishLive_state sealed
   rw [stateEq]
 
-/-- `init` installs the genesis root (`genesis_inv`) with its own data staged + the header's
+/-- `init` installs the genesis root (`genesis_installed`) with its own data staged + the header's
 founder; every refusal keeps the state. -/
 theorem initStore_inv {st : DevRuntime.State} {config : DevConfig.Config}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
@@ -497,7 +517,8 @@ theorem initStore_inv {st : DevRuntime.State} {config : DevConfig.Config}
          intro root' found
          have e := Option.some.inj found
          subst e
-         exact ⟨genesis_inv ‹_› valid.1 valid.2, (genesis_founder ‹_›).symm, dataGrows_refl _⟩)
+         exact ⟨genesis_installed ‹_› valid.1 valid.2, (genesis_founder ‹_›).symm,
+           dataGrows_refl _⟩)
 
 end Grow
 
@@ -513,7 +534,7 @@ theorem settleDrain_inv {st : DevRuntime.State} {selected : List PendingTicket}
   all_goals leaf_close inv
 
 /-- The pure drain loop: a prefix that misses the reply arena leaves no state behind. -/
-theorem pureDrainPrefix_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem pureDrainPrefix_inv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot} (inv : PureInv st)
     (rootIs : st.root = some root) (fuel : Nat) :
     ∀ {selected : List PendingTicket} {r : DevRuntime.Response},
@@ -536,7 +557,7 @@ theorem pureDrainPrefix_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
 
 /-- A non-persistent drain = the pure loop over the selected tickets; a poisoned one settles
 unavailable answers over the same state. -/
-theorem drain_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem drain_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {config : DevConfig.Config} {root : SealedRoot} {header : Fvapi.Json.Value}
     {request : Option Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
     (rootIs : st.root = some root)
@@ -550,7 +571,7 @@ theorem drain_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRunt
     | exact settleDrain_inv (by exact inv) ran
     | exact pureDrainPrefix_inv shape inv rootIs _ ran
 
-theorem closeQueue_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat) :
+theorem closeQueue_inv (shape : FvapiSpec.Store.Formats.HashShape hash) (n : Nat) :
     ∀ {st st' : DevRuntime.State} {paused : Option ObserveReply.Reply}, PureInv st →
       Fvapi.Store.DevRuntime.closeQueue n st = .ok (st', paused) → PureInv st' := by
   induction n with
@@ -576,7 +597,7 @@ theorem closeQueue_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) (n : Nat
            | exact drain_inv shape inv ‹_› ‹_›)
       | exact ih (drain_inv shape inv ‹_› ‹_›) ran
 
-theorem closeStore_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem closeStore_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {header : Fvapi.Json.Value} {r : DevRuntime.Response} (inv : PureInv st)
     (ran : Fvapi.Store.DevRuntime.closeStore st header = .ok r) : PureInv r.state := by
   unfold Fvapi.Store.DevRuntime.closeStore at ran
@@ -603,7 +624,7 @@ section Dispatch
 
 set_option backward.split false in
 /-- G4 layer 2, pure backend: one `dispatchOperation` step keeps `PureInv`. -/
-theorem dispatchOperation_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem dispatchOperation_inv (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st : DevRuntime.State} {frame : DevProtocol.Frame} {r : DevRuntime.Response}
     (inv : PureInv st)
     (ran : Fvapi.Store.DevRuntime.dispatchOperation .pure st frame = .ok r) :
@@ -639,7 +660,7 @@ theorem dispatchOperation_inv (shape : FvapiSpec.Store.Formats.Sha256Output32)
     | exact batch_inv shape inv ‹_› ran
 
 /-- G4 layer 2, pure backend: one `dispatch` step (transfer gate included) keeps `PureInv`. -/
-theorem dispatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem dispatch_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {frame : DevProtocol.Frame} {r : DevRuntime.Response} (inv : PureInv st)
     (ran : DevRuntime.dispatch .pure st frame = .ok r) : PureInv r.state := by
   unfold DevRuntime.dispatch at ran
@@ -654,7 +675,7 @@ theorem dispatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
     | (simp only [pure, Except.pure, Except.ok.injEq] at ran
        subst ran
        first
-         | (with_reducible exact diagnosticPage_inv inv ‹_›)
+         | (with_reducible_and_instances exact diagnosticPage_inv inv ‹_›)
          | (with_reducible exact diagnosticRelease_inv inv ‹_›)
          | (with_reducible exact dispatchOperation_inv shape inv ‹_›)
          | (with_reducible
@@ -664,7 +685,7 @@ theorem dispatch_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevR
 /-- G4 layer 2, pure backend, one materializing `dispatch` step: a reply's state with any transfer
 counter keeps `PureInv` (the streamed session loop: module doc), so every
 installed root satisfies `RootInv` and every seal call meets `sealBatchChunks`' premises. -/
-theorem session_step (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem session_step (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {frame : DevProtocol.Frame} {r : DevRuntime.Response} {next : Nat} (inv : PureInv st)
     (ran : DevRuntime.dispatch .pure st frame = .ok r) :
     PureInv { r.state with transferNext := next } :=
@@ -679,19 +700,20 @@ inductive Reached : DevRuntime.State → Prop
       (next : Nat) : Reached st → DevRuntime.dispatch .pure st frame = .ok r →
       Reached { r.state with transferNext := next }
 
-theorem reached_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+theorem reached_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     (reached : Reached st) : PureInv st := by
   induction reached with
   | empty => exact empty_inv
   | step next _ ran ih => exact session_step shape ih ran
 
-/-- G4 end to end, pure backend: every root a `Reached` state holds satisfies the writer invariant
-(`RootInv`: valid state, ChunksExact, CleanRefs, RootsBound, SpineInv, LiveExact, GenExact,
-RowExact, view tails), its founder = the driver's, and the staged data grows from its data (Keeps +
-LogicalKeeps), so each later seal call meets `sealBatchChunks`' premises (`batch_seal_inv`). -/
-theorem reached_root (shape : FvapiSpec.Store.Formats.Sha256Output32) {st : DevRuntime.State}
+/-- G4 end to end, pure backend: every root a `Reached` state holds is `Installed`: it represents
+its state + satisfies the writer invariant (`RootInv`: valid state, ChunksExact, CleanRefs,
+RootsBound, SpineInv, LiveExact, GenExact, RowExact, view tails), its founder = the driver's, and
+the staged data grows from its data (Keeps + LogicalKeeps), so each later seal call meets
+`sealBatchChunks`' premises (`batch_seal_inv`). -/
+theorem reached_root (shape : FvapiSpec.Store.Formats.HashShape hash) {st : DevRuntime.State}
     {root : SealedRoot} (reached : Reached st) (rootIs : st.root = some root) :
-    RootInv root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged :=
+    Installed hash root ∧ st.founder = root.state.founder ∧ DataGrows root.data st.staged :=
   (reached_inv shape reached).driver root rootIs
 
 end Dispatch

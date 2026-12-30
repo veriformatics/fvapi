@@ -1,9 +1,8 @@
 import FvapiProof.Store.StartupSound
 import FvapiProof.Store.SurfaceCheckpoint
 
-open private Fvapi.Store.Startup.chunkOccupancy Fvapi.Store.Startup.view Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.history Fvapi.Store.Startup.record
-  Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.view Fvapi.Store.Startup.history Fvapi.Store.Startup.reconstruct
+  from FvapiRef.Store.Startup
 
 /-! S1 views: two valid stored directories sharing a root flatten to equal block counts (the shared
 payload fixes level, hence leaf | branch, and every child edge), hence production's
@@ -170,7 +169,7 @@ theorem chunk_occupancy_sound {state : Fvapi.Store.State} {world : Fvapi.Store.W
       simp [refAt, Fvapi.Store.Startup.required, Fvapi.Store.Startup.graph, bind,
         Except.bind] at checked
     | some reference =>
-      cases dirAt : Fvapi.Store.directoryAt? 6 world (.checkpoint kind) reference with
+      cases dirAt : Fvapi.Store.directoryAt? 8 world (.checkpoint kind) reference with
       | none =>
         simp [refAt, dirAt, Fvapi.Store.Startup.required, Fvapi.Store.Startup.graph, bind,
           Except.bind] at checked

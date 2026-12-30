@@ -1,7 +1,7 @@
 """E-A40 C8a-2 coverage map (law `.claude/rules/cost-frame.md`): runs `C1Roots.lean --frames` over the
 compiled store driver + `C8Kinds.lean` over CostFrame and grades the pass line. vflab, from the repo root:
 `tools/vflab-run python3 -I tests/store/model/c8-frames.py` (`--record` prints the lines to pin). rc 0 iff
-- pins: sha256 of `Fvapi/Store/CostFrame.lean` == COSTFRAME_SHA (the statement-reviewed bytes the kinds
+- pins: sha256 of `FvapiRef/Store/CostFrame.lean` == COSTFRAME_SHA (the statement-reviewed bytes the kinds
   conformance speaks about); `C1Roots.lean` without its C8a-2 blocks == C1_BASE_SHA (C1's code unchanged);
 - old modes: stdout + rc of that stripped base == the full file's, for (default), `--census`, `--closure`,
   `--closure --plant`;
@@ -21,7 +21,7 @@ CHECK = "tests/store/model/C1Roots.lean"
 KINDS = "tests/store/model/C8Kinds.lean"
 RECORDED = Path("tests/store/model/c8-frames.recorded")
 BASE = Path(".lake/C1RootsBase.lean")
-COSTFRAME_SHA = "25bc382a61c67776362103b9bef727b94006b6383c1626dd55e9bb5ab5b9a875"
+COSTFRAME_SHA = "2fdacb049dcd8e70f88801a9f0b19b16e7ced187a54f13d04b745dfc10076ac2"
 C1_BASE_SHA = "13a0777517409faeb1eed31cd8cdc26456a9bbdf897930230b4750376ae64120"
 OLD_MODES: list[list[str]] = [[], ["--census"], ["--closure"], ["--closure", "--plant"]]
 PINNED = ("EXIT ", "EXTENT ", "SITE ", "FINISH ", "PRELUDE ", "REPLAY ", "FRAME ", "NOKINDS ")
@@ -105,7 +105,7 @@ def pinned(out: str) -> list[str]:
 
 def grade_pins() -> list[str]:
     bad = []
-    got = sha(Path("Fvapi/Store/CostFrame.lean").read_text())
+    got = sha(Path("FvapiRef/Store/CostFrame.lean").read_text())
     if got != COSTFRAME_SHA:
         bad.append(f"pin: CostFrame.lean sha {got} != {COSTFRAME_SHA} (re-review its statements, re-pin)")
     base = strip(Path(CHECK).read_text())
@@ -171,7 +171,7 @@ def grade_plants(frame: dict[str, str]) -> list[str]:
 
 def main() -> int:
     record = "--record" in sys.argv
-    build = subprocess.run(["lake", "build", "Fvapi.Store.DevRuntime", "Fvapi.Store.CostFrame"],
+    build = subprocess.run(["lake", "build", "Fvapi.Store.DevRuntime", "FvapiRef.Store.CostFrame"],
                            capture_output=True, text=True, check=False)
     if build.returncode != 0:
         print(f"build rc={build.returncode}\n{build.stdout[-2000:]}{build.stderr[-2000:]}")

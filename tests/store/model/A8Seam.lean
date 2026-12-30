@@ -1,4 +1,5 @@
 import Fvapi.Store.A3Overlay
+import FvapiRef.Store.Commands
 
 /-! SW-A8 thin seam (`docs/contracts/U4A-storewalk.md` `| SW-A8 |`: "`ref ∈ pre.descriptors` exact
 incl. miss/other kind/wrong length"): the shipped twins `committedChallengeA8` + `descriptorHasA8`

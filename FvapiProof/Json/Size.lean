@@ -7,28 +7,37 @@ namespace FvapiProof.Json.Size
 
 open Fvapi.Json FvapiSpec.Json
 
-theorem charSize_eq (c : Char) : charSize c = (escapeChar c).length := by
-  unfold charSize escapeChar
-  repeat' first
-    | split
-    | simp_all
+theorem byteSize_eq (b : UInt8) : byteSize b = (byteText b).length := by
+  unfold byteSize byteText
+  repeat' split
+  all_goals simp_all
 
-theorem foldl_charSize (cs : List Char) (n : Nat) :
-    cs.foldl (fun total c => total + charSize c) n = n + (cs.flatMap escapeChar).length := by
-  induction cs generalizing n with
-  | nil => simp
-  | cons c cs ih =>
-    rw [List.foldl_cons, ih]
-    simp only [List.flatMap_cons, List.length_append, charSize_eq]
-    omega
+theorem bytesSize_eq (s : String) (i total : Nat) :
+    bytesSize s i total = total + ((bytesAt s.toByteArray i).flatMap byteText).length := by
+  fun_induction bytesSize s i total with
+  | case1 i total h ih =>
+    rw [ih, bytesAt_cons (b := s.toByteArray) (i := i) h, List.flatMap_cons, List.length_append,
+      byteSize_eq, Nat.add_assoc]
+    rfl
+  | case2 i total h =>
+    rw [bytesAt_nil (by exact Nat.le_of_not_lt h)]
+    rfl
 
 theorem strSize_eq (s : String) : strSize s = (strText s).length := by
-  simp only [strSize, String.foldl_eq_foldl_toList, foldl_charSize, strText, List.length_cons,
-    List.length_append, List.length_nil]
+  rw [strSize, bytesSize_eq, strText_bytes]
+  simp only [List.length_cons, List.length_append, List.length_nil]
   omega
+
+theorem natSize_eq (n : Nat) : natSize n = (Nat.toDigits 10 n).length := by
+  fun_induction natSize n with
+  | case1 n small => rw [Nat.toDigits_of_lt_base small]; rfl
+  | case2 n large ih =>
+    rw [ih, Nat.toDigits_of_base_le (by decide) (by omega : 10 ≤ n)]
+    simp
 
 theorem intSize_eq (n : Int) : intSize n = (intText n).length := by
   unfold intSize intText
+  rw [natSize_eq]
   split <;> simp <;> omega
 
 mutual
@@ -75,5 +84,42 @@ end
 theorem printSize_eq (v : Value) : printSize v = (print v).size := by
   rw [printSize_canonical, ← FvapiProof.Json.print_exact v, Array.length_toList]
   rfl
+
+/-! ### Closed forms -/
+
+/-- One member's printed size inside an object (key, colon, value). -/
+def memberSize (m : String × Value) : Nat := strSize m.1 + 1 + printSize m.2
+
+theorem listSize_closed : ∀ xs : List Value, listSize xs = (xs.map printSize).sum + (xs.length - 1)
+  | [] => rfl
+  | [v] => by simp [listSize]
+  | v :: w :: vs => by
+    have ih := listSize_closed (w :: vs)
+    show printSize v + 1 + listSize (w :: vs) = _
+    rw [ih]
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    omega
+
+theorem membersSize_closed : ∀ ms : List (String × Value),
+    membersSize ms = (ms.map memberSize).sum + (ms.length - 1)
+  | [] => rfl
+  | [(k, v)] => by simp [membersSize, memberSize]
+  | (k, v) :: m :: ms => by
+    have ih := membersSize_closed (m :: ms)
+    show strSize k + 1 + printSize v + 1 + membersSize (m :: ms) = _
+    rw [ih]
+    simp only [List.map_cons, List.sum_cons, List.length_cons, memberSize]
+    omega
+
+/-- A code-built object's size: braces + its members' sizes + the commas between them (any
+order: `Value.object` sorts, a permutation). -/
+theorem printSize_object (ms : List (String × Value)) :
+    printSize (Value.object ms) = 2 + (ms.map memberSize).sum + (ms.length - 1) := by
+  have perm : (Value.sortMembers ms).Perm ms := List.mergeSort_perm _ _
+  show membersSize (Value.sortMembers ms) + 2 = _
+  rw [membersSize_closed, (perm.map memberSize).sum_nat, perm.length_eq]
+  omega
+
+theorem printSize_arr (xs : List Value) : printSize (.arr xs) = listSize xs + 2 := rfl
 
 end FvapiProof.Json.Size

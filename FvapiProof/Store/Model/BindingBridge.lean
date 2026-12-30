@@ -130,7 +130,7 @@ theorem callerBindingsFrom (state : State) (command : Command) :
     simp [fromAdmission, fromEntry, fromContext, fromActor, Fvapi.Store.Context.CallerBound,
       Context.CallerBound]
   case issue caller receipt =>
-    exact issueEntryRetainedFrom state receipt
+    exact and_congr (issueEntryRetainedFrom state receipt) Iff.rfl
 
 theorem ownerAllowedFrom (implementation : Fvapi.Store.OwnerPolicy) (policy : OwnerPolicy)
     (bridge : OwnerBridge implementation policy) (state : State) (command : Command) :

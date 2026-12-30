@@ -12,7 +12,7 @@ charges, so no traversal monotonicity is needed. Native check:
 `tests/store/model/post-writer-guard.py`. -/
 
 open private Fvapi.Store.DevBudget.observedKeys Fvapi.Store.DevBudget.sourceBytes
-  Fvapi.Store.DevBudget.decodedBytes from Fvapi.Store.DevBudget
+  Fvapi.Store.DevBudget.decodedBytes from FvapiRef.Store.DevBudget
 
 namespace FvapiProof.Store.CostGuard
 
@@ -35,8 +35,8 @@ def growth (pre post : CandidateData) (commands : List Value) : Nat :=
       !((inputKeys pre commands).contains k && stored pre k)).map
         (Fvapi.Store.DevBudget.sourceBytes post)).sum +
     (commands.map fun c =>
-      (((Fvapi.Store.DevBudget.observedKeys post c).filter fun k =>
-        !((Fvapi.Store.DevBudget.observedKeys pre c).contains k && stored pre k)).map
+      (((Fvapi.Store.DevBudget.observedKeys sha256 post c).filter fun k =>
+        !((Fvapi.Store.DevBudget.observedKeys sha256 pre c).contains k && stored pre k)).map
           (Fvapi.Store.DevBudget.decodedBytes post)).sum).sum
 
 /-! ### Lists -/
@@ -193,7 +193,7 @@ theorem resident_mono {selected selected' : List ObjectKey}
     exact absurd h (by decide)
 
 theorem observedKeys_nodup (data : CandidateData) (c : Value) :
-    (Fvapi.Store.DevBudget.observedKeys data c).Nodup := by
+    (Fvapi.Store.DevBudget.observedKeys sha256 data c).Nodup := by
   unfold Fvapi.Store.DevBudget.observedKeys
   exact eraseDups_nodup _
 
@@ -236,14 +236,14 @@ theorem keys_le (before after : List ObjectKey) (hn : after.Nodup) :
   omega
 
 theorem decoded_split {pre post : CandidateData} (hag : Agree pre post) (c : Value) :
-    ((Fvapi.Store.DevBudget.observedKeys post c).map
+    ((Fvapi.Store.DevBudget.observedKeys sha256 post c).map
       (Fvapi.Store.DevBudget.decodedBytes post)).sum ≤
-    ((Fvapi.Store.DevBudget.observedKeys pre c).map
+    ((Fvapi.Store.DevBudget.observedKeys sha256 pre c).map
       (Fvapi.Store.DevBudget.decodedBytes pre)).sum +
-    (((Fvapi.Store.DevBudget.observedKeys post c).filter fun k =>
-      !((Fvapi.Store.DevBudget.observedKeys pre c).contains k && stored pre k)).map
+    (((Fvapi.Store.DevBudget.observedKeys sha256 post c).filter fun k =>
+      !((Fvapi.Store.DevBudget.observedKeys sha256 pre c).contains k && stored pre k)).map
         (Fvapi.Store.DevBudget.decodedBytes post)).sum :=
-  split_le _ _ _ (fun k => (Fvapi.Store.DevBudget.observedKeys pre c).contains k &&
+  split_le _ _ _ (fun k => (Fvapi.Store.DevBudget.observedKeys sha256 pre c).contains k &&
       stored pre k) _ _ (observedKeys_nodup post c)
     (fun _ _ hp => List.contains_iff_mem.mp (Bool.and_eq_true _ _ ▸ hp).1)
     (fun _ _ hp => decoded_le hag (Bool.and_eq_true _ _ ▸ hp).2) (fun _ _ => Nat.le_refl _)
@@ -252,8 +252,8 @@ theorem decoded_le_all {pre post : CandidateData} (hag : Agree pre post)
     (commands : List Value) :
     legacyDecoded post commands ≤ legacyDecoded pre commands +
       (commands.map fun c =>
-        (((Fvapi.Store.DevBudget.observedKeys post c).filter fun k =>
-          !((Fvapi.Store.DevBudget.observedKeys pre c).contains k && stored pre k)).map
+        (((Fvapi.Store.DevBudget.observedKeys sha256 post c).filter fun k =>
+          !((Fvapi.Store.DevBudget.observedKeys sha256 pre c).contains k && stored pre k)).map
             (Fvapi.Store.DevBudget.decodedBytes post)).sum).sum := by
   simp only [legacyDecoded, List.map_map]
   exact sum_le_add _ _ _ commands (fun c _ => decoded_split hag c)
@@ -262,8 +262,9 @@ theorem decoded_le_all {pre post : CandidateData} (hag : Agree pre post)
 theorem retained_agree (selected selected' : List ObjectKey)
     (hsel : ∀ k ∈ selected, k ∈ selected') (pre post : CandidateData) (hag : Agree pre post)
     (header : Value) (commands : List Value) :
-    DevBudget.retainedBytes selected' post ⟨header, []⟩ commands ≤
-      DevBudget.retainedBytes selected pre ⟨header, []⟩ commands + growth pre post commands := by
+    DevBudget.retainedBytes sha256 selected' post ⟨header, []⟩ commands ≤
+      DevBudget.retainedBytes sha256 selected pre ⟨header, []⟩ commands + growth pre post
+        commands := by
   rw [retainedBytes_eq, retainedBytes_eq]
   have h₁ := sources_le selected selected' hsel hag commands
   have h₂ := keys_le (inputKeys pre commands) (inputKeys post commands)

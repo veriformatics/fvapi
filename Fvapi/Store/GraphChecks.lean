@@ -22,15 +22,15 @@ private instance (parent : Range) (children : List Range) :
 mutual
 def directoryValid : Directory → Bool
   | .leaf ref stream summary blocks =>
-    decide (ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 1024 ∧
+    decide (ref.erase.Valid ∧ 0 < blocks.length ∧ blocks.length ≤ 128 ∧
       RangesExact summary (blocks.map Block.range)) &&
     blocks.all (fun block => decide (block.stream = stream ∧ block.ref.Valid) &&
       (match stream with
        | .checkpoint _ => decide (block.ref.kind = .indexChunk)
        | _ => decide (block.ref.kind = .segment)))
   | .branch ref stream summary level blocks children =>
-    if ¬ (ref.erase.Valid ∧ 0 < level ∧ level ≤ 5 ∧
-        0 < children.length ∧ children.length ≤ 1024) then false
+    if ¬ (ref.erase.Valid ∧ 0 < level ∧ level ≤ 7 ∧
+        0 < children.length ∧ children.length ≤ 128) then false
     else if ¬ directoriesValid children then false
     else if ¬ children.all (fun child => decide (child.stream = stream ∧ child.level + 1 = level))
       then false
@@ -47,7 +47,7 @@ end
 def rootDirectoryValid (directory : Directory) : Bool :=
   if directoryValid directory then decide (directory.range.first = 1 ∧
     directory.blocks ≤ maxNumber ∧
-    (directory.level = 0 ∨ 1024 ^ directory.level < directory.blocks)) &&
+    (directory.level = 0 ∨ 128 ^ directory.level < directory.blocks)) &&
     (match directory with
      | .branch _ _ _ _ _ children => decide (2 ≤ children.length)
      | _ => true)
@@ -87,7 +87,7 @@ def blockStored (world : World) (stream : Stream) (block : Block) : Bool :=
            numberAt payload "first" = block.range.first ∧
            numberAt payload "last" = block.range.last))
 
-/-- Six levels cover the complete v1 directory domain (root level≤5). -/
+/-- Eight levels cover the complete v1 directory domain (root level≤7). -/
 def directoryAt? : Nat → World → Stream → RecordRef .historyNode → Option Directory
   | 0, _, _, _ => none
   | fuel + 1, world, stream, ref => do
@@ -152,7 +152,7 @@ def historyHead? (state : State) (world : World) (head : Value) (stream : Stream
   else if numberAt head "count" = 0 then some ⟨stream, 0, 0, none⟩
   else do
     let ref ← historyRef? (field head "root")
-    let directory ← directoryAt? 6 world stream ref
+    let directory ← directoryAt? 8 world stream ref
     if rootDirectoryValid directory &&
         decide (field head "root" = refValue directory.ref.erase ∧
           numberAt head "level" = directory.level ∧
@@ -241,22 +241,32 @@ def relatedLists (relation : Value → Value → Bool) : List Value → List Val
   | a :: rest, b :: tail => relation a b && relatedLists relation rest tail
   | _, _ => false
 
+/-- E-A87: the archive + one more offer, by a receipt that names no answer. -/
+def offersUnnamed (payload archive : Value) : Bool :=
+  (member payload "answer").isNone && match field payload "offered" with
+    | .arr [first, _] => decide (first = archive)
+    | _ => false
+
+/-- What binds a receipt to the entry that its tuple names (P17). -/
+def receiptBinds (world : World) (payload : Value) (entry : Entry) : Bool :=
+  decide (entryValue entry.identity = field payload "entry" ∧
+    textAt entry.payload "terms" = textAt payload "terms") &&
+  ((decide (field payload "offered" = .arr [field entry.payload "archive"]) &&
+    (member payload "answer").all (fun reference =>
+      (world.recordAt reference).all (fun answer =>
+        decide (textAt (field (field answer "result") "verification") "status" ≠
+          "kernel_certificate")))) ||
+    (offersUnnamed payload (field entry.payload "archive") ||
+    (member payload "answer").any (fun reference =>
+      recordCheck world reference fun answer =>
+        decide (field (field answer "result") "entry" = field payload "entry" ∧
+          textAt (field (field answer "result") "verification") "status" =
+            "kernel_certificate" ∧
+          field payload "offered" = .arr [field entry.payload "archive",
+            field (field (field answer "result") "verification") "certificate"]))))
+
 def deliveryBinding (state : State) (world : World) (payload : Value) : Bool :=
-  state.entries.any fun entry =>
-    decide (entryValue entry.identity = field payload "entry" ∧
-      textAt entry.payload "terms" = textAt payload "terms") &&
-    ((decide (field payload "offered" = .arr [field entry.payload "archive"]) &&
-      (member payload "answer").all (fun reference =>
-        (world.recordAt reference).all (fun answer =>
-          decide (textAt (field (field answer "result") "verification") "status" ≠
-            "kernel_certificate")))) ||
-      (member payload "answer").any (fun reference =>
-        recordCheck world reference fun answer =>
-          decide (field (field answer "result") "entry" = field payload "entry" ∧
-            textAt (field (field answer "result") "verification") "status" =
-              "kernel_certificate" ∧
-            field payload "offered" = .arr [field entry.payload "archive",
-              field (field (field answer "result") "verification") "certificate"])))
+  state.entries.any (receiptBinds world payload)
 
 def crossRecord (hash : Hash) (state : State) (world : World) (kind : Kind)
     (payload : Value) : Bool :=
@@ -323,97 +333,29 @@ def crossRecord (hash : Hash) (state : State) (world : World) (kind : Kind)
       deliveryBinding state world payload
   | _ => true
 
-def meaning (state : State) (address : AddressMap) (world : World) (logical : LogicalRef)
-    (ref : AnyRecordRef) (payload : Value) : Bool :=
-  if ¬ (ref = address logical ∧ world.records ref = some payload) then false
-  else match logical with
-  | .entry identity => decide (ref.kind = .entryRevision) && state.entries.any (fun entry =>
-      decide (entry.identity = identity ∧ payload = entry.payload ∧
-        field payload "admission" = refValue (address (.admission identity))))
-  | .origin caller id => decide (ref.kind = .rowOrigin) && state.origins.any (fun origin =>
-      decide (origin.caller = caller ∧ origin.id = id ∧ payload = originValue address origin))
-  | .row caller id revision => decide (ref.kind = .rowRevision) && state.revisions.any (fun row =>
-      decide (row.caller = caller ∧ row.id = id ∧ row.revision = revision ∧
-        payload = rowValue address (field payload "attempts") row) &&
-      (match historyItems? state world (field payload "attempts") (.attempts caller id) with
-       | none => false
-       | some items =>
-          let expected := row.attempts.map (attemptValue caller id)
-          relatedLists (fun item event => recordCheck world item fun stored =>
-            decide (stored = event)) items expected))
-  | .audit ordinal => decide (ref.kind = .requestRecord) && state.audits.any (fun audit =>
-      decide (audit.ordinal = ordinal) &&
-      (match objectRefOf (field payload "content") with
-       | some (.record content) => decide (content.kind = .requestContent ∧
-          world.records content = some audit.context.content ∧ payload = auditValue content audit)
-       | _ => false))
-  | .answer caller id => decide (ref.kind = .answer) && state.answers.any (fun answer =>
-      decide (answer.caller = caller ∧ answer.id = id ∧ payload = answerValue address answer))
-  | .admission identity => decide (ref.kind = .admissionReceipt) &&
-      state.admissions.any (fun item => decide (item.1 = identity ∧ item.2 = payload))
-  | .delivery operation => decide (ref.kind = .deliveryReceipt) &&
-      state.deliveries.any (fun item => decide (item.1 = operation ∧ item.2 = payload))
-  | .descriptor original => decide (ref = original ∧ ref ∈ state.descriptors) &&
-      textAt payload "caller_id" == state.founder
+/-- What an answer offers beside its entry's archive. -/
+def certificateOffer : AnswerResult → List Value
+  | .check _ _ _ _ _ _ (.certificate ref) => [blobValue ref]
+  | _ => []
 
-def deliveryAnswer (state : State) (address : AddressMap) (delivery : Value)
-    (answer : Answer) : Bool :=
-  (member delivery "answer").all (fun declared =>
-    decide (declared = refValue (address (.answer answer.caller answer.id)))) &&
-  (match answer.result with
-   | .lookup _ none => false
-   | .lookup _ (some identity) => decide (field delivery "entry" = entryValue identity) &&
-       (entryAt state identity).any (fun entry =>
-          decide (field delivery "offered" = .arr [field entry.payload "archive"]))
-   | .check identity _ _ _ _ _ verification =>
-       decide (field delivery "entry" = entryValue identity) &&
-       (entryAt state identity).any (fun entry => match verification with
-          | .certificate ref => decide (
-              field delivery "answer" = refValue (address (.answer answer.caller answer.id)) ∧
-              field delivery "offered" = .arr [field entry.payload "archive", blobValue ref])
-          | _ => decide (field delivery "offered" = .arr [field entry.payload "archive"])))
-
-def deliveryEventsExact (state : State) (address : AddressMap) : Bool :=
-  state.authority.all fun event => state.deliveries.all fun delivery =>
-    if (.delivery delivery.1) ∈ event.roots then
-      state.audits.all (fun audit => if (.audit audit.ordinal) ∈ event.roots then
-        decide (field delivery.2 "request" = refValue (address (.audit audit.ordinal)))
-        else true) &&
-      state.answers.all (fun answer => if (.answer answer.caller answer.id) ∈ event.roots then
-        deliveryAnswer state address delivery.2 answer else true)
-    else true
-
-def deliveryEventsExactFast (state : State) (address : AddressMap) : Bool :=
-  state.authority.all fun event => state.deliveries.all fun delivery =>
-    if rootsHaveDelivery event.roots delivery.1 then
-      state.audits.all (fun audit => if rootsHaveAudit event.roots audit.ordinal then
-        decide (field delivery.2 "request" = refValue (address (.audit audit.ordinal)))
-        else true) &&
-      state.answers.all (fun answer => if rootsHaveAnswer event.roots answer.caller answer.id then
-        deliveryAnswer state address delivery.2 answer else true)
-    else true
-
-@[csimp] theorem deliveryEventsExact_eq_fast : @deliveryEventsExact = @deliveryEventsExactFast := by
-  funext state address
-  simp only [deliveryEventsExact, deliveryEventsExactFast, ← rootsHaveDelivery_iff,
-    ← rootsHaveAudit_iff, ← rootsHaveAnswer_iff]
-
-/-- Store walks SW-K7: `deliveryAnswer` without its `entryAt` scan (the offered archive/certificate
-join). Called only by `deliveryEventsStep` inside the shipped construction check, where the earlier
-P17 cross check of the NEW command value + the NEW answer's meaning imply that join
-(`FvapiProof.Store.K7Step`). -/
+/-- Store walks SW-K7: `deliveryAnswer` without its `entryAt` scan (which archive stands first).
+Called only by `deliveryEventsStep` inside the shipped construction check, where the earlier P17
+cross check of the NEW command value implies that archive (`FvapiProof.Store.K7Step`). -/
 def deliveryAnswerStep (address : AddressMap) (delivery : Value) (answer : Answer) : Bool :=
   (member delivery "answer").all (fun declared =>
     decide (declared = refValue (address (.answer answer.caller answer.id)))) &&
   (match answer.result with
    | .lookup _ none => false
-   | .lookup _ (some identity) => decide (field delivery "entry" = entryValue identity)
-   | .check identity _ _ _ _ _ verification =>
-       decide (field delivery "entry" = entryValue identity) &&
-       (match verification with
-        | .certificate _ => decide (
-            field delivery "answer" = refValue (address (.answer answer.caller answer.id)))
-        | _ => true))
+   | .lookup _ (some identity) | .check identity _ _ _ _ _ _ =>
+       decide (field delivery "entry" = entryValue identity)) &&
+  decide ((arrayAt delivery "offered").tail = certificateOffer answer.result)
+
+/-- E-A87: where a receipt offers a certificate and names no answer, its event names one. -/
+def answerRooted (roots : List LogicalRef) (receipt : Value) : Bool :=
+  (arrayAt receipt "offered").length != 2 || (member receipt "answer").isSome ||
+    roots.any fun root => match root with
+      | .answer _ _ => true
+      | _ => false
 
 /-- Store walks SW-K7: `deliveryEventsExact` over one serial step's NEW suffixes — events,
 deliveries, audits + answers past `before`'s O(1) lengths; a committed pair is never re-read. -/
@@ -423,6 +365,7 @@ def deliveryEventsStep (before proposal : State) (address : AddressMap) : Bool :
   let answers := proposal.answers.drop before.answers.length
   (proposal.authority.drop before.authority.length).all fun event => deliveries.all fun delivery =>
     if rootsHaveDelivery event.roots delivery.1 then
+      answerRooted event.roots delivery.2 &&
       audits.all (fun audit => if rootsHaveAudit event.roots audit.ordinal then
         decide (field delivery.2 "request" = refValue (address (.audit audit.ordinal)))
         else true) &&

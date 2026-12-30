@@ -29,7 +29,7 @@ def mappedKernel : KernelSpec := {
   id := .conRon, pinned := ⟨"fixture", ""⟩, args := ["{export}"], timeoutMs := 1
   statusMap := [(0, .accept), (3, .reject), (4, .decline)]
   declinePattern := some "^UNSUPPORTED:(.*)$"
-  crashPattern := some "deep recursion detected", configTemplate := none }
+  crashPatterns := ["deep recursion detected"], configTemplate := none }
 
 def kernelValue (args : List String) (template : Option Value := none) : Value :=
   .object <| [("name", .str "nanoda"), ("executable", .str "/fixture"),
@@ -83,14 +83,17 @@ def kernelSet (key : String) (value : Value) (v : Value) : Value :=
 
 /-! D131 differential: the pre-package status mapping + argv/config substitution (2b5a9525
 `Replay/Decision.lean` `adaptStatus`, `Replay.lean` `substitute`/`template`: same bodies,
-public, local names shortened) against the package path, over inputs generated from fixed
-seeds. Paths: the package's own (ASCII, no placeholder text) + one with a space + a non-ASCII
-letter (wider than the package renders). Stderr is always whole here: the cut boundary =
-`tests/replay/bindings.py decline-cut`. -/
+public, local names shortened; the status mapping with U2 L2–L4: crash words of a list, in either
+stream, a feature on the first line of a whole stderr alone) against the package path, over inputs
+generated from fixed seeds. Paths: the package's own (ASCII, no placeholder text) + one with a space
++ a non-ASCII letter (wider than the package renders). -/
 namespace Pre131
 
 def adaptStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
-    (stderr : String) : KernelStatus × Option String :=
+    (out err : FvaRecheck.Stream) : KernelStatus × Option String :=
+  let text (stream : FvaRecheck.Stream) := String.fromUTF8? ⟨stream.bytes.toArray⟩
+  let limit := spec.crashPatterns.any fun words =>
+    [out, err].any fun stream => (Regex.search words ((text stream).getD "")).isSome
   if timedOut then (.timeout, none)
   else match rc with
   | none => (.crash, none)
@@ -98,12 +101,11 @@ def adaptStatus (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool)
     if rc > 128 then (.crash, none)
     else match spec.statusMap.lookup rc with
     | some .accept => (.accept, none)
-    | some .reject =>
-      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
-      else (.reject, none)
+    | some .reject => (if limit then .crash else .reject, none)
     | some .decline =>
-      if (spec.crashPattern.bind (Regex.search · stderr)).isSome then (.crash, none)
-      else match spec.declinePattern.bind (Regex.search · stderr) with
+      if limit then (.crash, none)
+      else match (if err.complete then text err else none).bind fun told =>
+          spec.declinePattern.bind (Regex.search · ((told.splitOn "\n").headD "")) with
       | none => (.crash, some "unnamed_unsupported")
       | some feature => (.decline feature,
           if feature.trimAscii.isEmpty then some "unnamed_unsupported" else none)
@@ -159,11 +161,25 @@ def Gen.many {α : Type} (g : Gen) (bound : Nat) (x : α) (xs : List α) : List 
     out := out.push v
   return (out.toList, g)
 
-def stderrPool : List String := ["UNSUPPORTED:", "UNSUPPORTED: ", "deep recursion detected",
+def streamPool : List String := ["UNSUPPORTED:", "UNSUPPORTED: ", "deep recursion detected",
   "unknown constant 'Nat.foo'", "unknown constant Bar.baz", "\n", "aab", "b", "", "é", "xyyy",
   "\r\n", "unknown constant '"]
 
-def statusCase (g : Gen) : (KernelSpec × Option Nat × Bool × String) × Gen := Id.run do
+/-- One in eight is cut, one in eight holds a byte that no text has. -/
+def Gen.stream (g : Gen) : FvaRecheck.Stream × Gen :=
+  let (n, g) := g.next
+  let (parts, g) := g.many 4 "UNSUPPORTED:x" streamPool
+  let bytes := (String.join parts).toUTF8.toList
+  ({ bytes := if n % 8 == 1 then bytes ++ [0xFF] else bytes, complete := n % 8 != 0 }, g)
+
+structure StatusCase where
+  spec : KernelSpec
+  rc : Option Nat
+  timedOut : Bool
+  out : FvaRecheck.Stream
+  err : FvaRecheck.Stream
+
+def statusCase (g : Gen) : StatusCase × Gen := Id.run do
   let (codes, g0) := g.many 5 0 [1, 2, 3, 4, 127, 128]
   let mut g := g0
   let mut statusMap : List (Nat × Mapped) := []
@@ -173,23 +189,33 @@ def statusCase (g : Gen) : (KernelSpec × Option Nat × Bool × String) × Gen :
     unless statusMap.any (·.1 == c) do statusMap := statusMap ++ [(c, m)]
   let (decline, g1) := g.pick none [some "^UNSUPPORTED:(.*)$",
     some "unknown constant '?([A-Za-z0-9_.']+)", some "^a*a*(b?)$", some "x(y*)"]
-  let (crash, g2) := g1.pick none [some "deep recursion detected", some "^a*a*(b?)$",
-    some "UNSUP"]
-  let (rc, g3) := g2.pick none [some 0, some 1, some 2, some 3, some 4, some 127, some 128,
-    some 129, some 137, some 255]
+  let (crash, g2) := g1.many 3 "deep recursion detected" ["^a*a*(b?)$", "UNSUP", "xyy"]
+  -- Mostly a code of the map: what an unmapped one gives is one case.
+  let (rc, g3) := g2.pick none ([0, 1, 2, 3, 4, 127, 128, 129, 137, 255].map some ++
+    (List.replicate 8 (statusMap.map (some ·.1))).flatten)
   let (t, g4) := g3.next
-  let (parts, g5) := g4.many 4 "UNSUPPORTED:x" stderrPool
-  let spec := { mappedKernel with statusMap, declinePattern := decline, crashPattern := crash }
-  return ((spec, rc, t % 8 == 0, String.join parts), g5)
+  let (out, g5) := g4.stream
+  let (err, g6) := g5.stream
+  let spec := { mappedKernel with statusMap, declinePattern := decline, crashPatterns := crash }
+  return ({ spec, rc, timedOut := t % 8 == 0, out, err }, g6)
 
-def statusAgrees (n : Nat) : Bool := Id.run do
+/-- How `n` generated runs end, each way once per run; none where the two readings differ. -/
+def statusEnds (n : Nat) : Option (List String) := do
   let mut g : Gen := ⟨131⟩
+  let mut ends : List String := []
   for _ in [0:n] do
-    let ((spec, rc, timedOut, stderr), g') := statusCase g
+    let (one, g') := statusCase g
     g := g'
-    if Recheck.statusOf spec rc timedOut stderr != Pre131.adaptStatus spec rc timedOut stderr then
-      return false
-  return true
+    let (status, cause) := Pre131.adaptStatus one.spec one.rc one.timedOut one.out one.err
+    guard (Recheck.statusOf one.spec one.rc one.timedOut one.out one.err == (status, cause))
+    let name := match status with
+      | .accept => "accept"
+      | .reject => "reject"
+      | .decline _ => "decline"
+      | .crash => "crash"
+      | .timeout => "timeout"
+    ends := (name ++ if cause.isSome then ", unnamed" else "") :: ends
+  return ends
 
 def axiomPool : List String :=
   ["Classical.choice", "Quot.sound", "{export}", "{config}", "", "a,b", "{axioms}", "é"]
@@ -471,8 +497,27 @@ def main : IO UInt32 := do
             match Read.kernel "kernels[0]" v with
             | .error p => p.field == "kernels[0].args"
             | .ok _ => false
-  , check "replay D131: package status = the 2b5a9525 mapping over 20,000 generated runs" fun _ =>
-      statusAgrees 20000
+  , check "replay D131: package status = the 2b5a9525 mapping + U2 L2-L4 over 20,000 generated runs"
+      fun _ => (statusEnds 20000).any fun ends =>
+        ["accept", "reject", "decline", "decline, unnamed", "crash", "crash, unnamed",
+          "timeout"].all fun name => ends.count name ≥ 100
+  , check "replay L3: a kernel's own limit is a crash in either stream, whichever words name it"
+      fun _ =>
+      let k := { mappedKernel with crashPatterns := ["^PANIC", "[(]kernel[)] deep recursion"] }
+      let told := "at x: (kernel) deep recursion: loop"
+      [3, 4].all (fun rc => Replay.adaptStatus k (some rc) false told == (.crash, none) &&
+          Replay.adaptStatus k (some rc) false "" (stdout := told) == (.crash, none) &&
+          Replay.adaptStatus k (some rc) false "UNSUPPORTED:x" (stdout := "a\nPANIC") ==
+            (.crash, none)) &&
+        Replay.adaptStatus k (some 0) false told (stdout := told) == (.accept, none) &&
+        Replay.adaptStatus k (some 3) false "(kernel) type mismatch" == (.reject, none)
+  , check "replay L4: a decline names its feature on the first line of stderr alone" fun _ =>
+      let unnamed : KernelStatus × Option String := (.crash, some "unnamed_unsupported")
+      Replay.adaptStatus mappedKernel (some 4) false "UNSUPPORTED:x\nmore" ==
+          (.decline "x", none) &&
+        Replay.adaptStatus mappedKernel (some 4) false "fuel [at def d\nUNSUPPORTED:x" == unnamed &&
+        Replay.adaptStatus mappedKernel (some 4) false "\nUNSUPPORTED:x" == unnamed &&
+        Replay.adaptStatus mappedKernel (some 4) false "" (stdout := "UNSUPPORTED:x") == unnamed
   , check "replay D131: package argv + config bytes = 2b5a9525's substitution (5,000 each)"
       fun _ => argvAgrees 5000 && configAgrees 5000
     -- SHA-256 known answers (FIPS 180-2 examples) through HACL* (docs/contracts/U3-codecs.md S3).
@@ -577,7 +622,24 @@ def main : IO UInt32 := do
       kernelField (kernelSet "decline_pattern" (.str "^UNSUPPORTED:x$") k) ==
           "kernels[0].decline_pattern" &&
         kernelField (kernelSet "crash_pattern" (.str "deep recursion detected")
-          (kernelSet "decline_pattern" (.str "^UNSUPPORTED:(.*)$") k)) == "ok"
+          (kernelSet "decline_pattern" (.str "^UNSUPPORTED:(.*)$") k)) == "ok",
+    check "profile L1/L2: a stack is unlimited or not told; crash patterns = one or a nonempty list"
+        fun _ =>
+      let plain := kernelValue ["{export}"]
+      let field (key : String) (v : Value) := kernelField (kernelSet key v plain)
+      let crash (vs : List Value) := field "crash_pattern" (.arr vs)
+      field "stack" (.str "unlimited") == "ok" &&
+        [Value.str "default", .str "", .int 0, .null].all
+          (field "stack" · == "kernels[0].stack") &&
+        crash [.str "^A"] == "ok" && crash [.str "^A", .str "(b)"] == "ok" &&
+        [Value.arr [], .int 1, .null, .str "("].all
+          (field "crash_pattern" · == "kernels[0].crash_pattern") &&
+        [Value.int 1, .null, .str "("].all
+          (crash [.str "^A", ·] == "kernels[0].crash_pattern[1]") &&
+        match Read.kernel "k" (kernelSet "stack" (.str "unlimited")
+            (kernelSet "crash_pattern" (.arr [.str "^A", .str "^B"]) plain)) with
+        | .ok k => k.unlimitedStack && k.crashPatterns == ["^A", "^B"]
+        | .error _ => false
     -- JSON profile controls (docs/contracts/U3-codecs.md J3–J4; the blind suite is TestsU3).
   , check "json: members sorted, canonical text, jq escapes" fun _ =>
       (match decode "{\"b\":1,\"a\":[true,null,\"\\u007f/\\ud83d\\ude00\"]}".toUTF8 with

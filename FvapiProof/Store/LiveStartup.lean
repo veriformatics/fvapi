@@ -5,9 +5,8 @@ import FvapiProof.Store.StartupSound
 import FvapiProof.Store.SnapshotRetain
 
 open private Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.replayGroup
-  Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.graph Fvapi.Store.Startup.required
-  Fvapi.Store.Startup.witness Fvapi.Store.Startup.bindEffect Fvapi.Store.Startup.reconstruct
-  Fvapi.Store.Startup.retainCache from Fvapi.Store.Startup
+  Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.witness Fvapi.Store.Startup.reconstruct
+  from FvapiRef.Store.Startup
 
 /-! Store walks SW-K1: startup's live set (`reconstruct`'s `LiveSet.ofCache`) is exact. Replay only
 binds logical references (its candidate bytes = the retained cache's), so the reconstructed

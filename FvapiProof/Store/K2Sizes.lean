@@ -1,10 +1,10 @@
 import FvapiProof.Store.F2Chunks
 
-open private Fvapi.Store.checkpointChunks Fvapi.Store.checkpointChunksCore
-  Fvapi.Store.refreshKindChunks Fvapi.Store.refreshKindChunksCore
-  Fvapi.Store.refreshViewsChunks Fvapi.Store.refreshViewsChunksCore Fvapi.Store.finishLive
+open private Fvapi.Store.checkpointChunks Fvapi.Store.refreshKindChunks
+  Fvapi.Store.refreshViewsChunks from FvapiRef.Store.Seal
+open private Fvapi.Store.checkpointChunksCore Fvapi.Store.refreshKindChunksCore
   from Fvapi.Store.Seal
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 open private Fvapi.Store.CandidateData.objects Fvapi.Store.objectAddress
   from Fvapi.Store.Candidates
 
@@ -17,6 +17,8 @@ hash-injectivity premise), which makes a clean part's cached count exact. -/
 namespace FvapiProof.Store.K2Sizes
 
 open Fvapi.Store FvapiProof.Store.K2Clean FvapiProof.Store.LiveSeal FvapiProof.Store.F2Consumers
+
+variable {hash : Fvapi.Store.Hash}
 
 section Loop
 
@@ -64,6 +66,7 @@ theorem checkpointChunksCore_eq {founder : String} {hash : Hash} {state : State}
   have same := exact (bound, part) member
   dsimp only at same ⊢
   simp only [same]
+  rfl
 
 theorem refreshKindChunksCore_eq {founder : String} {hash : Hash} {limits : Limits}
     {state : State} {authority : Head} {data : CandidateData} {kind : IndexKind}
@@ -127,13 +130,85 @@ theorem refreshViewsChunksCore_eq {founder : String} {hash : Hash} {limits : Lim
     exact holds.2 k (List.mem_cons_of_mem _ member)
   · exact ⟨indexKinds_nodup, fun _ _ => rfl⟩
 
+open FvapiProof.Store.LiveSeal in
+/-- A crossing with cached counts only adds held objects. -/
+theorem checkpointCore_keeps {founder : String} {hash : Hash} {state : State}
+    {authority : Head} {initial : CandidateData} {kind : IndexKind} {chunks : IndexChunks}
+    {sizes : ChunkSizes} {sealed : CandidateData} {reference : AnyRecordRef} {out : IndexChunks}
+    (ran : Fvapi.Store.checkpointChunksCore founder hash state authority initial kind chunks
+      sizes = .ok (sealed, reference, out)) : Keeps initial sealed := by
+  unfold Fvapi.Store.checkpointChunksCore at ran
+  dsimp only at ran
+  obtain ⟨⟨d, p, b, n⟩, loopRan, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
+  have keepLoop := FvapiProof.Store.K2Seal.forIn_mem_preserves
+    (fun (s : CandidateData × IndexParts × Array Block × Nat) => Keeps initial s.1)
+    chunks.parts.toList _ ?keep chunks.parts.toList (fun _ member => member) _ _
+    (keeps_refl _) loopRan
+  case keep =>
+    rintro ⟨bound, part⟩ - ⟨d₀, p₀, b₀, n₀⟩ step kept ran₀
+    dsimp only at ran₀
+    split at ran₀
+    · simp only [pure, Except.pure, Except.ok.injEq] at ran₀
+      subst ran₀
+      exact ⟨_, rfl, kept⟩
+    · obtain ⟨⟨w, r⟩, put, ran₀⟩ := FvapiProof.Store.TierB.bind_eq_ok ran₀
+      simp only [pure, Except.pure, Except.ok.injEq] at ran₀
+      subst ran₀
+      exact ⟨_, rfl, keeps_trans kept (putRecord_keeps put)⟩
+  split at ran
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ran
+  · simp only [pure_bind] at ran
+    split at ran
+    · obtain ⟨⟨s', r'⟩, put, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨rfl, -, -⟩ := ran
+      exact keeps_trans keepLoop (putRecord_keeps put)
+    · obtain ⟨d', prepared, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
+      obtain ⟨⟨s', r'⟩, put, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
+      obtain ⟨rfl, -, -⟩ := ran
+      exact keeps_trans keepLoop (keeps_trans (prepareDirectory_keeps prepared)
+        (putRecord_keeps put))
+
+open FvapiProof.Store.LiveSeal in
+theorem refreshKindCore_keeps {founder : String} {hash : Hash} {limits : Limits}
+    {state : State} {authority : Head} {data : CandidateData} {kind : IndexKind}
+    {view : IndexView} {chunks : IndexChunks} {sizes : ChunkSizes} {freshCount freshBytes : Nat}
+    {out : CandidateData × IndexView × IndexChunks}
+    (ran : Fvapi.Store.refreshKindChunksCore founder hash limits state authority data kind view
+      chunks sizes freshCount freshBytes = .ok out) : Keeps data out.1 := by
+  unfold Fvapi.Store.refreshKindChunksCore at ran
+  split at ran
+  · cases ran
+  · dsimp only at ran
+    split at ran
+    · obtain ⟨built, builtRan, rfl⟩ := FvapiProof.Store.TierB.map_eq_ok ran
+      obtain ⟨sealed, reference, chunks'⟩ := built
+      exact checkpointCore_keeps builtRan
+    · simp only [Except.ok.injEq] at ran
+      subst ran
+      exact keeps_refl data
+
+open FvapiProof.Store.LiveSeal in
+theorem refreshViewsCore_keeps {founder : String} {hash : Hash} {limits : Limits}
+    {state : State} {authority : Head} {initial : CandidateData} {old : IndexViews}
+    {side : IndexSidecar} {sizes : IndexSizes} {enc : Event → Fvapi.Json.Value}
+    {fresh : List Event} {out : CandidateData × IndexViews × IndexSidecar}
+    (ran : Fvapi.Store.refreshViewsChunksCore founder hash limits state authority initial old side
+      sizes enc fresh = .ok out) : Keeps initial out.1 := by
+  rw [refreshViewsChunksCore_fold] at ran
+  refine foldlM_keeps_by Prod.fst _ ?_ _ _ _ ran
+  intro acc kind after stepped
+  obtain ⟨next, nextAt, rfl⟩ := FvapiProof.Store.TierB.map_eq_ok stepped
+  exact refreshKindCore_keeps nextAt
+
 /-- The core seal = the frozen seal when the extended sidecar's parts have exact cached counts. -/
 theorem sealBatchChunksCore_eq {founder : String} {limits : Limits} {before : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
     (exact : ∀ kind, ∀ e ∈ ((before.chunks.extend before.state state).get kind).parts.toList,
       partSize (before.sizes.get kind) e.2 = e.2.items.length) :
-    sealBatchChunksCore founder limits before state candidate now =
-      sealBatchChunks founder limits before state candidate now := by
+    sealBatchChunksCore founder hash limits before state candidate now =
+      sealBatchChunks founder hash limits before state candidate now := by
   unfold sealBatchChunksCore sealBatchChunks
   simp only [refreshViewsChunksCore_eq exact]
 
@@ -142,8 +217,8 @@ theorem sealBatchChunksSized_eq {founder : String} {limits : Limits} {before : S
     {state : State} {candidate : CandidateData} {now : Nat}
     (exact : ∀ kind, ∀ e ∈ ((before.chunks.extend before.state state).get kind).parts.toList,
       partSize (before.sizes.get kind) e.2 = e.2.items.length) :
-    sealBatchChunksSized founder limits before state candidate now =
-      (sealBatchChunks founder limits before state candidate now).map fun root =>
+    sealBatchChunksSized founder hash limits before state candidate now =
+      (sealBatchChunks founder hash limits before state candidate now).map fun root =>
         { root with sizes := sizesAfter before root } := by
   unfold sealBatchChunksSized
   rw [sealBatchChunksCore_eq exact]
@@ -184,7 +259,7 @@ theorem sizesStored_keeps {sizes : IndexSizes} {data data' : CandidateData}
 /-- A part whose ref holds its canonical chunk has its cached count exact. -/
 theorem partSize_held {founder : String} {data : CandidateData} {kind : IndexKind}
     {sizes : IndexSizes} {part : IndexPart} (stored : SizesStored sizes data)
-    (held : Held founder sha256 data kind part) :
+    (held : Held founder hash data kind part) :
     partSize (sizes.get kind) part = part.items.length := by
   unfold partSize
   cases refIs : part.ref with
@@ -210,7 +285,7 @@ theorem partSize_held {founder : String} {data : CandidateData} {kind : IndexKin
 /-- The extended sidecar's parts have exact cached counts (each clean part is an old clean part:
 `kept_sidecar`). -/
 theorem partSize_extend {founder : String} {before : SealedRoot} {state : State}
-    (clean : CleanRefs founder sha256 before.chunks before.data)
+    (clean : CleanRefs founder hash before.chunks before.data)
     (stored : SizesStored before.sizes before.data) (kind : IndexKind) :
     ∀ e ∈ ((before.chunks.extend before.state state).get kind).parts.toList,
       partSize (before.sizes.get kind) e.2 = e.2.items.length := by
@@ -271,7 +346,7 @@ theorem sizesAfter_get (before root : SealedRoot) (kind : IndexKind) :
 persist, a crossed kind's entries name its final parts' stored chunks (`CleanRefs` of the root). -/
 theorem sizesStored_after {founder : String} {before root : SealedRoot}
     (stored : SizesStored before.sizes before.data) (keeps : Keeps before.data root.data)
-    (cleanRoot : CleanRefs founder sha256 root.chunks root.data) :
+    (cleanRoot : CleanRefs founder hash root.chunks root.data) :
     SizesStored (sizesAfter before root) root.data := by
   have storedRoot := sizesStored_keeps stored keeps
   intro kind d n found
@@ -309,7 +384,7 @@ theorem finishLive_sizes {founder : String} {hash : Hash} {state : State} {data 
 /-- The frozen seal's root carries no size cache. -/
 theorem sealBatchChunks_sizes {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     root.sizes = {} := by
   unfold sealBatchChunks at sealed
   dsimp only at sealed
@@ -327,7 +402,7 @@ theorem sealBatchChunks_sizes {founder : String} {limits : Limits} {before root 
 
 /-- Genesis carries no size cache. -/
 theorem sealGenesisLive_sizes {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) : root.sizes = {} := by
+    (sealed : sealGenesisLive founder hash store now = .ok root) : root.sizes = {} := by
   unfold sealGenesisLive at sealed
   exact finishLive_sizes sealed
 

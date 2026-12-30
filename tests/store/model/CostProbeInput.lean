@@ -1,6 +1,9 @@
-import Fvapi.Store.CostInput
+import FvapiRef.Store.CostInput
 import Fvapi.Store.DevBudget
 import Fvapi.Store.Seal
+import FvapiRef.Store.CostJson
+import FvapiRef.Store.Seal
+import FvapiRef.Store.DevBudget
 
 /-! E-A40 C2 probe (dev-only) for `input-probe.py`. `batch FOUNDER STORE_ID CLOCK HEADER OBJECTS`:
 genesis as the driver's `init` (`sealGenesis`), each `OBJECTS/NNNN.KIND` file staged as the
@@ -9,13 +12,14 @@ genesis `selected` (exact for a session's first batch) ⇒ `inputCharge`'s parts
 bound of HEADER (`valueHeld` + the `.ok` box) + its plant, and `DevBudget.retainedBytes` on the
 same inputs. `value FILE`: the decode-region bound of FILE + its plant. `source M`: `sourceHeld M`
 + one `treeNode`. `genesis FOUNDER STORE_ID CLOCK`: the genesis object count (`selected`). Plant =
-strings at `stringObj (u + 1)` (no growth slack). -/
+a string's characters alone, without its object: the decoder copies a string whole, so a plant that
+only leaves out the growth slack of `strHeld` stays silent. -/
 
 open Fvapi.Store Fvapi.Store.Cost
 
 private def fmt (c : Charge) : String := s!"{c.bytes}:{c.objects}:{c.others}"
 
-private def plantHeld : Fvapi.Json.Value → Charge := valueHeldWith fun u => stringObj (u + 1)
+private def plantHeld : Fvapi.Json.Value → Charge := valueHeldWith fun u => ⟨0, 0, u⟩
 
 /-- The decode region's bound on a decoded value (+ the `.ok` box) and its plant. -/
 private def bounds (value : Fvapi.Json.Value) : String :=
@@ -59,7 +63,8 @@ private def batchMode (founder store clock headerPath dir : String) : IO UInt32 
     keys={keys.length} staged={names.size} genesis_selected={selected.length} \
     total={fmt (inputCharge selected data header commands)}"
   IO.println (bounds header)
-  IO.println s!"legacy retained={DevBudget.retainedBytes selected data ⟨header, []⟩ commands}"
+  let legacy := DevBudget.retainedBytes sha256 selected data ⟨header, []⟩ commands
+  IO.println s!"legacy retained={legacy}"
   return 0
 
 def main (args : List String) : IO UInt32 := do

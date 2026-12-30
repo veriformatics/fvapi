@@ -198,7 +198,7 @@ def edgeSchema : Schema := .record [req "first" .positive, req "last" .positive,
 def historyPayload : Schema := payload [required "stream" streamSchema,
   req "level" .number, req "first" .positive, req "last" .positive,
   req "count" .positive, req "blocks" .positive,
-  required "children" (.array 1 1024 edgeSchema)]
+  required "children" (.array 1 128 edgeSchema)]
 
 def indexItemSchema (index : String) : Schema :=
   if index = "entries" ∨ index = "entry-heads" then
@@ -229,7 +229,7 @@ def compatibilitySchema : Schema := .record [
   required "format" (literal "fvapi.store.write.v1"), required "version" (atom (.integer 1 1)),
   required "requires" (.array 0 0 (atom .ident)),
   required "namespace" (literal "sha256-v1"), required "authority" (literal "effects-v1"),
-  required "history" (literal "append1024-v1"), required "lock" (literal "flock-v1"),
+  required "history" (literal "append128-v1"), required "lock" (literal "flock-v1"),
   required "commit" (literal "root-last-v1")]
 
 def generationPayload : Schema := payload [req "store_id" .id128, req "number" .number,
@@ -275,10 +275,10 @@ def HeadLocal (v : Value) : Prop :=
   (numberAt v "count" = 0 ∧ numberAt v "blocks" = 0 ∧
     ¬ present v "root" ∧ ¬ present v "level") ∨
   (0 < numberAt v "count" ∧ 0 < numberAt v "blocks" ∧
-    present v "root" ∧ present v "level" ∧ numberAt v "level" ≤ 5 ∧
+    present v "root" ∧ present v "level" ∧ numberAt v "level" ≤ 7 ∧
     numberAt v "blocks" ≤ numberAt v "count" ∧
-    numberAt v "blocks" ≤ 1024 ^ (numberAt v "level" + 1) ∧
-    (0 < numberAt v "level" → 1024 ^ numberAt v "level" < numberAt v "blocks"))
+    numberAt v "blocks" ≤ 128 ^ (numberAt v "level" + 1) ∧
+    (0 < numberAt v "level" → 128 ^ numberAt v "level" < numberAt v "blocks"))
 
 def ChildrenAdjacent : List Value → Prop
   | [] | [_] => True
@@ -292,6 +292,21 @@ def ChildrenLocal (v : Value) : Prop :=
     some (numberAt v "first") ∧
   ((arrayAt v "children").getLast?.map (fun child => numberAt child "last")) =
     some (numberAt v "last") ∧ ChildrenAdjacent (arrayAt v "children")
+
+/-- E-A84: the kind P19 gives a node's children, told by the node's own level + stream. -/
+def childKind (v : Value) : String :=
+  if numberAt v "level" = 0 then
+    if textAt (field v "stream") "name" = "checkpoint" then "index-chunk" else "segment"
+  else "history-node"
+
+/-- E-A84: P19's packing as far as a node's own bytes show it: no more blocks than a full node of
+its level, children of the kind above, one block for each child of a leaf, every child but the last
+full. What the children really hold, and what a root owes, are checks of the graph. -/
+def PackingLocal (v : Value) : Prop :=
+  numberAt v "blocks" ≤ 128 ^ (numberAt v "level" + 1) ∧
+  (∀ edge ∈ arrayAt v "children", textAt (field edge "object") "kind" = childKind v) ∧
+  (numberAt v "level" = 0 → ∀ edge ∈ arrayAt v "children", numberAt edge "blocks" = 1) ∧
+  ∀ edge ∈ (arrayAt v "children").dropLast, numberAt edge "blocks" = 128 ^ numberAt v "level"
 
 def AuthorityOrdinals (v : Value) : Prop :=
   ∀ indexed ∈ (arrayAt v "items").zipIdx,
@@ -389,14 +404,11 @@ def PayloadLocal (kind : Kind) (v : Value) : Prop :=
           numberAt item "generation" = numberAt v "generation") ∧ AuthorityOrdinals v
       else ∃ k, SegmentKind name = some k ∧
         ∀ item ∈ arrayAt v "items", Denotes (refSchema k) item
-  | .historyNode => numberAt v "level" ≤ 5 ∧
+  | .historyNode => numberAt v "level" ≤ 7 ∧
       numberAt v "count" = ((arrayAt v "children").map (fun e => numberAt e "count")).sum ∧
       numberAt v "blocks" = ((arrayAt v "children").map (fun e => numberAt e "blocks")).sum ∧
       numberAt v "last" + 1 = numberAt v "first" + numberAt v "count" ∧ ChildrenLocal v ∧
-      -- E-A56 P19: a checkpoint-stream leaf's descriptors are single index-chunk blocks.
-      (textAt (field v "stream") "name" = "checkpoint" → numberAt v "level" = 0 →
-        ∀ edge ∈ arrayAt v "children", numberAt edge "blocks" = 1 ∧
-          textAt (field edge "object") "kind" = "index-chunk")
+      PackingLocal v
   | .indexChunk => KeysAscending ((arrayAt v "items").map (itemKeyOf (textAt v "index")))
   | .indexCheckpoint => HeadLocal (field v "chunks") ∧
       HeadLocal (field (field v "source") "authority") ∧

@@ -251,26 +251,26 @@ theorem directory_at_complete (fuel : Nat) (world : Fvapi.Store.World)
           checkedValid, matched', Bool.true_and, ite_true, Option.bind]
 
 theorem directory_level_cap (directory : Fvapi.Store.Directory) (valid : directory.Valid) :
-    directory.level ≤ 5 := by
+    directory.level ≤ 7 := by
   cases valid <;> simp only [Fvapi.Store.Directory.level] <;> omega
 
-theorem directory_at_six_exact (world : Fvapi.Store.World)
+theorem directory_at_exact (world : Fvapi.Store.World)
     (locals : ∀ ref payload, world.records ref = some payload →
       Fvapi.Store.PayloadAdmissible ref.kind payload)
     (stream : Fvapi.Store.Stream) (reference : Fvapi.Store.RecordRef .historyNode)
     (directory : Fvapi.Store.Directory) :
-    Fvapi.Store.directoryAt? 6 world stream reference = some directory ↔
+    Fvapi.Store.directoryAt? 8 world stream reference = some directory ↔
       directory.ref = reference ∧ directory.stream = stream ∧ directory.Valid ∧
         StoredDirectory (Convert.world world) (toDirectory directory) := by
   constructor
-  · exact directory_at_sound 6 world stream reference directory
+  · exact directory_at_sound 8 world stream reference directory
   · rintro ⟨referenceAt, streamAt, valid, stored⟩
     have capped := directory_level_cap directory valid
     simpa only [referenceAt, streamAt] using
-      directory_at_complete 6 world locals directory valid stored (by omega)
+      directory_at_complete 8 world locals directory valid stored (by omega)
 
 #print axioms directory_at_sound
 #print axioms directory_at_complete
-#print axioms directory_at_six_exact
+#print axioms directory_at_exact
 
 end FvapiProof.Store.Formats

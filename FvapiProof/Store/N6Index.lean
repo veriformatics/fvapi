@@ -1,6 +1,7 @@
 import FvapiProof.Store.Hist
 import FvapiProof.Store.SnapshotLocal
 import Fvapi.Store.GraphBy
+import FvapiRef.Store.GenIndex
 
 /-! Store walks SW-N6a: the committed indexes are exact (`GenExact`, `RowExact`) at genesis, every
 seal extension and startup, and each lookup twin equals its frozen function on a state whose

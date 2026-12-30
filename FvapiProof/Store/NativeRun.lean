@@ -2,8 +2,7 @@ import Fvapi.Store.DevModel
 import FvapiProof.Store.SurfacePrivate
 
 open private Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.emit Fvapi.Store.ModelIO.calls
-  Fvapi.Store.ModelIO.finishFile Fvapi.Store.ModelIO.wholeRead
-  from Fvapi.Store.ModelIO
+  Fvapi.Store.ModelIO.finishFile Fvapi.Store.ModelIO.wholeRead from Fvapi.Store.ModelIO
 
 /-! U4B, contract `docs/contracts/U4B-native.md` R1: in a world whose calls a kernel answers, the
 run between two calls never spends a budget. The interpreter: `run_unspent`, its fuel-free equation

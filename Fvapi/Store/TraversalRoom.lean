@@ -1,4 +1,4 @@
-import Fvapi.Store.TraversalAdm
+import Fvapi.Store.TraversalFast
 import Std.Data.HashSet
 
 /-! Store walks SW-N8 (`docs/contracts/U4A-storewalk.md` `| SW-N8 |`): the admission analysis
@@ -26,10 +26,6 @@ def Room.step (room : Room) (key : ObjectKey) : Option Room :=
     | 0 => none
     | left + 1 => some ⟨room.seen.insert key, left⟩
 
-/-- The cut folded over a read list (the walks' specification). -/
-def Room.fold (room : Room) (keys : List ObjectKey) : Option Room :=
-  keys.foldlM Room.step room
-
 /-- `traverseFast` under the cut: its status (the cache dropped) + reads, `Room.step` at each
 cache-miss key, before its read. -/
 def traverseRoom (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
@@ -44,9 +40,9 @@ def traverseRoom (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
       let key := objectKey reference
       match cache.find? key with
       | some entry =>
-        match readObject hash reference (.bytes entry.bytes) with
+        match cache.recheck hash reference entry.bytes with
         | .error error => some (.error error, readsRev.reverse, room)
-        | .ok _ =>
+        | .ok cache =>
           if entry.shade = .gray then some (.error (.corrupt .graph), readsRev.reverse, room)
           else traverseRoom hash observed fuel cache rest readsRev room
       | none =>
@@ -85,9 +81,9 @@ def traverseAdmTrace (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
       let key := objectKey reference
       match cache.find? key with
       | some entry =>
-        match readObject hash reference (.bytes entry.bytes) with
+        match cache.recheck hash reference entry.bytes with
         | .error _ => some (true, readsRev, room)
-        | .ok _ =>
+        | .ok cache =>
           if entry.shade = .gray then some (true, readsRev, room)
           else traverseAdmTrace hash observed fuel cache rest readsRev room
       | none =>

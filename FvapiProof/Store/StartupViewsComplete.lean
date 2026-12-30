@@ -1,9 +1,7 @@
 import FvapiProof.Store.StartupViews
 import FvapiProof.Store.StartupCurrent
 
-open private Fvapi.Store.Startup.chunkOccupancy Fvapi.Store.Startup.view Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.history Fvapi.Store.Startup.record
-  from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.view Fvapi.Store.Startup.history from FvapiRef.Store.Startup
 
 /-! S3 completeness, views: a reviewed `ViewRepresentation` is a view `reconstruct` accepts.
 The do-notation steps go forward through `bind_into` / `guard_into` / `forIn_into`. -/
@@ -237,7 +235,7 @@ theorem chunk_occupancy_complete {state : Fvapi.Store.State} {world : Fvapi.Stor
     cases refAt : Fvapi.Store.historyRef? (Fvapi.Store.field head "root") with
     | none => simp [Fvapi.Store.historyHead?, headLocal, zero, refAt] at selectedAt
     | some reference =>
-      cases dirAt : Fvapi.Store.directoryAt? 6 world (.checkpoint kind) reference with
+      cases dirAt : Fvapi.Store.directoryAt? 8 world (.checkpoint kind) reference with
       | none => simp [Fvapi.Store.historyHead?, headLocal, zero, refAt, dirAt] at selectedAt
       | some decoded =>
         have same : decoded = fromDirectory directory := by

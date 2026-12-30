@@ -68,4 +68,12 @@ def hexDigit (n : UInt8) : Char :=
 def hex (b : ByteArray) : String :=
   b.foldl (fun s x => (s.push (hexDigit (x >>> 4))).push (hexDigit (x &&& 15))) ""
 
+/-- `hex` in a buffer of its exact size: pushes leave room for up to twice the text, and a store
+keeps many digests. -/
+def hexExact (b : ByteArray) : String :=
+  let text := hex b
+  .ofByteArray text.toUTF8 text.isValidUTF8
+
+@[csimp] theorem hex_eq_exact : @hex = @hexExact := rfl
+
 end Fvapi.Hash

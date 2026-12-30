@@ -1,4 +1,4 @@
-import Fvapi.Store.Fixtures
+import FvapiRef.Store.Fixtures
 import tests.store.formats.GraphSmoke
 import tests.store.formats.ChunkV2
 
@@ -65,7 +65,7 @@ private def run : IO Unit := do
       ("binary", Fixtures.binaryBlob, Fixtures.binaryAddress)] do
     unless decide (sha256 bytes = digest) do
       throw (IO.userError s!"store-formats: {name} SHA-256")
-  unless Fixtures.genesisBytes.size == 1125 && Fixtures.currentBytes.size == 170 do
+  unless Fixtures.genesisBytes.size == 1124 && Fixtures.currentBytes.size == 170 do
     throw (IO.userError "store-formats: fixture lengths")
   let ref := ObjectRef.blob ⟨Fixtures.binaryAddress, 3⟩
   match readObject sha256 ref (.bytes Fixtures.binaryBlob) with

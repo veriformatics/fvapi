@@ -25,9 +25,9 @@ open FvapiProof.Store.N26Start (Ready Answer)
 open FvapiProof.Store.N26Inline (inlineBytes inlineBytes_eq frame_size)
 
 open private Fvapi.Store.DevRuntime.lazyPage Fvapi.Store.DevRuntime.lazyPagePlan
-  Fvapi.Store.DevRuntime.diagnosticPage Fvapi.Store.DevRuntime.diagnosticPagePlan
-  Fvapi.Store.DevRuntime.planOf Fvapi.Store.DevRuntime.pageRoute
-  Fvapi.Store.DevRuntime.validateTransport from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.diagnosticPagePlan Fvapi.Store.DevRuntime.planOf
+  Fvapi.Store.DevRuntime.pageRoute Fvapi.Store.DevRuntime.validateTransport
+  from Fvapi.Store.DevRuntime
 
 /-! ## Frames + the page route -/
 
@@ -160,6 +160,7 @@ theorem dispatch_page {backend : DevRuntime.Backend} {st : DevRuntime.State}
   have hv' : Fvapi.Store.DevRuntime.validateTransport frame = pure schema := hv
   unfold DevRuntime.dispatch
   simp [hop, hv', hd, ht]
+  rfl
 
 /-- SW-N26s c4 (contract v2.4 K3): the batched dispatch = the frozen dispatch, as frames (same
 outcome, failure included; same next state; the plan standing for the reply), at every batch size
@@ -302,8 +303,8 @@ theorem dispatchStreamed_bytes (S : StreamedSha) (shape : FvapiSpec.Store.Format
     {s' : DevRuntime.State} {plan : ObservePage.FramePlan}
     (ran : DevRuntime.dispatchStreamed backend b st frame = .ok (s', plan)) :
     ∃ r, DevRuntime.dispatch backend st frame = .ok r ∧ r.state = s' ∧
-      (r.header, r.attachments) = plan.denote ∧
-      planBytes plan = frameBytes r.header r.attachments := by
+      r.reply.denote = plan.denote ∧
+      planBytes plan = frameBytes r.reply.denote.1 r.reply.denote.2 := by
   have hden := dispatchStreamed_denote S shape backend b st frame hheld
   rw [ran] at hden
   cases hd : DevRuntime.dispatch backend st frame with
@@ -315,7 +316,8 @@ theorem dispatchStreamed_bytes (S : StreamedSha) (shape : FvapiSpec.Store.Format
     simp only [Except.map, planFrame, respFrame, Except.ok.injEq, Prod.mk.injEq] at hden
     obtain ⟨hst, hhd⟩ := hden
     refine ⟨r, rfl, hst.symm, hhd.symm, ?_⟩
-    have same : frameBytes plan.denote.1 plan.denote.2 = frameBytes r.header r.attachments :=
+    have same : frameBytes plan.denote.1 plan.denote.2 =
+        frameBytes r.reply.denote.1 r.reply.denote.2 :=
       congrArg (fun f : Value × List DevProtocol.Attachment => frameBytes f.1 f.2) hhd
     match plan, ran, hhd, same with
     | .reply (.value header attachments), _, _, same =>

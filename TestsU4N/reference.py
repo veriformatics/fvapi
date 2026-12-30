@@ -1,6 +1,6 @@
 """Offline serial oracle: TestsU4 decisions → C12 effects → P18–P24 → exact CURRENT.
 
-Bound here: ≤1,024 nonempty groups, ≤1,024 commands per group, one segment per
+Bound here: ≤1,024 commands per group, one segment per
 nonempty stream in a group. The evidence head of an admission is a caller source.
 """
 from __future__ import annotations
@@ -52,6 +52,7 @@ class Book(World):
         self.g = genesis(created_ms=clock)
         self.gref = self.image.select(self.g)
         self.authority: list[J] = []
+        self.descriptors: dict[str, list[J]] = {}
         self.roots: list[bytes] = [self.selector()]
         self.summaries = [summary(self.state)]
         self.changes: list[J] = []
@@ -95,16 +96,14 @@ class Book(World):
         if not items:
             return
         head = self.g[name]
-        old = self.image.record(head["root"])["children"] if head["count"] else []
-        check(len(old) < 1024 and len(items) <= 1024, "oracle append bound")
+        check(len(items) <= 1024, "oracle one-segment bound")
         total = head["count"] + len(items)
         block = dict(first=head["count"] + 1, last=total, count=len(items))
         common = dict(caller_id=FOUNDER, stream={"name": name})
         ref = self.image.put_record("segment", dict(**common, **block, generation=self.state.generation, items=items))
-        children = old + [dict(**block, blocks=1, object=ref)]
-        root = self.image.put_record("history-node", dict(**common, level=0, first=1, last=total,
-                                                 count=total, blocks=len(children), children=children))
-        self.g[name] = dict(count=total, blocks=len(children), level=0, root=root)
+        edges = self.descriptors.setdefault(name, [])
+        edges.append(dict(**block, blocks=1, object=ref))
+        self.g[name] = self.image.directory({"name": name}, edges)
 
     def _indexes(self, threshold: int) -> None:
         for index in INDEXES:

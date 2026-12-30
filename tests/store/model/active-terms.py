@@ -10,7 +10,7 @@ Every writer frame of the probe executable (tests/store/model/ActiveProbe.lean) 
   reached     the closures the guard walks behind the writer, over all the frame left <= the parts that pay for them
   refusal     a refused frame leaves queue, blocks, objects as they were
   directory   the priced chunk-directory shapes = the production builder's, up to 1,048,577 chunks
-Usage: active-terms.py PROBE BLIND [--native] [--seed N] [--rounds N] [SCENARIO ...]   (default: every scenario but the slow ones, seed 1, 1 round)
+Usage: active-terms.py PROBE BLIND [--native] [--seed N] [--rounds N] [SCENARIO ...]   (default: every scenario, seed 1, 1 round)
 --native = the same histories on real directories (below FVAPI_NATIVE_DIR).
        active-terms.py PROBE BLIND --list
 Prints per scenario its counts + each check's smallest allowed / actual, then the last line 'active-terms: frames=.. drains=.. refused=.. failed=..'; rc 1 = a failure."""
@@ -36,10 +36,15 @@ HERE = Path(__file__).resolve().parent
 TERMS = ("load", "nodes", "due", "widest", "paths", "live", "rebuilt", "objects", "items")  # the last two: counts, before any rounding
 LOAD = ("held", "peak", "written", "inserts", "rebuilds", "objects", "links", "events", "requests", "answers", "changes", "open", "keyed",
         "entries", "postings", "itemBytes", "unmet", "audit")
-CHUNKS = (1, 2, 1023, 1024, 1025, 2047, 2048, 2049, 5000, 65536, 65537, 1048576)
+CHUNKS = (1, 2, 127, 128, 129, 255, 256, 257, 5000, 16384, 16385, 1048576)
 RECORDS = ("request-record", "row-origin", "row-revision", "row-attempt", "answer", "segment", "history-node/attempts")
 STREAMS = tuple("history-node/" + name for name in ("authority", "requests", "answers", "changes"))
 WRITERS = ("apply", "batch", "enqueue", "drain", "close")
+
+
+def part_cost(size: int) -> int:
+    """`ActiveWork.partCost`: the bytes of index chunks + the references they can hold."""
+    return size + 384 * (size // 84)
 
 
 def load(name: str, path: Path) -> Any:
@@ -236,8 +241,8 @@ class Fleet:
         index = ("index-chunk", "index-checkpoint", "history-node/checkpoint")
         checks = {
             "records": (total(RECORDS, 1), active["written"] + 4 * 640),
-            "nodes": (24 * total(STREAMS, 1) + 384 * total(STREAMS, 3), terms["nodes"]),
-            "due": (28 * total(index[:1], 1) + 24 * total(index[1:], 1) + 384 * total(index[2:], 3), terms["due"]),
+            "nodes": (total(STREAMS, 1) + 384 * total(STREAMS, 3) + 2048 * total(STREAMS, 0), terms["nodes"]),
+            "due": (part_cost(total(index[:1], 1)) + total(index[1:], 1) + 384 * total(index[2:], 3) + 2048 * total(index[1:], 0), terms["due"]),
             "widest": (24 * max([kinds[name][2] for name in kinds if name.startswith("history-node") or name in index
                                  or name == "segment"], default=0), max(terms["widest"], 48 * active["record"])),
             "live": (made["live"], active["grown"] + 64 + total(index, 0)),
@@ -604,9 +609,9 @@ def small(fleet: Fleet, rounds: int) -> None:
 
 
 def streams(fleet: Fleet, rounds: int) -> None:
-    """The authority + request streams across 1,024 blocks, some of them never written by the tickets that could have."""
+    """The authority + request streams across 128 blocks, some of them never written by the tickets that could have."""
     fleet.batch(fleet.mix(["request", "keyed"], 6))
-    fleet.grow("same", 1008, 1)
+    fleet.grow("same", 112, 1)
     for _ in range(8):
         for command, note in [*fleet.mix(["conflict"], 3), *fleet.mix(["same"], 2)]:
             fleet.enqueue(command, note)
@@ -616,18 +621,18 @@ def streams(fleet: Fleet, rounds: int) -> None:
 
 
 def attempts(fleet: Fleet, rounds: int) -> None:
-    """One row across 1,024 attempts (each claim reads them all: a quarter of an hour)."""
+    """One row across 128 attempts (each claim reads them all)."""
     fleet.batch(fleet.mix(["request"], 1))
     row = fleet.rows[0]
-    for _ in range(1018):
+    for _ in range(122):
         fleet.batch([fleet.update(row, "claim", "being_proved", attempt=fleet.attempt(row))])
     fleet.rounds(["claim", "claim", "same", "noop"], 3 * rounds, queue=4)
     fleet.rounds(ALL, 2 * rounds, queue=6)
 
 
 def answers(fleet: Fleet, rounds: int) -> None:
-    """The answer + change streams across 1,024 blocks; misses coalescing onto four rows."""
-    fleet.grow("coal", 1000, 1)
+    """The answer + change streams across 128 blocks; misses coalescing onto four rows."""
+    fleet.grow("coal", 104, 1)
     fleet.rounds(["coal", "miss", "decline", "release", "resolve", "claim"], 8 * rounds, queue=4)
 
 
@@ -682,12 +687,15 @@ def first(fleet: Fleet, rounds: int) -> None:
 
 
 def share(fleet: Fleet, rounds: int) -> None:
-    """Tickets of which a drain can take several, never all."""
+    """Tickets of which a drain can take several, never all: each holds a body of its own."""
     for turn in range(2 * rounds):
         for i in range(8):
             fleet.ids -= 1
-            fleet.enqueue(fleet.w.request(statement=f"{turn}.{i}" + "x" * 65000, note="x" * 65536), {})
+            fleet.enqueue(fleet.w.request(statement=f"{turn}.{i}", raw_body=f"{turn}.{i}".encode() + b"y" * 4_000_000), {})
+        before = fleet.count["drain"]
         fleet.settle(junk=False)
+        if not 1 < fleet.count["drain"] - before < 8:
+            fleet.fail("shared", ["not several of the tickets in one drain", fleet.count["drain"] - before])
 
 
 def again(fleet: Fleet, rounds: int) -> None:
@@ -697,7 +705,7 @@ def again(fleet: Fleet, rounds: int) -> None:
         fleet.ids -= 1
         return {"type": "request", "context": fleet.context("request"), "statement": "s", "idempotency_key": key}, {}
 
-    long, body, fleet.cheap = "\x01" * 65536, b"y" * 1_500_000, True
+    long, bulk, fleet.cheap = "\x01" * 65536, b"y" * 15_000_000, True
     # Appends split a part of 1,025 items at 512: five parts of short keys, then one of 1,000 long ones.
     keys = [f"a{i:05d}" for i in range(2560)] + [f"z{i:05d}" + "z" * 110 for i in range(1000)]
     for low in range(0, len(keys), 100):
@@ -709,8 +717,13 @@ def again(fleet: Fleet, rounds: int) -> None:
         fleet.batch([keyed(f"z00500.{turn}" + "z" * 100)])
         for i, optional in enumerate(({}, {}, {"idempotency_key": f"z00501.{turn}" + "z" * 100})):
             fleet.ids -= 1
-            fleet.enqueue(fleet.w.request(statement=long, raw_body=body + f"{turn}.{i}".encode(), note=long, **optional), {})
+            command = fleet.w.request(statement=long, raw_body=b"{}", note=long, **optional)
+            command["context"] = fleet.w.context("request", bulk + f"b{turn}.{i}".encode(), query=bulk + f"q{turn}.{i}".encode())
+            fleet.enqueue(command, {})
+        before = fleet.count["drain"]
         fleet.settle(junk=False)
+        if fleet.count["drain"] - before != 3:
+            fleet.fail("shared", ["tickets share a drain: no checkpoint of the ones ahead", fleet.count["drain"] - before])
 
 
 def supplied(fleet: Fleet, rounds: int) -> None:
@@ -757,7 +770,7 @@ SCENARIOS: dict[str, tuple[Any, str, dict[str, int]]] = {
     "small-cross": (small, "pure", {"tail_operations": 1}),
     "small-tail": (small, "pure", {"tail_operations": 7, "batch_commands": 3}),
     "small-bytes": (small, "pure", {"tail_bytes": 9000, "batch_commands": 2}),
-    "small-tight": (small, "pure", {"batch_retained_bytes": 40 * MIB, "tail_operations": 9}),
+    "small-tight": (small, "pure", {"batch_retained_bytes": 16 * MIB, "tail_operations": 9}),
     "small-one": (small, "pure", {"batch_retained_bytes": 64 * MIB, "batch_commands": 1, "tail_operations": 4}),
     "streams": (streams, "pure", {"tail_operations": 1024}),
     "streams-one": (streams, "pure", {"tail_operations": 3, "batch_commands": 1}),
@@ -767,26 +780,23 @@ SCENARIOS: dict[str, tuple[Any, str, dict[str, int]]] = {
     "parts": (parts, "pure", {"tail_operations": 1}),
     "parts-some": (parts, "pure", {"tail_operations": 60}),
     "parts-one": (parts, "pure", {"tail_operations": 3, "batch_commands": 1}),
-    "parts-tight": (parts, "pure", {"tail_operations": 1200, "batch_retained_bytes": 64 * MIB, "batch_commands": 90}),
+    "parts-tight": (parts, "pure", {"tail_operations": 1200, "batch_retained_bytes": 28 * MIB, "batch_commands": 90}),
     "behind": (behind, "pure", {"tail_operations": 1024, "batch_commands": 3}),
     "behind-one": (behind, "pure", {"tail_operations": 3, "batch_commands": 1}),
     "supplied": (supplied, "pure", {"tail_operations": 1024}),
     "equal": (equal, "pure", {"tail_operations": 1024}),
-    "share": (share, "pure", {"tail_operations": 1024, "batch_retained_bytes": 40 * MIB}),
-    "again": (again, "pure", {"tail_operations": 1, "batch_retained_bytes": 168 * 10**6}),
+    "share": (share, "pure", {"tail_operations": 1024, "batch_retained_bytes": 36 * 10**6}),
+    "again": (again, "pure", {"tail_operations": 1, "batch_retained_bytes": 120 * 10**6}),
     "first": (first, "pure", {"tail_operations": 1024, "batch_commands": 1}),
     "first-cross": (first, "pure", {"tail_operations": 2, "batch_commands": 1}),
     "reopened": (reopened, "model", {"tail_operations": 40, "batch_commands": 6}),
+    "attempts": (attempts, "pure", {"tail_operations": 1024}),
+    "attempts-one": (attempts, "pure", {"tail_operations": 5, "batch_commands": 1}),
 }
 
 
 # A native driver's run holds at most 65,536 events (V15): it cannot open the stores these build.
 MODEL_ALONE = ("answers", "parts", "parts-some", "parts-one", "parts-tight", "again")
-
-SLOW = {
-    "attempts": (attempts, "pure", {"tail_operations": 1024}),
-    "attempts-one": (attempts, "pure", {"tail_operations": 5, "batch_commands": 1}),
-}
 
 
 def main(argv: list[str]) -> int:
@@ -800,10 +810,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("names", nargs="*")
     args = parser.parse_args(argv)
     if args.list:
-        print("\n".join([*SCENARIOS, *SLOW]))
+        print("\n".join(SCENARIOS))
         return 0
-    known = {**SCENARIOS, **SLOW}
-    unknown = set(args.names) - set(known)
+    unknown = set(args.names) - set(SCENARIOS)
     if unknown:
         print(f"active-terms: unknown scenarios {sorted(unknown)}", file=sys.stderr)
         return 2
@@ -818,7 +827,7 @@ def main(argv: list[str]) -> int:
     if beyond:
         print(f"left out on native: {' '.join(beyond)}", flush=True)
     for name in args.names or [name for name in SCENARIOS if name not in beyond]:
-        play, backend, limits = known[name]
+        play, backend, limits = SCENARIOS[name]
         fleet = Fleet(ctx, args.driver.resolve(), "native" if args.native else backend, args.seed * 1000 + len(name), limits)
         play(fleet, args.rounds)
         fleet.close()

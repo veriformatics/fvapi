@@ -1,6 +1,7 @@
 import Fvapi.Store.Seal
 import Fvapi.Store.Apply
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
+import FvapiRef.Store.Seal
 
 /-! Tier B M4 §3 synthetic cohorts (`docs/contracts/U4A-tierb-m4.md`): one fresh process per grid
 point, each region an exported `@[noinline]` function called twice through ref'd closures (cold,

@@ -1,10 +1,9 @@
 import FvapiProof.Store.StartupCandidates
 import FvapiProof.Store.Formats.TraversalClosure
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
 
 open private Fvapi.Store.objectAddress Fvapi.Store.insertObject Fvapi.Store.CandidateData.logical
   from Fvapi.Store.Candidates
-open private Fvapi.Store.Startup.retainCache from Fvapi.Store.Startup
 
 /-! S3 C1: `retainCache` succeeds on a cache whose entries pass its per-entry checks with
 same-key entries agreeing on bytes, and binds no logical name (bindings come from replay). -/
@@ -42,7 +41,7 @@ theorem insert_object_ok (before : CandidateData) (reference : ObjectRef) (bytes
   split
   next existing found =>
     have same := agree existing (by
-      rw [Std.TreeMap.get?_eq_getElem?] at found
+      rw [Std.ExtTreeMap.get?_eq_getElem?] at found
       unfold CandidateData.observe
       simp [found])
     exact ⟨before, by simp [same], rfl⟩
@@ -85,6 +84,7 @@ theorem put_record_ok (before : CandidateData) (hash : Hash) (kind : Kind) (payl
   refine ⟨after, ?_, kept⟩
   unfold CandidateData.putRecord
   dsimp only
+  rw [BuiltRecord.decodeBuilt_eq]
   split
   next invalid => exact absurd valid invalid
   next =>
@@ -158,6 +158,7 @@ theorem retain_cache_ok (hash : Hash) (cache : ReadCache)
     (fun entry member => ⟨member, retainable entry member⟩)
   intro before entry retained ⟨member, checks⟩
   unfold Retainable at checks
+  unfold Fvapi.Store.Startup.retainEntry
   cases space : entry.key.space with
   | blob =>
     simp only [space] at checks

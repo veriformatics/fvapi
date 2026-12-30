@@ -15,10 +15,11 @@ open Fvapi.Json Fvapi.Sys
 abbrev State := StateOf Held
 abbrev Response := ResponseOf Held
 
-/-- A store's place + where its process is to die. -/
+/-- A store's place, where its process is to die, whether its runs keep their events. -/
 structure Setting where
   root : Files.RootPath
   cut : Option ModelIO.Cut := none
+  observed : Bool := true
 
 /-- `HOOK:OCCURRENCE[:ROLE]` (V06). -/
 private def cutOf (text : String) : Option ModelIO.Cut := do
@@ -32,13 +33,16 @@ private def cutOf (text : String) : Option ModelIO.Cut := do
     (role.map fun role => [("role", Value.str role)]).getD [])
   if Denotes ModelOps.cutSchema request then some ⟨hook, occurrence, role⟩ else none
 
-/-- With the cut that `FVAPI_STORE_CUT` tells; `none` = it tells none that a run can reach. -/
+/-- With the cut that `FVAPI_STORE_CUT` tells; `none` = it tells none that a run can reach.
+`FVAPI_STORE_QUIET=1` = no events, no counts, so no cut: the runs of a service, for what they cost +
+for stores whose opening alone is past a run's 65,536 events. -/
 def Setting.read (root : Files.RootPath) : IO (Option Setting) := do
-  let some text ← IO.getEnv "FVAPI_STORE_CUT" | return some { root }
-  return (cutOf text).map fun cut => { root, cut := some cut }
+  let quiet := (← IO.getEnv "FVAPI_STORE_QUIET") == some "1"
+  let some text ← IO.getEnv "FVAPI_STORE_CUT" | return some { root, observed := !quiet }
+  return if quiet then none else (cutOf text).map fun cut => { root, cut := some cut }
 
 def first (setting : Setting) (config : DevConfig.Config) : ModelIO.MachineOf Held :=
-  { persistence := { root := setting.root, observed := true }
+  { persistence := { root := setting.root, observed := setting.observed, taped := true }
     nextInode := 1
     cut := setting.cut
     eventLimit := config.observationEvents
@@ -64,18 +68,24 @@ structure Known where
   present : Bool := false
   listed : List FixtureNode := []
 
-@[reducible] def fixtures [ModelOps.Host Held] (known : Known) : Fixtures Held where
+private def Known.image (known : Known) (_ : ModelIO.MachineOf Held) (own : List FixtureNode) :
+    List FixtureNode :=
+  let bytes : Std.HashMap String Bytes :=
+    Std.HashMap.ofList (own.map fun node => (node.path, node.bytes))
+  known.listed.map fun node =>
+    if node.kind = .regular then { node with bytes := bytes.getD node.path .empty } else node
+
+@[reducible] def fixtures [ModelIO.World Held] [ModelOps.Host Held] (known : Known) :
+    Fixtures Held where
   present _ := known.present
   install image machine := { machine with persistence := { machine.persistence with
     wanted := some (imageFixture image.root image.live) } }
-  image _ own :=
-    let bytes : Std.HashMap String Bytes :=
-      Std.HashMap.ofList (own.map fun node => (node.path, node.bytes))
-    known.listed.map fun node =>
-      if node.kind = .regular then { node with bytes := bytes.getD node.path .empty } else node
+  exportFixture := exportFixture known.image
   -- No run of this world is stopped between two frames.
   pausedExport _ _ := .error (.capability "native_paused")
+  finishExport := finishExport known.image
   observe _ := observeEvents
+  diagnosticPage := diagnosticPage
   crash _ _ := .error (.capability "native_crash")
 
 /-- A run stopped before a call: the call issued (its attempt counted, its source taken) + the libc
@@ -115,7 +125,7 @@ def answered (state : State) (run : Waiting) (reply : Files.Reply) : Except Trap
   let machine := ModelIO.settle run.machine run.call run.callId run.count run.role result
   let response ← ModelOps.resume state run.pending machine
   if response.state.pending.isSome then return response
-  finishRun run.pending response
+  finishRun id run.pending response
 
 /-- Performs one libc call; `none` = the boundary is broken. -/
 abbrev Perform := Files.Call → IO (Option Files.Reply)

@@ -1,5 +1,7 @@
 import Fvapi.Store.ActiveWork
 import Fvapi.Store.Native
+import Fvapi.Store.Session
+import FvapiRef.Store.History
 
 /-! E-A40 probe (contract `docs/contracts/U4A-ea40.md` § 7 T1, T3): the shipped step of the driver's
 loop, started like the driver (`dev store run --backend pure|model|native --root PATH`). Before each
@@ -8,9 +10,9 @@ of the analysis stays alive while the step runs). With FVAPI_PROBE_MADE=1 a batc
 followed by a `made` line with what the writer produced (after its reply is out); that keeps the
 state before the frame alive, so no peak is measured there. Without it every frame of the model
 backend is followed by a `medium` line: the bytes its simulated files hold. With
-FVAPI_PROBE_BARE=1 it prints nothing: the shipped loop + `refill` alone, whose instructions
-`flat-work.py` counts. `directory N..` holds the envelope's directory shapes against the production
-builder instead. -/
+FVAPI_PROBE_BARE=1 it prints nothing: the shipped loop, `refill` + `rest` alone, for
+`tests/store/cost/{grade,guard}.py`. `directory N..` holds the envelope's directory shapes against
+the production builder instead. -/
 
 open Fvapi.Store Fvapi.Json
 
@@ -55,16 +57,17 @@ def analyze [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (confi
   let staged := state.staged.objectCount
   let now := ActiveWork.terms ⟨root, limits, staged, none⟩
   let explicit (commands : List Value) : Option Frame := do
-    let view := ActiveWork.auditView state.staged commands
+    let view := ActiveWork.auditView sha256 state.staged commands
     let load ← ActiveWork.loadsOf room root view commands
-    let charge := DevBudget.chargedBytesCut maxNumber root.live.contains view ⟨header, []⟩ commands
+    let charge := DevBudget.chargedBytesCut sha256 maxNumber root.live.contains view
+      ⟨header, []⟩ commands
     return { commands, load, terms := ← now load, charge }
   let queued (tickets : List PendingTicket) (linear : Option Nat) : Option Frame := do
     let load := (QueueState.mk tickets []).load
     let commands := tickets.map PendingTicket.command
     return { commands, load, terms := ← now load
              charge := some (tickets.map PendingTicket.retained).sum
-             now := ActiveWork.loadsOf room root (ActiveWork.auditView state.staged commands)
+             now := ActiveWork.loadsOf room root (ActiveWork.auditView sha256 state.staged commands)
                commands
              head := tickets.head?.bind (now ·.load), linear }
   match textAt header "op" with
@@ -74,12 +77,13 @@ def analyze [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (confi
     let command := field header "command"
     let waiting := state.queue.waiting
     let resident := DevBudget.admissionResidentBy (!waiting.isEmpty) root.live.contains
-    let view := ActiveWork.auditView state.staged (waiting.map PendingTicket.command ++ [command])
+    let view := ActiveWork.auditView sha256 state.staged
+      (waiting.map PendingTicket.command ++ [command])
     let load ← ActiveWork.loadOf room state.queue.load.audit root resident view true
       state.queue.load command
     let terms ← ActiveWork.terms
       ⟨root, limits, staged, some (state.queue.load, waiting.length)⟩ load
-    let charge := DevBudget.admissionBytesCut maxNumber resident view ⟨header, []⟩ command
+    let charge := DevBudget.admissionBytesCut sha256 maxNumber resident view ⟨header, []⟩ command
     let ticket := PendingTicket.mk "" command 0 0 false load
     return { commands := [command], load, terms, charge
              cells := some (ticket.held - DevBudget.heldValue command) }
@@ -101,11 +105,16 @@ def parts (load : ActiveWork.Load) : String :=
     load.links, load.events, load.requests, load.answers, load.changes, load.open_, load.keyed,
     load.entries, load.postings, load.itemBytes, load.unmet, load.audit]
 
-/-- Staged bytes the commands' closures name that no installed object backs. -/
+/-- What a byte array of `size` bytes asks for: its 24 bytes of header, whole words. Laid down here,
+not read from `ActiveWork`: the envelope under test must not price what it is held against. -/
+def packed (size : Nat) : Nat := (24 + size + 7) / 8 * 8
+
+/-- What the staged objects hold that the commands' closures name + no installed object backs. -/
 def owned (state : DevRuntime.StateOf σ) (root : SealedRoot) (commands : List Value) : Nat :=
   (commands.filterMap fun command =>
     (ActiveWork.reachOf ActiveWork.Reach.cost maxNumber false root.live.contains
-      state.staged.observe (references command)).map (·.owned)).sum
+      state.staged.observe (references command)).map fun reach =>
+        packed reach.owned + packed 0 * reach.keys).sum
 
 def writers : List String := ["apply", "batch", "enqueue", "drain", "close"]
 
@@ -121,7 +130,7 @@ def writers : List String := ["apply", "batch", "enqueue", "drain", "close"]
   | none => return op ++ ",\"bound\":null}"
   | some ⟨commands, load, terms, charge, cells, now, head, linear⟩ =>
     let input := (commands.map DevBudget.heldValue).sum +
-      ActiveWork.perByte * owned state root commands
+      owned state root commands
     let next := (config.ids.take 2).filterMap fun
       | .candidate id => some s!"\"{id}\""
       | _ => none
@@ -141,12 +150,12 @@ def writers : List String := ["apply", "batch", "enqueue", "drain", "close"]
       member "row" load.row.bytes ++ member "blocks" root.layout.authority.blocks ++
       member "staged" state.staged.objectCount ++ member "live" root.live.objects ++ "}"
 
-/-- The model backend's simulated files, one list cell a byte: the device, not the store. -/
+/-- What the model backend's simulated files hold: the device, not the store. -/
 @[noinline] def medium (state : DevRuntime.State) : IO Unit := do
   let some machine := state.model | return
   let bytes := machine.persistence.project.live.inodes.foldl (fun total node =>
-    total + node.bytes.size) 0
-  IO.eprintln s!"medium {ActiveWork.perByte * bytes}"
+    total + packed node.bytes.size) 0
+  IO.eprintln s!"medium {bytes}"
 
 /-- The commands a batch or drain runs. -/
 def framed [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (header : Value) :
@@ -173,7 +182,7 @@ def ran [DevRuntime.ModelOps.Host σ] (state : DevRuntime.StateOf σ) (header : 
     if textAt header "op" = "drain" then (QueueState.mk (selection state config root) []).load
     else
       let commands := arrayAt header "commands"
-      (ActiveWork.loadsOf maxNumber root (ActiveWork.auditView state.staged commands)
+      (ActiveWork.loadsOf maxNumber root (ActiveWork.auditView sha256 state.staged commands)
         commands).getD {}
   | _, _ => {}
 
@@ -199,7 +208,7 @@ def later [DevRuntime.ModelOps.Host σ] (before after : DevRuntime.StateOf σ) (
     ((ActiveWork.dueOf ⟨root, config.limits, 0, ahead⟩ maxNumber own kind).map (·.cost)).getD 0
   let pairs := indexKinds.flatMap fun kind => [1, 3].map fun edits =>
     (price old (some (load, 1)) (own kind edits) kind +
-        (ActiveWork.perByte + 4) * load.itemBytes, price new none (own kind edits) kind)
+        ActiveWork.partCost load.itemBytes, price new none (own kind edits) kind)
   pairs.foldl (fun (closest : Option (Nat × Nat)) pair => match closest with
     | none => some pair
     | some held => if pair.1 + held.2 < held.1 + pair.2 then some pair else some held) none
@@ -247,21 +256,22 @@ partial def rewritten (old : Std.HashSet String) (tree : Directory) : Nat × Nat
       (nodes + more, links + below)) (1, children.length)
 
 /-- The chunk directory over `blocks` chunks as the production builder makes it, then with one more
-chunk, beside the shapes the envelope prices: a store has over 1,024 chunks of a kind only past half
-a million items. -/
+chunk, beside the shapes the envelope prices: a store has over 128 chunks of a kind only past 65,000
+items. -/
 def directory (blocks : Nat) : IO Bool := do
   let stream := Stream.checkpoint .rows
   let chunk (index : Nat) : Block :=
     ⟨stream, ⟨index, index, 1⟩, ⟨.indexChunk, ⟨"".pushn 'a' 64⟩, 1⟩⟩
-  let .ok built := buildDirectory "founder" stream ((List.range blocks).map fun i => chunk (i + 1))
+  let .ok built := buildDirectory "founder" sha256 stream
+    ((List.range blocks).map fun i => chunk (i + 1))
     | return false
-  let .ok grown := appendDirectory "founder" built [chunk (blocks + 1)] | return false
+  let .ok grown := appendDirectory "founder" sha256 built [chunk (blocks + 1)] | return false
   let (some old, some new) := (built.root, grown.root) | return false
   let names := (directoryObjects 0 old).foldl (fun names (_, _, ref) =>
     names.insert ref.digest.hex) ({} : Std.HashSet String)
   let made := rewritten {} old
   let again := rewritten names new
-  let spine := ActiveWork.spine (blocks % 1024 + 1) (blocks + 1)
+  let spine := ActiveWork.spine (blocks % 128 + 1) (blocks + 1)
   let good := made == ActiveWork.tree blocks && again.1 ≤ spine.length && again.2 ≤ spine.sum
   IO.println s!"directory {blocks}: built={made} tree={ActiveWork.tree blocks} appended={again} \
     spine={(spine.length, spine.sum)}{if good then "" else " FAIL"}"
@@ -286,10 +296,16 @@ partial def loop [DevRuntime.ModelOps.Host σ] (step : DevRuntime.Step σ)
   | .ok none => IO.Process.exit 0
   | .ok (some frame) =>
     let operation := textAt frame.header "op"
-    -- The probe's own frame, unanswered: a pure history outlives one configured id tape.
+    -- The probe's own frames, unanswered: a pure history outlives one configured id tape; between
+    -- two turns the engine holds the live closure alone, the driver every object it ever stored.
+    if operation = "rest" then
+      return ← loop step last made bare input output ({ state } : Session.SessionOf σ).rest.state
     if operation = "refill" then
-      let ids := (arrayAt frame.header "ids").filterMap (·.asStr?.map Entropy.candidate)
-      let config := state.config.map ({ · with ids })
+      let tape (name : String) :=
+        (arrayAt frame.header name).filterMap (·.asStr?.map Entropy.candidate)
+      let cursors := tape "cursors"
+      let config := state.config.map fun config => { config with
+        ids := tape "ids", cursors := if cursors.isEmpty then config.cursors else cursors }
       return ← loop step last made bare input output { state with config }
     if bare then
       return ← loop step last made bare input output (← finish (← step output state frame))
@@ -325,7 +341,8 @@ def main (args : List String) : IO UInt32 := do
   let (input, output) := (← IO.getStdin, ← IO.getStdout)
   match backend with
   | .native root =>
-    letI := DevRuntime.Native.host { root }
+    let some setting ← DevRuntime.Native.Setting.read root | return 2
+    letI := DevRuntime.Native.host setting
     ActiveProbe.loop (DevRuntime.Native.serve root (← DevRuntime.Native.system)) (fun _ => pure ())
       made bare input output {}
   | backend =>

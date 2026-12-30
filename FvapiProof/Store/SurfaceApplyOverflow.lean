@@ -1,6 +1,6 @@
 import FvapiProof.Store.SurfaceAccepted
 
-open private Fvapi.Store.overflowing from Fvapi.Store.Apply
+open private Fvapi.Store.overflowing from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

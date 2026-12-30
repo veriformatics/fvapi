@@ -1,252 +1,16 @@
-import Fvapi.Store.Dev
-import Fvapi.Store.Engine
-import tests.store.native.Commands
+import FvapiRef.Store.ReadValues
+import tests.store.native.Rig
 
 /-! The engine under a test's hand (contract `docs/contracts/U4B-native.md` § 5): many callers, a
 clock, candidates + answers of the kernel that the test decides, and the test driver's pure backend
 as the serial oracle: the same commands again, one batch per generation, must give the same answers
 + the same root, byte for byte. In `FVAPI_NATIVE_DIR`, else `/dev/shm` or `/tmp`.
   fvapi-store-engine-probe [NAME ...]        the cases, or those whose name contains a NAME
-  fvapi-store-engine-probe latency COUNT     submit to answer in ms, 1 | 8 | 64 callers
-  fvapi-store-engine-probe resident COUNT    what COUNT small requests keep in memory
   fvapi-store-engine-probe recorded          a driver's session from stdin (engine-kinds.py)
 rc 0 | 1 a case failed | 3 a case hung. -/
 namespace tests.store.native.Engine
 
 open Fvapi.Json Fvapi.Sys Fvapi.Store
-
-def check (what : String) (ok : Bool) : IO Unit :=
-  unless ok do throw (IO.userError what)
-
-def must {ε α : Type} (what : String) : Except ε α → IO α
-  | .ok value => return value
-  | .error _ => throw (IO.userError what)
-
-def shown (value : Value) : String := String.fromUTF8! (Fvapi.Json.print value)
-
-/-! The machine. -/
-
-inductive Event where
-  /-- The owner took the time: a run begins. -/
-  | clock (wall : Nat)
-  | drawn (candidate : String)
-  | call
-  /-- CURRENT names the new root. -/
-  | selected
-
-/-- What the kernel does with call `index` of run `run`: `none` = its work. -/
-abbrev Kernel := (run index : Nat) → Files.Call → IO (Option Files.Reply)
-
-structure Rig where
-  root : Files.RootPath
-  outside : Engine.Outside
-  /-- The latest first. -/
-  events : IO.Ref (List Event)
-  kernel : IO.Ref Kernel
-  /-- Run, calls of it so far. -/
-  at_ : IO.Ref (Nat × Nat)
-  /-- Called as a run begins. -/
-  begins : IO.Ref (IO Unit)
-  /-- The wall clock at the `n`-th question for it. -/
-  wall : IO.Ref (Nat → Nat)
-  monotonic : IO.Ref Nat
-  /-- Called at each question for the monotonic time. -/
-  asks : IO.Ref (IO Unit)
-  /-- The candidate of a cursor. -/
-  handles : IO.Ref (IO (Option Files.Reply))
-
-/-- `n` in `count` bytes, the last one the lowest. -/
-def wide (n count : Nat) : ByteArray :=
-  ⟨((List.range count).reverse.map fun place => UInt8.ofNat (n / 256 ^ place)).toArray⟩
-
-/-- The candidate of the `n`-th cursor. -/
-def handle (n : Nat) : ByteArray := wide (0xcc * 256 ^ 15 + n) 16
-
-def Rig.new (root : Files.RootPath) (first : Nat := 1) : IO Rig := do
-  let system ← Engine.Outside.system
-  let events ← IO.mkRef ([] : List Event)
-  let kernel ← IO.mkRef (fun _ _ _ => return none : Kernel)
-  let at_ ← IO.mkRef (0, 0)
-  let begins ← IO.mkRef (return : IO Unit)
-  let wall ← IO.mkRef fun n => 1700000000000 + first % 256 + n
-  let monotonic ← IO.mkRef 0
-  let asks ← IO.mkRef (return : IO Unit)
-  let drawn ← IO.mkRef first
-  let cursors ← IO.mkRef 0
-  let handles ← IO.mkRef (do
-    let n ← cursors.modifyGet fun n => (n, n + 1)
-    return some (.bytes (handle n)) : IO (Option Files.Reply))
-  let note (event : Event) : IO Unit := events.modify (event :: ·)
-  let outside : Engine.Outside := {
-    perform := fun call => do
-      let (run, index) ← at_.get
-      match call with
-      | .random count =>
-        if let some reply ← (← kernel.get) run index call then return some reply
-        let bytes := wide (← drawn.modifyGet fun n => (n, n + 1)) count
-        note (.drawn (Fvapi.Hash.hex bytes))
-        return some (.bytes bytes)
-      | _ =>
-        note .call
-        at_.set (run, index + 1)
-        if let some reply ← (← kernel.get) run index call then return some reply
-        let reply ← system.perform call
-        if let .replace .. := call then if let some .done := reply then note .selected
-        return reply
-    wall := do
-      let (run, _) ← at_.get
-      at_.set (run + 1, 0)
-      (← begins.get)
-      let now := (← wall.get) run
-      note (.clock now)
-      return now
-    monotonic := do
-      (← asks.get)
-      monotonic.get
-    random := do (← handles.get) }
-  return { root, outside, events, kernel, at_, begins, wall, monotonic, asks, handles }
-
-/-- Whoever calls `action` from now on stands still first: somebody does, they may go on. -/
-def stopped {α : Type} (action : IO.Ref (IO α)) : IO (Task (Option Unit) × IO Unit) := do
-  let usual ← action.get
-  let reached ← IO.Promise.new (α := Unit)
-  let go ← IO.Promise.new (α := Unit)
-  action.set do
-    reached.resolve ()
-    let _ ← IO.wait go.result?
-    usual
-  return (reached.result?, go.resolve ())
-
-/-- The owner stands still in the kernel, at the next call `holds` picks, until the action runs. -/
-def Rig.hold (rig : Rig) (holds : Files.Call → Bool) : IO (Task (Option Unit) × IO Unit) := do
-  let reached ← IO.Promise.new (α := Unit)
-  let go ← IO.Promise.new (α := Unit)
-  let armed ← IO.mkRef true
-  rig.kernel.set fun _ _ call => do
-    if holds call then
-      if ← armed.swap false then
-        reached.resolve ()
-        let _ ← IO.wait go.result?
-    return none
-  return (reached.result?, go.resolve ())
-
-def writes : Files.Call → Bool
-  | .write .. => true
-  | _ => false
-
-structure Run where
-  wall : Nat
-  /-- Before the first call on a file. -/
-  drawn : List String := []
-  begun : Bool := false
-  selected : Bool := false
-
-def runsOf (events : List Event) : List Run :=
-  (events.reverse.foldl (init := []) fun runs event => match event, runs with
-    | .clock wall, runs => { wall } :: runs
-    | .drawn candidate, run :: rest =>
-      (if run.begun then run else { run with drawn := run.drawn ++ [candidate] }) :: rest
-    | .call, run :: rest => { run with begun := true } :: rest
-    | .selected, run :: rest => { run with selected := true } :: rest
-    | _, [] => []).reverse
-
-/-! The engine. -/
-
-def limits : Limits := {
-  queueCommands := 256, queueRetainedBytes := 268435456, queueReplyBytes := 268435456
-  batchCommands := 64, batchRetainedBytes := 67108864
-  cursorHandles := 64, cursorBytes := 268435456, pinnedBytes := maxNumber
-  replyBytes := 268435456, tailOperations := 1024, tailBytes := 16777216, cursorLifetime := 60000 }
-
-def settings (rig : Rig) (limits : Limits := limits) : Engine.Settings :=
-  { root := rig.root, limits, inboxEntries := 4096, inboxBytes := 268435456 }
-
-def told (what : String) : Except Value Engine → IO Engine
-  | .ok engine => return engine
-  | .error error => throw (IO.userError s!"{what}: {shown error}")
-
-def begun (rig : Rig) (limits : Limits := limits) : IO Engine := do
-  told "init" (← Engine.init (settings rig limits) storeId founder rig.outside)
-
-def opened (rig : Rig) (limits : Limits := limits) : IO Engine := do
-  told "open" (← Engine.open' (settings rig limits) rig.outside)
-
-def ended (engine : Engine) : IO Unit := do
-  if let some error ← engine.close then throw (IO.userError s!"close: {shown error}")
-
-def send (engine : Engine) (submission : Submission) : IO Engine.Ticket := do
-  match ← engine.submit submission.sources submission.command with
-  | .ok ticket => return ticket
-  | .error error => throw (IO.userError s!"not submitted: {shown (DevRender.runtimeError error)}")
-
-/-- `made` of the time + the generation of a run of its own. -/
-def sendAlone (engine : Engine) (made : (now generation : Nat) → Submission) :
-    IO Engine.Ticket := do
-  let sample := made 1700000000000 1
-  match ← engine.submitAlone (Engine.chargeOf sample.sources sample.command + 1000) fun moment =>
-      let submission := made moment.now (moment.root.state.generation + 1)
-      .ok (submission.sources, submission.command) with
-  | .ok ticket => return ticket
-  | .error error => throw (IO.userError s!"not submitted: {shown (DevRender.runtimeError error)}")
-
-/-- An entry that runs alone, if it is one; the owner stands still in its making until the action
-runs. -/
-def sendSlowly (engine : Engine) (submission : Except Value Submission) :
-    IO (Engine.Ticket × IO Unit) := do
-  let free ← IO.Promise.new (α := Nat)
-  let made := submission.map fun submission => (submission.sources, submission.command)
-  let charge := match made with
-    | .ok (sources, command) => Engine.chargeOf sources command
-    | .error _ => 512
-  match ← engine.submitAlone charge fun _ =>
-      if free.result?.get.getD 0 = 0 then made else .error .null with
-  | .ok ticket => return (ticket, free.resolve 0)
-  | .error error => throw (IO.userError s!"not submitted: {shown (DevRender.runtimeError error)}")
-
-def answerOf (ticket : Engine.Ticket) : IO Engine.Answer := do
-  let some answer ← IO.wait ticket.answer | throw (IO.userError "an answer was lost")
-  return answer
-
-def ask (engine : Engine) (submission : Submission) : IO Engine.Answer := do
-  answerOf (← send engine submission)
-
-/-- The tag of what came: of an outcome, of its error, of a refusal. -/
-def tagOf : Engine.Answer → String
-  | .refused error => "refused " ++ textAt error "tag"
-  | .cancelled => "cancelled"
-  | .settled outcome _ => match member outcome "error" with
-    | some error => "error " ++ textAt error "tag"
-    | none => textAt (field outcome "result") "tag"
-
-def expect (what wanted : String) (answer : Engine.Answer) : IO Unit := do
-  let detail := match answer with
-    | .refused error => textAt error "resource"
-    | .settled outcome _ => textAt (field outcome "error") "status"
-    | .cancelled => ""
-  let came := if detail = "" then tagOf answer else s!"{tagOf answer} {detail}"
-  check s!"{what}: {came}, not {wanted}" (came == wanted)
-
-def generationOf (what : String) : Engine.Answer → IO Nat
-  | .settled _ generation => return generation
-  | answer => throw (IO.userError s!"{what}: {tagOf answer}")
-
-def view {α : Type} (engine : Engine) (f : ReadPin → α) : IO α := do
-  match ← engine.withView f with
-  | .ok value => return value
-  | .error error => throw (IO.userError s!"no view: {shown (DevRender.runtimeError error)}")
-
-/-- A reader inside its view until the action runs: what it read. -/
-def slowly (engine : Engine) (f : ReadPin → Nat) : IO (Task (Except IO.Error Nat) × IO Unit) := do
-  let free ← IO.Promise.new (α := Nat)
-  let slow ← IO.asTask (prio := .dedicated) do
-    view engine fun pin => f pin + free.result?.get.getD 0
-  while (← engine.health).readers == 0 do IO.sleep 1
-  return (slow, free.resolve 0)
-
-def refusal {α : Type} (what : String) (wanted : RuntimeError) :
-    Except RuntimeError α → IO Unit
-  | .ok _ => throw (IO.userError s!"{what}: not refused")
-  | .error error => check s!"{what}: {shown (DevRender.runtimeError error)}" (error == wanted)
 
 /-! The oracle. -/
 
@@ -454,7 +218,7 @@ private def crowd (callers steps : Nat) (limits : Limits := limits) (root : File
   let states ← replay limits (← rig.events.get) final (← all.get)
   for (generation, items) in ← walks.get do
     let some root := (states[generation]?).bind (·.root) | throw (IO.userError "no such root")
-    let whole ← must "rows" (readCollection root root.data founder "rows" (.object []) none)
+    let whole ← must "rows" (readCollection root root.data founder "rows" (.object []) none sha256)
     check s!"pages of generation {generation}" (items == whole)
   let runs := (runsOf (← rig.events.get)).length - 1
   IO.println s!"    {(← all.get).size} commands in {runs} runs, {(← walks.get).size} walks"
@@ -811,15 +575,34 @@ private def oneStep (root : Files.RootPath) : IO Unit := do
     for caller in callers do
       check s!"round {n}: closed here, open there" (← IO.ofExcept (← IO.wait caller))
 
+/-- What a run leaves behind keeps what it brought. -/
+private def leftover (root : Files.RootPath) : IO Unit := do
+  let rig ← Rig.new root
+  -- Room for any one of the long requests below (≈ 18 MB certified), not for all of them (≈ 30 MB).
+  let engine ← begun rig { limits with batchRetainedBytes := 23068672 }
+  let (reached, go) ← rig.hold writes
+  let held ← send engine (small "a")
+  let _ ← IO.wait reached
+  -- Each with a text of its own: one that a run has written would serve them all.
+  let tickets ← (List.range 60).mapM fun n =>
+    send engine (request s!"l{n}" (large (60000 + n)))
+  go
+  expect "a" "created" (← answerOf held)
+  for ticket in tickets do expect "l" "created" (← answerOf ticket)
+  let runs := (← engine.health).generation
+  check s!"{runs} runs" (2 < runs)
+  ended engine
+
 /-- A failure takes along what was taken on + has not run. -/
 private def suffix (root : Files.RootPath) : IO Unit := do
   let rig ← Rig.new root
-  let engine ← begun rig { limits with batchRetainedBytes := 41943040 }
+  -- Room for any one of the long requests below (≈ 18 MB certified), not for all of them (≈ 30 MB).
+  let engine ← begun rig { limits with batchRetainedBytes := 23068672 }
   let (reached, go) ← rig.hold writes
   let held ← send engine (small "a")
   let _ ← IO.wait reached
   let (run, _) ← rig.at_.get
-  let tickets ← (List.range 40).mapM fun n => send engine (request s!"l{n}" (large 60000))
+  let tickets ← (List.range 60).mapM fun n => send engine (request s!"l{n}" (large 60000))
   let behind ← send engine (small "b")
   rig.kernel.set fun now _ call => return match call with
     | .write .. => if now = run + 1 then some (.errno 5) else none
@@ -903,6 +686,42 @@ private def cursors (root : Files.RootPath) : IO Unit := do
   refusal "its successor" .closed (← IO.ofExcept (← IO.wait next))
   check "closed" (← IO.ofExcept (← IO.wait close)).isNone
 
+/-- A cursor's sixteen bytes come in as many calls as the machine takes for them (S16): each asks
+for what is missing, a signal ends at most 64 in a row, no byte or another error ends the draw. -/
+private def draws (_ : Files.RootPath) : IO Unit := do
+  let whole := wide 0x000102030405060708090a0b0c0d0e0f 16
+  let part (start stop : Nat) : Option Files.Reply := some (.bytes (whole.extract start stop))
+  let signals (count : Nat) : List (Option Files.Reply) := .replicate count (some (.errno 4))
+  let wants (what : String) (replies : List (Option Files.Reply)) (all : Bool)
+      (counts : List Nat) : IO Unit := do
+    let left ← IO.mkRef replies
+    let asked ← IO.mkRef ([] : List Nat)
+    let got ← Draw.all fun count => do
+      asked.modify (count :: ·)
+      left.modifyGet fun left => (left.head?.getD none, left.tail)
+    check s!"draw, {what}: other bytes" (got.map (·.data) == if all then some whole.data else none)
+    check s!"draw, {what}: other calls" ((← asked.get).reverse == counts)
+    check s!"draw, {what}: a call too few" (← left.get).isEmpty
+  wants "at once" [part 0 16] true [16]
+  wants "two parts" [part 0 5, part 5 16] true [16, 11]
+  wants "byte by byte" ((List.range 16).map fun at_ => part at_ (at_ + 1)) true
+    ((List.range 16).map (16 - ·))
+  wants "64 signals" (signals 64 ++ [part 0 16]) true (.replicate 65 16)
+  wants "65 signals" (signals 65) false (.replicate 65 16)
+  wants "64 more behind a part" (signals 64 ++ [part 0 1] ++ signals 64 ++ [part 1 16]) true
+    (.replicate 65 16 ++ .replicate 65 15)
+  wants "65 behind a part" ([part 0 1] ++ signals 65) false (16 :: .replicate 65 15)
+  wants "no byte" [part 0 0] false [16]
+  wants "no more" [part 0 3, part 3 3] false [16, 13]
+  wants "another error" [some (.errno 5)] false [16]
+  wants "a broken boundary" [none] false [16]
+  let system ← Engine.Outside.system
+  let own : IO ByteArray := do
+    let some (.bytes bytes) ← system.random | throw (IO.userError "the machine has none")
+    return bytes
+  let (one, two) := (← own, ← own)
+  check "sixteen bytes, never the same" (one.size = 16 && two.size = 16 && one.data != two.data)
+
 /-- A page + the cursor that it brings are one step at one time. -/
 private def handover (root : Files.RootPath) : IO Unit := do
   let rig ← Rig.new root
@@ -942,7 +761,7 @@ private def handover (root : Files.RootPath) : IO Unit := do
   check "both places, no reader" (health.cursors == 2 && health.readers == 0)
   ended engine
   let rig ← Rig.new root (first := 2 ^ 64)
-  let engine ← opened rig { limits with cursorBytes := 600 }
+  let engine ← opened rig { limits with cursorBytes := 512 }
   rig.undrawn do
     refusal "no room" (.busy "cursor_bytes") (← engine.page one)
     refusal "whose rows" (.semantic .invalid)
@@ -976,14 +795,26 @@ private def handover (root : Files.RootPath) : IO Unit := do
   refusal "it stands for another page" (.semantic .invalid) (← IO.ofExcept (← IO.wait slow))
   check "the other one alone" ((← engine.health).cursors == 1)
   let page := other
-  -- A last page stands where it began: one question for the time, a close since then or not.
+  -- A last page stands where it began: one question for the time.
   let asked ← IO.mkRef 0
-  rig.asks.set do
-    if (← asked.modifyGet fun n => (n, n + 1)) = 1 then
-      let _ ← IO.asTask (prio := .dedicated) engine.close
-      while !(← engine.health).closing do IO.sleep 1
+  rig.asks.set (asked.modify (· + 1))
   let _ ← must "a last page" (← engine.continuePage (textAt page "next_cursor") (query "rows"))
   check "one step" ((← asked.get) == 1)
+  -- A hold's time is taken under the lock: whoever has the lock later has no earlier one.
+  for count in [0, 1] do
+    rig.asks.set (return)
+    let (reached, go) ← stopped rig.asks
+    let stops ← rig.asks.get
+    let asked ← IO.mkRef 0
+    rig.asks.set do if (← asked.modifyGet fun n => (n, n + 1)) = count then stops
+    let first ← IO.asTask (prio := .dedicated) (engine.page one)
+    let _ ← IO.wait reached
+    let second ← IO.asTask (prio := .dedicated) engine.health
+    IO.sleep 100
+    check s!"question {count} under the lock" !(← IO.hasFinished second)
+    go
+    let _ ← must "a page" (← IO.ofExcept (← IO.wait first))
+    let _ ← IO.ofExcept (← IO.wait second)
   rig.asks.set (return)
   ended engine
 
@@ -1009,7 +840,7 @@ private def views (root : Files.RootPath) : IO Unit := do
 /-- A source is its submission's alone. -/
 private def sources (root : Files.RootPath) : IO Unit := do
   let rig ← Rig.new root
-  let limits := { limits with batchRetainedBytes := 29360128 }
+  let limits := { limits with batchCommands := 8 }
   let engine ← begun rig limits
   expect "the key" "created" (← ask engine (small "a" (some "key")))
   -- Refused with everything it brought.
@@ -1042,7 +873,31 @@ private def sources (root : Files.RootPath) : IO Unit := do
   let _ ← answerOf held
   expect "brings" "created" (← answerOf brings)
   expect "leans" "refused caller_reference" (← answerOf leans)
-  -- Many with one large source, more than a run has room for: those that ran leave it to the rest.
+  -- An update may name the audit that it writes itself, as this record alone: under another kind or
+  -- length it would read what another ticket brought.
+  let lookup := miss "v" "spec.v" (← rootOf engine).state
+  let .settled row _ ← ask engine lookup | throw (IO.userError "v")
+  let update := resolve "u" (textAt (rowOf row) "id") 1
+  let audit := update.audit
+  let named (kind : Kind) (bytes : Nat) : Value := refValue ⟨kind, sha256 audit, bytes⟩
+  let resolved (bytes : Nat) := ("resolved", Value.object
+    [("statement", .str "example : True := trivial"), ("request", named .requestRecord bytes)])
+  let (reached, go) ← rig.hold writes
+  let held ← send engine (small "i")
+  let _ ← IO.wait reached
+  let brings ← send engine { nothing with
+    sources := update.sources ++ [.record .requestRecord audit] }
+  let kind ← send engine
+    (update.also [resolved audit.size, ("attempt", named .rowAttempt audit.size)])
+  let length ← send engine (update.also [resolved (audit.size + 1)])
+  let own ← send engine (update.also [resolved audit.size])
+  go
+  let _ ← answerOf held
+  expect "brings an audit" "noop" (← answerOf brings)
+  expect "another kind" "refused caller_reference" (← answerOf kind)
+  expect "another length" "refused caller_reference" (← answerOf length)
+  expect "its own" "updated" (← answerOf own)
+  -- Many with one large source, more than a run takes: those that ran leave it to the rest.
   let (reached, go) ← rig.hold writes
   let held ← send engine (small "h")
   let _ ← IO.wait reached
@@ -1055,13 +910,6 @@ private def sources (root : Files.RootPath) : IO Unit := do
     expect "one of many" "error idempotency_mismatch" (← answerOf ticket)
   check s!"{(← rig.at_.get).1 - run} runs" (run + 2 ≤ (← rig.at_.get).1)
   ended engine
-
-private def residentBytes : IO Nat := do
-  let status ← IO.FS.readFile "/proc/self/status"
-  let some line := (status.splitOn "\n").find? (·.startsWith "VmRSS:") |
-    throw (IO.userError "no VmRSS")
-  let digits := String.ofList (line.toList.filter Char.isDigit)
-  return digits.toNat?.getD 0 * 1024
 
 /-- What was refused, cancelled, settled or read leaves nothing in memory: every submission brings a
 megabyte that nothing names. -/
@@ -1087,9 +935,9 @@ private def leaks (root : Files.RootPath) : IO Unit := do
       let _ ← answerOf ticket
       let _ ← view engine fun pin => pin.id
   round 0
-  let before ← residentBytes
+  let before ← memory "VmRSS"
   for number in [1:5] do round number
-  let after ← residentBytes
+  let after ← memory "VmRSS"
   let grown := (after - before) / 1048576
   IO.println s!"    {grown} MiB more after {4 * 48 * 5} megabytes"
   check s!"{grown} MiB stay" (grown < 48)
@@ -1279,8 +1127,9 @@ def cases : List (String × (Files.RootPath → IO Unit)) := [
   ("one-caller", crowd 1 60), ("eight-callers", crowd 8 30), ("many-callers", crowd 64 10),
   ("small-batches", crowd 16 10 { limits with batchCommands := 3 }),
   ("pages", pages), ("held-commit", held), ("cancel", cancels), ("inbox", inbox),
-  ("poison", poison), ("suffix", suffix), ("close", closing), ("one-step", oneStep),
-  ("cursors", cursors), ("handover", handover), ("views", views),
+  ("poison", poison), ("leftover", leftover), ("suffix", suffix), ("close", closing),
+  ("one-step", oneStep),
+  ("cursors", cursors), ("draws", draws), ("handover", handover), ("views", views),
   ("sources", sources), ("leaks", leaks), ("turns", turns), ("completions", completions),
   ("tails", tails),
   ("apart", apart), ("clock", clocks), ("one-engine", alone), ("broken", broken)]
@@ -1345,73 +1194,6 @@ def recorded (input : IO.FS.Stream) (root : Files.RootPath) : IO Unit := do
   ended engine
   IO.println s!"engine-kinds commands={count} pass"
 
-/-! Measurements. -/
-
-private def percentile (sorted : Array Nat) (percent : Nat) : Nat :=
-  sorted[(sorted.size * percent / 100).min (sorted.size - 1)]?.getD 0
-
-private def ms (nanos : Nat) : String :=
-  let tenths := nanos / 100000
-  s!"{tenths / 10}.{tenths % 10}"
-
-/-- A machine nothing listens to. Its tail has no end: a due checkpoint of the rows' index writes
-nearly every part again (row ids are random), so its charge grows with the store and passes a
-64 MiB batch limit near 5,000 requests; from there on every request would be refused. -/
-private def plain (root : Files.RootPath) : IO Engine := do
-  let limits := { limits with tailOperations := maxNumber, tailBytes := maxNumber }
-  told "init" (← Engine.init { root, limits, inboxEntries := 4096, inboxBytes := 268435456 }
-    storeId founder (← Engine.Outside.system))
-
-def latency (count : Nat) (root : Files.RootPath) : IO Unit := do
-  for callers in [1, 8, 64] do
-    let engine ← plain { root with name := s!"{root.name}-{callers}" }
-    let times ← IO.mkRef (#[] : Array Nat)
-    let start ← IO.monoNanosNow
-    let tasks ← (List.range callers).mapM fun who => IO.asTask (prio := .dedicated) do
-      let mut mine := #[]
-      for n in [0:count / callers] do
-        let submission := small s!"c{who}.{n}"
-        let first ← IO.monoNanosNow
-        expect "a request" "created" (← ask engine submission)
-        mine := mine.push ((← IO.monoNanosNow) - first)
-      times.modify (· ++ mine)
-    for task in tasks do IO.ofExcept (← IO.wait task)
-    let whole := (← IO.monoNanosNow) - start
-    let runs := (← engine.health).generation
-    let sorted := (← times.get).qsort (· < ·)
-    IO.println s!"latency callers={callers} requests={sorted.size} runs={runs} \
-      p50={ms (percentile sorted 50)}ms p99={ms (percentile sorted 99)}ms \
-      max={ms (percentile sorted 100)}ms per_second={sorted.size * 1000000000 / whole}"
-    ended engine
-
-/-- In four parts: the first also pays for the room that a run takes + the allocator keeps. -/
-def resident (count : Nat) (root : Files.RootPath) : IO Unit := do
-  let engine ← plain root
-  let mut before ← residentBytes
-  let mut stored := (← engine.health).bytes
-  let mut objects := (← engine.health).objects
-  let each := count / 256
-  for part in [0:4] do
-    let start ← IO.monoMsNow
-    let tasks ← (List.range 64).mapM fun who => IO.asTask (prio := .dedicated) do
-      for n in [0:each] do
-        expect "a request" "created" (← ask engine (small s!"c{who}.{part}.{n}"))
-    for task in tasks do IO.ofExcept (← IO.wait task)
-    let now ← residentBytes
-    let health ← engine.health
-    let requests := each * 64
-    IO.println s!"resident requests={(part + 1) * requests} generations={health.generation} \
-      stored_per_request={(health.bytes - stored) / requests} \
-      objects_per_request={(health.objects - objects) / requests} \
-      resident_per_request={(now - before) / requests} \
-      ratio={(now - before) * 100 / (health.bytes - stored)}% process={now / 1048576}MiB \
-      seconds={((← IO.monoMsNow) - start) / 1000}"
-    (← IO.getStdout).flush
-    before := now
-    stored := health.bytes
-    objects := health.objects
-  ended engine
-
 end tests.store.native.Engine
 
 open tests.store.native.Engine in
@@ -1426,8 +1208,6 @@ def run (args : List String) : IO UInt32 := do
   IO.FS.createDirAll directory
   try
     match args with
-    | ["latency", count] => latency (count.toNat?.getD 640) ⟨directory, "latency"⟩; return 0
-    | ["resident", count] => resident (count.toNat?.getD 10000) ⟨directory, "resident"⟩; return 0
     | ["recorded"] => recorded (← IO.getStdin) ⟨directory, "recorded"⟩; return 0
     | names =>
       let chosen := cases.filter fun (name, _) =>

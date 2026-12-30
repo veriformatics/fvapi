@@ -11,13 +11,11 @@ namespace FvapiProof.Store.NativeKernel
 
 open FvapiSpec.Store FvapiSpec.StoreNative
 
-inductive Steps : Persistence → Persistence → Prop
-  | refl {p : Persistence} : Steps p p
-  | step {p q r : Persistence} : Steps p q → PersistenceStep q r → Steps p r
+theorem _root_.FvapiSpec.StoreNative.Steps.one {p q : Persistence} (one : PersistenceStep p q) :
+    Steps p q := .step .refl one
 
-theorem Steps.one {p q : Persistence} (one : PersistenceStep p q) : Steps p q := .step .refl one
-
-theorem Steps.trans {p q r : Persistence} (first : Steps p q) (rest : Steps q r) : Steps p r := by
+theorem _root_.FvapiSpec.StoreNative.Steps.trans {p q r : Persistence} (first : Steps p q)
+    (rest : Steps q r) : Steps p r := by
   induction rest with
   | refl => exact first
   | step _ last ih => exact .step ih last
@@ -29,7 +27,7 @@ structure Sound (next : Nat) (window : DirectoryWindow) : Prop where
   known : ∀ version ∈ window.stable :: window.pending, ∀ binding ∈ version, binding.inode < next
 
 /-- Every live inode has its one window, every name is there once, and no number still to come is
-used, a dangling name's included. -/
+used, a dangling name's + a lost directory's included. -/
 structure Whole (p : Persistence) (next : Nat) : Prop where
   inodes : ∀ node ∈ p.live.inodes, node.id < next
   names : ∀ binding ∈ p.live.bindings, binding.inode < next
@@ -43,6 +41,7 @@ structure Whole (p : Persistence) (next : Nat) : Prop where
   directory : ∀ node ∈ p.live.inodes, node.kind = .directory →
     ∃ window ∈ p.directories, window.directory = node.id
   unselected : p.selector.initialized = false
+  owners : ∀ binding ∈ p.live.bindings, binding.parent < next
 
 section Lists
 
@@ -166,7 +165,7 @@ theorem bound_step {name : String} {inode : Option Nat} (whole : Whole p next)
   exact step
 
 theorem bound_whole {directory : Nat} {name : String} {inode : Option Nat} (whole : Whole p next)
-    (target : ∀ id, inode = some id → id < next) :
+    (owner : directory < next) (target : ∀ id, inode = some id → id < next) :
     Whole (bound p directory name inode) next := by
   have names : ∀ binding ∈ (bound p directory name inode).live.bindings, binding.inode < next := by
     intro binding inside
@@ -175,7 +174,7 @@ theorem bound_whole {directory : Nat} {name : String} {inode : Option Nat} (whol
     · obtain ⟨id, given, rfl⟩ := List.mem_map.mp put
       exact target id (Option.mem_toList.mp given)
   refine ⟨whole.inodes, names, ?_, whole.files, whole.filesOnce, whole.file, ?_, ?_, ?_,
-    whole.unselected⟩
+    whole.unselected, ?_⟩
   · refine append_once (sublist_once List.filter_sublist whole.once) ?_ ?_
     · cases inode <;> simp
     · intro x there y here
@@ -209,6 +208,11 @@ theorem bound_whole {directory : Nat} {name : String} {inode : Option Nat} (whol
     · exact ⟨_, List.mem_append.mpr (.inr (List.mem_map.mpr
         ⟨window, List.mem_filter.mpr ⟨there, by simpa using same⟩, rfl⟩)), here⟩
     · exact ⟨window, kept_put (f := DirectoryWindow.directory) there same, here⟩
+  · intro binding inside
+    rcases List.mem_append.mp inside with kept | put
+    · exact whole.owners binding (List.mem_filter.mp kept).1
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp put
+      exact owner
 
 theorem created_steps {node : Inode} (whole : Whole p next) (fresh : node.id = next) :
     Steps p (created p node) := by
@@ -241,7 +245,8 @@ theorem created_whole {node : Inode} (whole : Whole p next) (fresh : node.id = n
     · exact .inl kept
     · exact .inr (List.mem_singleton.mp put)
   refine ⟨?_, fun binding inside => Nat.lt_succ_of_lt (whole.names binding inside), whole.once,
-    ?_, ?_, ?_, ?_, ?_, ?_, whole.unselected⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, whole.unselected,
+    fun binding inside => Nat.lt_succ_of_lt (whole.owners binding inside)⟩
   · intro x inside
     rcases old inside with kept | rfl
     · exact Nat.lt_succ_of_lt (whole.inodes x kept)
@@ -312,7 +317,7 @@ theorem rewritten_whole {node old : Inode} (whole : Whole p next)
     · rw [List.mem_singleton.mp put]
       exact ⟨old, here, same, kind.symm⟩
   refine ⟨?_, whole.names, whole.once, ?_, ?_, ?_, whole.directories, whole.directoriesOnce, ?_,
-    whole.unselected⟩
+    whole.unselected, whole.owners⟩
   · intro x inside
     obtain ⟨y, there, id, _⟩ := back inside
     exact id ▸ whole.inodes y there
@@ -380,7 +385,7 @@ theorem sealed_whole {node : Inode} (whole : Whole p next)
   by_cases folder : node.kind = .directory
   · simp only [folder, ↓reduceIte]
     refine ⟨whole.inodes, whole.names, whole.once, ?_, changed_once (settled_same node.id)
-      whole.filesOnce, ?_, ?_, ?_, ?_, whole.unselected⟩
+      whole.filesOnce, ?_, ?_, ?_, ?_, whole.unselected, whole.owners⟩
     · intro window inside
       obtain ⟨old, there, rfl⟩ := List.mem_map.mp inside
       obtain ⟨below, own⟩ := whole.files old there
@@ -417,7 +422,7 @@ theorem sealed_whole {node : Inode} (whole : Whole p next)
       · exact ⟨window, kept_put (f := DirectoryWindow.directory) there own, at'⟩
   · simp only [folder, ↓reduceIte]
     refine ⟨whole.inodes, whole.names, whole.once, ?_, ?_, ?_, whole.directories,
-      whole.directoriesOnce, whole.directory, whole.unselected⟩
+      whole.directoriesOnce, whole.directory, whole.unselected, whole.owners⟩
     · intro window inside
       rcases mem_put (f := FileWindow.inode) inside with ⟨kept, _⟩ | put
       · exact whole.files window kept
@@ -444,10 +449,8 @@ theorem folder_some {directory : Nat} {folder : Inode} (found : k.folder directo
   obtain ⟨held, _, live⟩ := Option.bind_eq_some_iff.mp this.1
   exact ⟨(inode_some live).1, by simpa using this.2⟩
 
-/-- What a call did to a disk, the root's name apart. -/
-def Did (p q : Persistence) : Prop := ∃ disk, Steps p disk ∧ q = { disk with root := q.root }
-
-theorem Did.of {p q : Persistence} (steps : Steps p q) : Did p q := ⟨q, steps, rfl⟩
+theorem _root_.FvapiSpec.StoreNative.Did.of {p q : Persistence} (steps : Steps p q) : Did p q :=
+  ⟨q, steps, rfl⟩
 
 theorem bound_did {directory : Nat} {name : String} {inode : Option Nat}
     (whole : Whole k.disk k.next) {folder : Inode} (found : k.folder directory = some folder) :
@@ -462,10 +465,11 @@ theorem moved_did {directory : Nat} {source target : String} {inode : Nat}
     (below : inode < k.next) :
     Steps k.disk (moved k.disk folder.id source target inode) ∧
       Whole (moved k.disk folder.id source target inode) k.next := by
+  have owner := whole.inodes _ (folder_some found).1
   have half := bound_whole (directory := folder.id) (name := target) (inode := some inode) whole
-    fun _ is => by cases is; exact below
+    owner fun _ is => by cases is; exact below
   refine ⟨.trans (q := bound k.disk folder.id target (some inode)) (bound_did whole found) ?_,
-    bound_whole half fun _ is => by cases is⟩
+    bound_whole half owner fun _ is => by cases is⟩
   obtain ⟨window, there, here⟩ :=
     half.directory folder (folder_some found).1 (folder_some found).2
   unfold moved
@@ -488,13 +492,13 @@ theorem made_did {directory : Nat} {name : String} {kind : NodeKind}
   have named := bound_step (name := name) (inode := some node.id) grown there
   rw [here] at named
   have finished := bound_whole (directory := folder.id) (name := name) (inode := some node.id) grown
-    fun _ is => by cases is; exact Nat.lt_succ_self _
+    (grown.inodes _ inside) fun _ is => by cases is; exact Nat.lt_succ_self _
   unfold made
   dsimp only
   split
   · exact ⟨⟨_, .step steps named, rfl⟩, ⟨finished.inodes, finished.names, finished.once,
       finished.files, finished.filesOnce, finished.file, finished.directories,
-      finished.directoriesOnce, finished.directory, finished.unselected⟩⟩
+      finished.directoriesOnce, finished.directory, finished.unselected, finished.owners⟩⟩
   · exact ⟨.of (.step steps named), finished⟩
 
 theorem renamed_did {call : Call} {next : Kernel} (whole : Whole k.disk k.next)
@@ -529,12 +533,13 @@ theorem renamed_did {call : Call} {next : Kernel} (whole : Whole k.disk k.next)
     split at rest
     · cases rest
     · cases rest
-      exact ⟨.of (bound_did whole found), bound_whole whole fun _ same => by
-        cases same; exact below is⟩
+      exact ⟨.of (bound_did whole found), bound_whole whole (whole.inodes _ (folder_some found).1)
+        fun _ same => by cases same; exact below is⟩
   case unlink directory name =>
     obtain ⟨folder, found, inode, _, rest⟩ := changed
     cases rest
-    exact ⟨.of (bound_did whole found), bound_whole whole fun _ none => by cases none⟩
+    exact ⟨.of (bound_did whole found), bound_whole whole (whole.inodes _ (folder_some found).1)
+      fun _ none => by cases none⟩
   case replace directory source target =>
     obtain ⟨folder, found, inode, is, rest⟩ := changed
     split at rest
@@ -671,9 +676,10 @@ section Starts
 variable {image : Image} (parent root : Nat) {number : Nat}
 
 theorem started_whole (distinct : Distinct image) (inodes : ∀ node ∈ image.inodes, node.id < number)
-    (names : ∀ binding ∈ image.bindings, binding.inode < number) :
+    (names : ∀ binding ∈ image.bindings, binding.inode < number)
+    (owners : ∀ binding ∈ image.bindings, binding.parent < number) :
     Whole (started parent root number image).disk (started parent root number image).next := by
-  refine ⟨inodes, names, distinct.2, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
+  refine ⟨inodes, names, distinct.2, ?_, ?_, ?_, ?_, ?_, ?_, rfl, owners⟩
   · intro window inside
     obtain ⟨node, there, rfl⟩ := List.mem_map.mp inside
     exact ⟨inodes node there, fun _ is => by cases is; rfl⟩
@@ -945,7 +951,7 @@ need. -/
 theorem powerLoss_whole {k next : Kernel} (whole : Whole k.disk k.next)
     (lost : PowerLoss k next) : Whole next.disk next.next := by
   obtain ⟨image, crash, distinct, rfl⟩ := lost
-  refine started_whole _ _ distinct ?_ ?_
+  refine started_whole _ _ distinct ?_ ?_ ?_
   · intro node inside
     obtain ⟨window, there, same⟩ := crash.2.1 node inside
     exact same ▸ (whole.files window there).1
@@ -956,6 +962,9 @@ theorem powerLoss_whole {k next : Kernel} (whole : Whole k.disk k.next)
     obtain ⟨other, isIn, number⟩ := Option.map_eq_some_iff.mp found.symm
     exact number ▸ (whole.directories window there).2.known version is other
       (List.mem_of_find?_eq_some isIn)
+  · intro binding inside
+    obtain ⟨window, there, same⟩ := crash.2.2.2.1 binding inside
+    exact same ▸ (whole.directories window there).1
 
 end Losses
 
@@ -968,7 +977,7 @@ def empty : Kernel :=
   started 0 1 2 ⟨[⟨0, 1, .directory, []⟩, ⟨1, 1, .directory, []⟩], [⟨0, "store", 1⟩]⟩
 
 theorem empty_whole : Whole empty.disk empty.next :=
-  started_whole 0 1 ⟨by decide, by decide⟩ (by decide) (by decide)
+  started_whole 0 1 ⟨by decide, by decide⟩ (by decide) (by decide) (by decide)
 
 /-- A publication in outline, no trace of the store's own program: a file written, sealed, named,
 its name sealed, read back; one short write, one interrupted barrier, one failed close. -/

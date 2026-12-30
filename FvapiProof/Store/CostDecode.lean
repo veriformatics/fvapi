@@ -276,20 +276,36 @@ def strStop (b : ByteArray) : Option (String × Nat) → Nat
 
 theorem strEnd_eq (b : ByteArray) (i : Nat) (acc : String) :
     strEnd b i = strStop b (parseStr b i acc) := by
-  fun_induction parseStr b i acc with
-  | case1 i acc hi c hq => exact strEnd_quote hi hq
-  | case2 i acc hi c hq hb ch j he _ ih =>
-    rw [strEnd_escape hi hq hb he]
-    exact ih
-  | case3 i acc hi c hq hb he => exact strEnd_fail hi (.inl ⟨hb, he⟩) hq
-  | case4 i acc hi c hq hb hc => exact strEnd_fail hi (.inr ⟨hb, .inl hc⟩) hq
-  | case5 i acc hi c hq hb hc ch hd _ ih =>
-    rw [strEnd_raw hi hq hb hc hd]
-    exact ih
-  | case6 i acc hi c hq hb hc hd => exact strEnd_fail hi (.inr ⟨hb, .inr hd⟩) hq
-  | case7 i acc hi =>
-    rw [strEnd]
-    simp [hi, strStop]
+  fun_induction strEnd b i generalizing acc with
+  | case1 i hi c hq =>
+    rw [FvapiProof.Json.parseStr_step]
+    simp only [hi, ↓reduceDIte, show (b[i] == 0x22) = true from hq, ↓reduceIte, strStop]
+  | case2 i hi c hq hb ch j he _ ih =>
+    rw [ih (acc.push ch), FvapiProof.Json.parseStr_step b i]
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show (b[i] == 0x5C) = true from hb, he, Bool.false_eq_true, ↓reduceIte]
+  | case3 i hi c hq hb he =>
+    rw [FvapiProof.Json.parseStr_step]
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show (b[i] == 0x5C) = true from hb, he, Bool.false_eq_true, ↓reduceIte, strStop]
+  | case4 i hi c hq hb hc =>
+    rw [FvapiProof.Json.parseStr_step]
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show ¬(b[i] == 0x5C) = true from hb, show b[i] < 0x20 from hc,
+      Bool.false_eq_true, ↓reduceIte, strStop]
+  | case5 i hi c hq hb hc ch hd _ ih =>
+    rw [ih (acc.push ch), FvapiProof.Json.parseStr_step b i]
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show ¬(b[i] == 0x5C) = true from hb, show ¬b[i] < 0x20 from hc, hd,
+      Bool.false_eq_true, ↓reduceIte]
+  | case6 i hi c hq hb hc hd =>
+    rw [FvapiProof.Json.parseStr_step]
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show ¬(b[i] == 0x5C) = true from hb, show ¬b[i] < 0x20 from hc, hd,
+      Bool.false_eq_true, ↓reduceIte, strStop]
+  | case7 i hi =>
+    rw [FvapiProof.Json.parseStr_step]
+    simp only [hi, ↓reduceDIte, strStop]
 
 /-! ### Post-parse charge: duplicate scan + canon -/
 

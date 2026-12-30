@@ -4,10 +4,8 @@ import FvapiProof.Store.Model.TransitionBridge
 import FvapiProof.Store.Model.BindingBridge
 import FvapiProof.Store.Model.BasisBridge
 
-open private Fvapi.Store.Startup.witness Fvapi.Store.Startup.bindEffect
-  Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.required Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.entry Fvapi.Store.Startup.record Fvapi.Store.Startup.appendedAttempt
-  Fvapi.Store.Startup.attemptAt Fvapi.Store.Startup.historyValues from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.witness Fvapi.Store.Startup.replayEvents
+  from FvapiRef.Store.Startup
 open private Fvapi.Store.req Fvapi.Store.opt from Fvapi.Store.Payloads
 
 /-! S3 completeness, per stored event: the final state's stored facts (production `meaning` over

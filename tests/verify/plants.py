@@ -57,15 +57,17 @@ for identity, declaration, old, new, needle in [
     ("keys:EQN:0", "keys", "ms.any (·.1 == k)", "ms.any (·.1 != k)", "profile C2:"),
     ("nat:LIT:0", "nat", "0 ≤ n", "1 ≤ n", "profile C1:"),
     ("nat:ROR:0", "nat", "0 ≤ n", "0 < n", "profile C1:"),
-    ("sha256:LCR:0", "sha256", "s.length == 64 &&", "s.length == 64 ||", "profile C2:"),
-    ("sha256:LCR:2", "sha256", "'a' ≤ c && c ≤ 'f'", "'a' ≤ c || c ≤ 'f'", "profile C2:"),
+    ("hex:LCR:0", "hex", "s.length == n &&", "s.length == n ||", "profile C2:"),
+    ("hex:LCR:2", "hex", "'a' ≤ c && c ≤ 'f'", "'a' ≤ c || c ≤ 'f'", "profile C2:"),
     ("canaries:LCR:2", "canaries", "'a' ≤ c && c ≤ 'f'", "'a' ≤ c || c ≤ 'f'", "profile S9:"),
     ("mapped:GME:0", "mapped", '"reject" => pure .reject', '"reject" => pure .accept', "profile C4:"),
     ("mapped:GME:1", "mapped", '"decline" => pure .decline', '"decline" => pure .reject', "profile C4:"),
     ("templateHasExport:BOOL:0", "templateHasExport", "| _ => false", "| _ => true", "profile C3:"),
     ("templatesHaveExport:BOOL:0", "templatesHaveExport", "| [] => false", "| [] => true", "profile C3:"),
     ("templatesHaveExport:LCR:0", "templatesHaveExport", " || ", " && ", "profile C3:"),
-    ("kernel:EQN:0", "kernel", 'key == "decline_pattern"', 'key != "decline_pattern"', "profile S19:"),
+    ("kernel:EQN:0", "kernel", '(·.2.captures != 1)', '(·.2.captures == 1)', "profile S19:"),
+    ("kernel:EQN:1", "kernel", '(· == "unlimited")', '(· != "")', "profile L1/L2:"),
+    ("crashPatterns:LST:0", "crashPatterns", '  | .arr [] => throw ⟨path, "an empty array"⟩\n', '', "profile L1/L2:"),
     ("kernel:ROR:0", "kernel", 'timeoutMs > 0', 'timeoutMs ≥ 0', "profile C1:"),
     ("statusMap:ROR:0", "statusMap", 'code ≤ 128', 'code < 128', "profile T128:"),
     ("statusMap:LIT:0", "statusMap", 'code ≤ 128', 'code ≤ 129', "profile T128:"),
@@ -73,6 +75,17 @@ for identity, declaration, old, new, needle in [
     ("positive:ROR:0", "positive", 'n > 0', 'n ≥ 0', "profile C1:"),
 ]:
     add("profile", "Fvapi.Verify.Read." + identity, P, declaration, old, new, UNIT, "FAIL " + needle)
+
+K = "Fvapi/Verify/Recheck.lean"
+for identity, declaration, old, new, needle in [
+    ("rulesOf:LST:0", "rulesOf", "[FvaRecheck.Which.err, .out].map", "[FvaRecheck.Which.err].map",
+     "replay L3:"),
+    ("declined:LST:0", "declined", '((text.splitOn "\\n").headD "")', "text", "replay L4:"),
+]:
+    add("profile", "Fvapi.Verify.Recheck." + identity, K, declaration, old, new, UNIT, "FAIL " + needle)
+add("limits", "Fvapi.Verify.Recheck.kernelOf:GIB:0", K, "kernelOf",
+    "if k.unlimitedStack then .unlimited else .default", ".default",
+    ("python3", "-I", "tests/replay/bindings.py", "limits", "--prebuilt"), "replay-limits: limits: statuses")
 
 H = "Fvapi/Verify/Host.lean"
 for suffix, old, new in [
@@ -167,8 +180,8 @@ for group, identity, declaration, old, new, cases, needle in [
      'facts := { exportsOk := true }, diagnostics := ["empty export"]', ["empty-challenge"], "empty-challenge"),
     ("exports", "runClaim:BOOL:2", "runClaim", 'exportsOk := false } }\n  if cause.isSome',
      'exportsOk := true } }\n  if cause.isSome', ["post-comparator"], "post-comparator"),
-    ("exports", "runClaim:BOOL:3", "runClaim", 'exportsOk := false } }\n  progress.get',
-     'exportsOk := true } }\n  progress.get', ["post-kernel"], "post-kernel"),
+    ("exports", "runClaim:BOOL:3", "runClaim", 'exportsOk := false } }\n  -- The package',
+     'exportsOk := true } }\n  -- The package', ["post-kernel"], "post-kernel"),
     ("exports", "runClaim:GIB:0", "runClaim", 'if comp.ok then "accept" else\n      if comp.timedOut then "timeout" else "error"',
      'if comp.ok then (if comp.timedOut then "timeout" else "error") else "accept"', ["valid"], "valid"),
     ("exports", "runClaim:GIB:1", "runClaim", 'if comp.timedOut then "timeout" else "error"',
@@ -178,7 +191,8 @@ for group, identity, declaration, old, new, cases, needle in [
     ("exports", "runClaim:LCR:1", "runClaim", '(← c.stdoutPath.metadata).byteSize == 0 ||',
      '(← c.stdoutPath.metadata).byteSize == 0 &&', ["empty-challenge"], "empty-challenge"),
     ("exports", "runClaim:LCR:2", "runClaim", '(← digestMatches c.stdoutPath challengeHash) &&',
-     '(← digestMatches c.stdoutPath challengeHash) ||', ["post-comparator"], "post-comparator"),
+     '(← digestMatches c.stdoutPath challengeHash) ||', ["post-comparator-challenge"],
+     "post-comparator-challenge"),
     ("exports", "runClaim:LCR:3", "runClaim", '(← digestMatches s.stdoutPath solutionHash) &&',
      '(← digestMatches s.stdoutPath solutionHash) ||', ["post-kernel"], "post-kernel"),
     ("exports", "runClaim:LIT:0", "runClaim", '(← c.stdoutPath.metadata).byteSize == 0',
@@ -190,10 +204,8 @@ for group, identity, declaration, old, new, cases, needle in [
     ("exports", "runClaim:LST:6", "runClaim", '[claim.proof] ++ opts.axioms ++ p.comparatorTargets',
      'p.comparatorTargets ++ [claim.proof] ++ opts.axioms', ["valid"], "export argv"),
     ("late", "runClaim:LST:15", "runClaim", '["kernel_identity_mismatch"]', '[]', ["late-pin"], "late-pin"),
-    ("late", "runClaim:LST:21", "runClaim", 'record.facts.setupCauses ++ result.cause.toList',
-     'result.cause.toList', ["earlier-unnamed"], "earlier-unnamed"),
-    ("late", "runKernel:LST:0", "runKernel", 'k.id.name ++ ".json"', '".json"',
-     ["two-configs"], "two-configs"),
+    ("late", "runClaim:LST:21", "runClaim", 'record.facts.setupCauses ++ runs.filterMap (·.cause)',
+     'runs.filterMap (·.cause)', ["earlier-unnamed"], "earlier-unnamed"),
     ("freeze", "stillFrozen:BOOL:0", "stillFrozen", 'catch _ => pure false', 'catch _ => pure true',
      ["challenge-unreadable"], "challenge-unreadable"),
     ("freeze", "executeWith:BOOL:1", "executeWith", 'stillFrozen opts.expectedSource frozen true) &&\n      (← stillFrozen challenge',

@@ -3,10 +3,8 @@ import FvapiProof.Store.StartupCongruence
 import FvapiProof.Store.StartupViewsComplete
 import FvapiProof.Store.StartupPostRead
 
-open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.historyValues
-  Fvapi.Store.Startup.retainCache Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.history
-  Fvapi.Store.Startup.view Fvapi.Store.Startup.graph Fvapi.Store.Startup.required
-  from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.replayGroups
+  Fvapi.Store.Startup.history Fvapi.Store.Startup.view from FvapiRef.Store.Startup
 
 /-! S3 completeness, assembly: a PostReadValid state is the state startup reconstructs. -/
 namespace FvapiProof.Store.StartupExact

@@ -2,6 +2,7 @@ import FvapiProof.Store.CostRoots
 import FvapiProof.Store.G4Driver
 import FvapiProof.Store.K2Startup
 import FvapiProof.Store.N8Cut
+import FvapiProof.Store.Runs
 
 /-! E-A40 full rule, the driver's sites (contract `docs/contracts/U4A-ea40.md` § 8): the certified
 enqueue's view, its dropped command parse, the tickets a drain takes, a pause's ids, a settlement's
@@ -12,8 +13,7 @@ open private Fvapi.Store.DevRuntime.enqueue Fvapi.Store.DevRuntime.enqueueSchema
   Fvapi.Store.DevRuntime.commandParserBy Fvapi.Store.DevRuntime.certified
   Fvapi.Store.DevRuntime.checked Fvapi.Store.DevRuntime.invalid Fvapi.Store.DevRuntime.failure
   Fvapi.Store.DevRuntime.success Fvapi.Store.DevRuntime.validateTransport
-  Fvapi.Store.DevRuntime.inputSchema Fvapi.Store.DevRuntime.overBudget
-  from Fvapi.Store.DevRuntime
+  Fvapi.Store.DevRuntime.inputSchema Fvapi.Store.DevRuntime.overBudget from Fvapi.Store.DevRuntime
 open private Fvapi.Store.DevCommand.load Fvapi.Store.DevCommand.context
   Fvapi.Store.DevCommand.attempt Fvapi.Store.DevCommand.optionalAttempt
   Fvapi.Store.DevCommand.resolved Fvapi.Store.DevCommand.verification
@@ -25,10 +25,12 @@ namespace FvapiProof.Store.ActiveSites
 open Fvapi.Json Fvapi.Store FvapiProof.Store.K2Startup
 open scoped FvapiProof.Store.G4Driver
 
+variable {hash : Fvapi.Store.Hash}
+
 section View
 
 theorem claimed_of_own {value : Value} {key : ObjectKey} {bytes : Bytes}
-    (own : DevCommand.ownAudit value = some (key, bytes)) :
+    (own : DevCommand.ownAudit hash value = some (key, bytes)) :
     DevCommand.claimedAudit value = some key := by
   unfold DevCommand.ownAudit at own
   unfold DevCommand.claimedAudit
@@ -50,15 +52,15 @@ theorem claimed_of_own {value : Value} {key : ObjectKey} {bytes : Bytes}
       · cases own
 
 theorem findSome_audit (key : ObjectKey) : ∀ commands : List Value,
-    commands.findSome? (ActiveWork.auditView.auditAt key) =
-      ((commands.filterMap DevCommand.ownAudit).find? (·.1 == key)).map Prod.snd
+    commands.findSome? (ActiveWork.auditView.auditAt hash key) =
+      ((commands.filterMap (DevCommand.ownAudit hash)).find? (·.1 == key)).map Prod.snd
   | [] => rfl
   | command :: rest => by
     have later := findSome_audit key rest
     rw [List.findSome?_cons, List.filterMap_cons]
-    cases own : DevCommand.ownAudit command with
+    cases own : DevCommand.ownAudit hash command with
     | none =>
-      have skipped : ActiveWork.auditView.auditAt key command = none := by
+      have skipped : ActiveWork.auditView.auditAt hash key command = none := by
         unfold ActiveWork.auditView.auditAt
         split <;> simp [own]
       simp only [skipped, later]
@@ -68,7 +70,7 @@ theorem findSome_audit (key : ObjectKey) : ∀ commands : List Value,
       by_cases same : claimed = key
       · subst same
         simp [ActiveWork.auditView.auditAt, claims, own]
-      · have skipped : ActiveWork.auditView.auditAt key command = none := by
+      · have skipped : ActiveWork.auditView.auditAt hash key command = none := by
           simp [ActiveWork.auditView.auditAt, claims, same]
         rw [skipped]
         simp only [later]
@@ -77,14 +79,14 @@ theorem findSome_audit (key : ObjectKey) : ∀ commands : List Value,
 /-- The admission view = the frozen one over the commands' own audits, each encoded only when a walk
 looks its key up. -/
 theorem auditView_eq (staged : CandidateData) (commands : List Value) :
-    ActiveWork.auditView staged commands =
-      DevBudget.viewOver staged (commands.filterMap DevCommand.ownAudit) := by
+    ActiveWork.auditView hash staged commands =
+      DevBudget.viewOver staged (commands.filterMap (DevCommand.ownAudit hash)) := by
   funext key
   unfold ActiveWork.auditView DevBudget.viewOver
   cases staged.observe key with
   | missing =>
     simp only [findSome_audit]
-    cases (commands.filterMap DevCommand.ownAudit).find? (·.1 == key) <;> rfl
+    cases (commands.filterMap (DevCommand.ownAudit hash)).find? (·.1 == key) <;> rfl
   | bytes => rfl
   | _ => rfl
 
@@ -106,23 +108,23 @@ theorem Kept.bind {α β : Type} {first : Except DevCommand.DecodeError α}
     exact kept (by rw [usage])
   | ok value => exact more value rfl
 
-theorem load_kept (data : CandidateData) (kind : Kind) (value : Value) (hash : Hash) :
-    Kept (Fvapi.Store.DevCommand.load data kind value hash) := by
+theorem load_kept (data : CandidateData) (kind : Kind) (value : Value) (hash : Hash)
+    (own : Option String) : Kept (Fvapi.Store.DevCommand.load data kind value hash own) := by
   unfold Fvapi.Store.DevCommand.load
   intro usage
   dsimp only at usage
   split at usage <;> simp at usage
 
-theorem context_kept (data : CandidateData) (value : Value) (hash : Hash) :
-    Kept (Fvapi.Store.DevCommand.context data value hash) := by
+theorem context_kept (state : State) (data : CandidateData) (value : Value) (hash : Hash) :
+    Kept (Fvapi.Store.DevCommand.context state data value hash) := by
   unfold Fvapi.Store.DevCommand.context
-  exact Kept.bind (load_kept _ _ _ _) fun _ _ => nofun
+  exact Kept.bind (load_kept _ _ _ _ _) fun _ _ => nofun
 
 theorem attempt_kept (data : CandidateData) (caller : String) (row : Option String)
     (reference : Value) (hash : Hash) :
     Kept (Fvapi.Store.DevCommand.attempt data caller row reference hash) := by
   unfold Fvapi.Store.DevCommand.attempt
-  refine Kept.bind (load_kept _ _ _ _) fun payload _ => ?_
+  refine Kept.bind (load_kept _ _ _ _ _) fun payload _ => ?_
   split
   · nofun
   · split <;> nofun
@@ -216,11 +218,11 @@ theorem decode_kept (state : State) (data : CandidateData) (value : Value) (hash
     generalize textAt value "type" = tag at known ⊢
     unfold DevCommand.schema at known
     split at known <;> cases known
-    · exact Kept.bind (context_kept _ _ _) fun _ _ => nofun
-    · refine Kept.bind (context_kept _ _ _) fun _ _ => ?_
+    · exact Kept.bind (context_kept _ _ _ _) fun _ _ => nofun
+    · refine Kept.bind (context_kept _ _ _ _) fun _ _ => ?_
       rw [ite_eq_left rfl]
-      exact Kept.bind (load_kept _ _ _ _) fun _ _ => nofun
-    · refine Kept.bind (context_kept _ _ _) fun _ _ => ?_
+      exact Kept.bind (load_kept _ _ _ _ _) fun _ _ => nofun
+    · refine Kept.bind (context_kept _ _ _ _) fun _ _ => ?_
       rw [ite_eq_right (by decide)]
       nofun
     · split
@@ -229,19 +231,19 @@ theorem decode_kept (state : State) (data : CandidateData) (value : Value) (hash
           (List.mem_of_getElem? (i := 8) rfl)
         have read : field value "verification" = held := by
           simp only [field, located, Option.getD_some]
-        exact Kept.bind (context_kept _ _ _) fun _ _ => Kept.bind (load_kept _ _ _ _) fun _ _ =>
+        exact Kept.bind (context_kept _ _ _ _) fun _ _ => Kept.bind (load_kept _ _ _ _ _) fun _ _ =>
           Kept.bind (read ▸ verification_kept shape) fun _ _ => nofun
-    · refine Kept.bind (context_kept _ _ _) fun _ _ => ?_
+    · refine Kept.bind (context_kept _ _ _ _) fun _ _ => ?_
       obtain ⟨status, named⟩ := rowState_known (required_present (name := "state") denotes
         (List.mem_of_getElem? (i := 5) rfl))
       rw [named]
       exact Kept.bind (resolved_kept _ _ _ _ _ _) fun _ _ =>
         Kept.bind (optionalAttempt_kept _ _ _ _ _) fun _ _ => nofun
-    · exact Kept.bind (context_kept _ _ _) fun _ _ => Kept.bind (load_kept _ _ _ _) fun _ _ =>
-        Kept.bind (load_kept _ _ _ _) fun _ _ =>
+    · exact Kept.bind (context_kept _ _ _ _) fun _ _ => Kept.bind (load_kept _ _ _ _ _) fun _ _ =>
+        Kept.bind (load_kept _ _ _ _ _) fun _ _ =>
           Kept.bind (optionalAttempt_kept _ _ _ _ _) fun _ _ => nofun
-    · exact Kept.bind (load_kept _ _ _ _) fun _ _ => nofun
-    · exact Kept.bind (context_kept _ _ _) fun _ _ => nofun
+    · exact Kept.bind (load_kept _ _ _ _ _) fun _ _ => nofun
+    · exact Kept.bind (context_kept _ _ _ _) fun _ _ => nofun
     · obtain ⟨held, located, shape⟩ := required_present (name := "record") denotes
         (List.mem_of_getElem? (i := 2) rfl)
       have read : field value "record" = held := by simp only [field, located, Option.getD_some]
@@ -388,7 +390,8 @@ def settleFrozen (queue : QueueState) (selected : List PendingTicket) (results :
       ⟨ticket.id, result, charge ticket.id result⟩ }
 
 /-- A settlement = the frozen one: the same refusals, the same waiting tickets, the same completions
-in another order (ids are unique; every reader finds or filters by id, or sums the replies). -/
+in another order (ids are unique; the driver's readers find or filter by id, or sum the replies; the
+engine wants the order of the tickets: `CrashRest.publish_seated`). -/
 theorem settleTickets_completed (queue : QueueState) (selected : List PendingTicket)
     (results : List Value) (charge : String → Value → Nat) :
     match settleTickets queue selected results charge,
@@ -416,26 +419,8 @@ end Settlement
 section Read
 
 open Fvapi.Store.ModelIO (compared)
-open FvapiProof.Bytes (size_toList toList_inj toList_extract toList_drop toList_drop_end)
-
-/-- A run compared in place = its bytes are a prefix of the other's rest. -/
-theorem sameRun_prefix (first second : Bytes) : ∀ (count i j : Nat), j + count ≤ second.size →
-    sameRun first i second j count =
-      ((second.data.toList.drop j).take count).isPrefixOf (first.data.toList.drop i)
-  | 0, _, _, _ => by simp [sameRun]
-  | count + 1, i, j, within => by
-    have inside : j < second.size := by omega
-    rw [toList_drop second j inside, List.take_succ_cons]
-    by_cases held : i < first.size
-    · rw [toList_drop first i held, sameRun]
-      simp only [held, inside, and_self, ↓reduceDIte, List.isPrefixOf]
-      by_cases same : first[i] = second[j]
-      · simp only [same, beq_self_eq_true, ↓reduceIte, Bool.true_and]
-        exact sameRun_prefix first second count (i + 1) (j + 1) (by omega)
-      · have back : ¬ second[j] = first[i] := fun h => same h.symm
-        simp [same, back]
-    · rw [toList_drop_end first i (by omega), sameRun]
-      simp [held]
+open FvapiProof.Bytes (size_toList toList_inj toList_extract)
+open Runs (sameRun_prefix)
 
 theorem compared_taken (job file : Bytes) (start count : Nat) (left : Bytes) :
     compared job file start count left =
@@ -450,7 +435,7 @@ theorem compared_taken (job file : Bytes) (start count : Nat) (left : Bytes) :
   rw [length]
   by_cases past : file.size ≤ start
   · have none_ : min count (file.size - start) = 0 := by omega
-    rw [none_, toList_drop_end file start past]
+    rw [none_, FvapiProof.Bytes.toList_drop_end file start past]
     simp [sameRun]
   · have taken : (file.data.toList.drop start).take (min count (file.size - start)) =
         (file.data.toList.drop start).take count := by
@@ -549,11 +534,12 @@ section Explicit
 does, over the staged data + its own commands' audits. -/
 theorem overBudget_spec (config : DevConfig.Config) (root : SealedRoot) (staged : CandidateData)
     (header : Value) (commands : List Value) :
-    Fvapi.Store.DevRuntime.overBudget config root staged header commands = false ↔
+    Fvapi.Store.DevRuntime.overBudget hash config root staged header commands = false ↔
       ActiveWork.admits config.limits root staged.objectCount
-          (DevBudget.viewOver staged (commands.filterMap DevCommand.ownAudit)) commands = true ∧
-        DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains
-          (DevBudget.viewOver staged (commands.filterMap DevCommand.ownAudit))
+          (DevBudget.viewOver staged (commands.filterMap (DevCommand.ownAudit hash)))
+          commands = true ∧
+        DevBudget.chargedExceeds hash config.limits.batchRetainedBytes root.live.contains
+          (DevBudget.viewOver staged (commands.filterMap (DevCommand.ownAudit hash)))
           ⟨header, []⟩ commands = false := by
   unfold Fvapi.Store.DevRuntime.overBudget
   simp only [auditView_eq, Bool.or_eq_false_iff, Bool.not_eq_false']
@@ -566,10 +552,10 @@ theorem parse_answers (state : Fvapi.Store.State) (data : CandidateData) (value 
     (latest : String → String → Option Row) {shape : Schema}
     (known : DevCommand.schema (textAt value "type") = some shape)
     (carried : DevCommand.transportShape shape value = true) :
-    ∃ parsed, Fvapi.Store.DevRuntime.commandParserBy latest state data value = .ok parsed := by
-  have kept := decode_kept state data value sha256 latest known carried
+    ∃ parsed, Fvapi.Store.DevRuntime.commandParserBy hash latest state data value = .ok parsed := by
+  have kept := decode_kept state data value hash latest known carried
   unfold Fvapi.Store.DevRuntime.commandParserBy
-  cases decoded : DevCommand.decode state data value (latest := latest) with
+  cases decoded : DevCommand.decode state data value hash (latest := latest) with
   | ok command => exact ⟨_, rfl⟩
   | error error =>
     cases error with
@@ -583,14 +569,14 @@ def parsingEnqueue (state : DevRuntime.State) (config : DevConfig.Config) (root 
     return Fvapi.Store.DevRuntime.invalid state "enqueue"
   let id := textAt header "ticket"
   if state.queue.contains id then throw .usage
-  let _ ← Fvapi.Store.DevRuntime.commandParserBy (latestRowA3 (A3Overlay.ofRoot root))
-    root.state state.staged (field header "command")
+  let _ ← Fvapi.Store.DevRuntime.commandParserBy (ModelIO.World.hash ModelTables.Tables)
+    (latestRowA3 (A3Overlay.ofRoot root)) root.state state.staged (field header "command")
   if member header "cancelled" = some (.bool true) then
     return Fvapi.Store.DevRuntime.success state "enqueue"
       (.object [("state", .str "cancelled_before_accept")])
   let (load, retained) :=
-    (Fvapi.Store.DevRuntime.certified config root state.staged state.queue header).getD
-      ({}, config.limits.batchRetainedBytes + 1)
+    (Fvapi.Store.DevRuntime.certified (ModelIO.World.hash ModelTables.Tables) config root
+      state.staged state.queue header).getD ({}, config.limits.batchRetainedBytes + 1)
   let command := field header "command"
   let reply := DevReply.reservation command
   if 16777216 < reply then
@@ -656,13 +642,13 @@ theorem validated_command {frame : DevProtocol.Frame} {schema : Schema}
 ahead name, and an envelope over every state they can leave that fits the active bound. -/
 theorem certified_spec {config : DevConfig.Config} {root : SealedRoot} {staged : CandidateData}
     {queue : QueueState} {header : Value} {load : ActiveWork.Load} {retained : Nat}
-    (found : Fvapi.Store.DevRuntime.certified config root staged queue header =
+    (found : Fvapi.Store.DevRuntime.certified hash config root staged queue header =
       some (load, retained)) :
-    DevBudget.admissionBytesBy
+    DevBudget.admissionBytesBy hash
         (DevBudget.admissionResidentBy (!queue.waiting.isEmpty) root.live.contains)
         (DevBudget.viewOver staged
           ((queue.waiting.map PendingTicket.command ++ [field header "command"]).filterMap
-            DevCommand.ownAudit))
+            (DevCommand.ownAudit hash)))
         ⟨header, []⟩ (field header "command") = some retained ∧
       ∃ bound, ActiveWork.envelope ⟨root, config.limits, staged.objectCount,
           some (queue.load, queue.waiting.length)⟩ load = some bound ∧
@@ -696,18 +682,19 @@ theorem ticket_certified {config : DevConfig.Config} {root : SealedRoot} {staged
     {queue next : QueueState} {header : Value} {id : String} {command : Value} {reply : Nat}
     (accepted : enqueueTicket config.limits queue
       { id, command, reply
-        retained := ((Fvapi.Store.DevRuntime.certified config root staged queue header).getD
+        retained := ((Fvapi.Store.DevRuntime.certified hash config root staged queue header).getD
           ({}, config.limits.batchRetainedBytes + 1)).2
-        load := ((Fvapi.Store.DevRuntime.certified config root staged queue header).getD
+        load := ((Fvapi.Store.DevRuntime.certified hash config root staged queue header).getD
           ({}, config.limits.batchRetainedBytes + 1)).1 } = .ok next) :
     ∃ load retained,
-      Fvapi.Store.DevRuntime.certified config root staged queue header = some (load, retained) ∧
+      Fvapi.Store.DevRuntime.certified hash config root staged queue header = some
+        (load, retained) ∧
       retained ≤ config.limits.batchRetainedBytes ∧
       next = { queue with
         waiting := queue.waiting ++ [{ id, command, retained, reply, load }] } := by
   have within := CostRoots.enqueue_retained_le accepted
   have placed := enqueueTicket_next accepted
-  cases found : Fvapi.Store.DevRuntime.certified config root staged queue header with
+  cases found : Fvapi.Store.DevRuntime.certified hash config root staged queue header with
   | none =>
     rw [found] at within
     simp only [Option.getD_none] at within
@@ -722,8 +709,8 @@ theorem enqueue_accepts {state : DevRuntime.State} {config : DevConfig.Config} {
     (ran : Fvapi.Store.DevRuntime.enqueue state config root header = .ok response)
     (grown : response.state.queue ≠ state.queue) :
     ∃ load retained,
-      Fvapi.Store.DevRuntime.certified config root state.staged state.queue header =
-        some (load, retained) ∧
+      Fvapi.Store.DevRuntime.certified (ModelIO.World.hash ModelTables.Tables) config root
+        state.staged state.queue header = some (load, retained) ∧
       retained ≤ config.limits.batchRetainedBytes ∧
       response.state.queue = { state.queue with waiting := state.queue.waiting ++ [
         { id := textAt header "ticket", command := field header "command", retained

@@ -5,7 +5,7 @@ paths:
   - "Fvapi/Store/DevRuntime.lean"
   - "Fvapi/Store/DevCommand.lean"
   - "Fvapi/Store/Prepare.lean"
-  - "Fvapi/Store/TraversalAdm.lean"
+  - "FvapiRef/Store/TraversalAdm.lean"
 ---
 
 # Post-writer guard check (E-A40 C3)

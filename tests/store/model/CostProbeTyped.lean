@@ -1,6 +1,8 @@
-import Fvapi.Store.CostTyped
+import FvapiRef.Store.CostTyped
 import Fvapi.Store.Apply
 import Fvapi.Store.Seal
+import FvapiRef.Store.Apply
+import FvapiRef.Store.Seal
 
 /-! E-A40 slice 1b: the compiled `typedProposal` request arm (public entry `replayTyped`) vs
 `Cost.typedRequestTwin`, and each charged callee vs its own twin charge, at the histories given

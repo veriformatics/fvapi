@@ -4,9 +4,9 @@ import FvapiProof.Store.SnapshotReadSource
 import FvapiProof.Store.StartupExact
 import FvapiProof.Store.Model.GuardBridge
 
-open private Fvapi.Store.snapshotSource Fvapi.Store.validatedSnapshot from Fvapi.Store.Collections
-open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.retainCache
-  Fvapi.Store.Startup.graph from Fvapi.Store.Startup
+open private Fvapi.Store.snapshotSource Fvapi.Store.validatedSnapshot
+  from FvapiRef.Store.Collections
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 /-! Snapshot acquisition: `validatedSnapshot` accepts exactly the reviewed representations, and
 its sealed root reads the snapshot's own closure under bindings that agree on every root. -/

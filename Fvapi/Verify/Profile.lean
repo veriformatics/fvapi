@@ -55,7 +55,10 @@ structure KernelSpec where
   /-- Exit code → status; an unmapped exit is a crash. -/
   statusMap : List (Nat × Mapped)
   declinePattern : Option String
-  crashPattern : Option String
+  /-- Each looked for in both streams (U2 L2 + L3). -/
+  crashPatterns : List String := []
+  /-- `stack: "unlimited"` (U2 L1); else the caller's own soft limit. -/
+  unlimitedStack : Bool := false
   configTemplate : Option Value
   deriving Repr
 
@@ -254,16 +257,27 @@ def membersHaveExport : List (String × Value) → Bool
   | (_, v) :: ms => templateHasExport v || membersHaveExport ms
 end
 
+/-- A pattern of the regex subset. -/
+def pattern (path : String) (v : Value) : Read (String × Regex.Pattern) := do
+  let text ← str path v
+  match Regex.compile text with
+  | .error e => throw ⟨path, e⟩
+  | .ok parsed => return (text, parsed)
+
+/-- U2 L2: one crash pattern, or a nonempty array of them. -/
+def crashPatterns (path : String) : Value → Read (List String)
+  | .arr [] => throw ⟨path, "an empty array"⟩
+  | .arr vs => vs.mapIdxM fun j v => (·.1) <$> pattern s!"{path}[{j}]" v
+  | v => return [(← pattern path v).1]
+
 def kernel (path : String) (v : Value) : Read KernelSpec := do
   let ms ← members path v
   keys path ms ["name", "executable", "sha256", "args", "env", "timeout_ms", "status_map"]
-    ["libraries", "decline_pattern", "crash_pattern", "config_template"]
+    ["libraries", "decline_pattern", "crash_pattern", "config_template", "stack"]
   let name ← str (join path "name") (← get path ms "name")
   let some id := KernelId.ofName? name | throw ⟨join path "name", s!"{name} is not a kernel id"⟩
-  let opt (key : String) : Read (Option String) :=
-    match (Value.obj ms).get? key with
-    | some s => some <$> str (join path key) s
-    | none => pure none
+  let opt {α : Type} (key : String) (read : String → Value → Read α) : Read (Option α) :=
+    ((Value.obj ms).get? key).mapM (read (join path key))
   let args ← strs (join path "args") (← get path ms "args")
   let configTemplate := (Value.obj ms).get? "config_template"
   unless args.any (hasPlaceholder · "{export}") ||
@@ -272,15 +286,12 @@ def kernel (path : String) (v : Value) : Read KernelSpec := do
     throw ⟨join path "args", "must reach {export} directly or through {config}'s template"⟩
   let timeoutMs ← nat (join path "timeout_ms") (← get path ms "timeout_ms")
   unless timeoutMs > 0 do throw ⟨join path "timeout_ms", "must be positive"⟩
-  let declinePattern ← opt "decline_pattern"
-  let crashPattern ← opt "crash_pattern"
-  for (key, pattern) in [("decline_pattern", declinePattern), ("crash_pattern", crashPattern)] do
-    if let some pattern := pattern then
-      match Regex.compile pattern with
-      | .error e => throw ⟨join path key, e⟩
-      | .ok parsed =>
-        if key == "decline_pattern" && parsed.captures != 1 then
-          throw ⟨join path key, "must have one feature capture"⟩
+  let decline ← opt "decline_pattern" pattern
+  if decline.any (·.2.captures != 1) then
+    throw ⟨join path "decline_pattern", "must have one feature capture"⟩
+  let crash ← opt "crash_pattern" crashPatterns
+  let stack ← opt "stack" str
+  unless stack.all (· == "unlimited") do throw ⟨join path "stack", "not unlimited"⟩
   let libraries ← match (Value.obj ms).get? "libraries" with
     | none => pure []
     | some (.arr xs) => xs.mapIdxM fun i x => pinned s!"{join path "libraries"}[{i}]" x [] "path"
@@ -293,7 +304,10 @@ def kernel (path : String) (v : Value) : Read KernelSpec := do
     env := ← env (join path "env") (← get path ms "env")
     timeoutMs
     statusMap := ← statusMap (join path "status_map") (← get path ms "status_map")
-    declinePattern, crashPattern, configTemplate }
+    declinePattern := decline.map (·.1)
+    crashPatterns := crash.getD []
+    unlimitedStack := stack.isSome
+    configTemplate }
 
 end Read
 

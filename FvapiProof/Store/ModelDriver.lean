@@ -6,7 +6,7 @@ schedules one `getRandom` and keeps its program; an issued demand resumes its co
 with the fact the executed primitive left (`lastFact`), and schedules nothing for a missing fact.
 Each resume = one `EntropyDemand.run` step (`run_resume`), so the driver's evaluation = the run of
 its demand program over the facts its primitives returned, and the decision/cursor refinements
-(`ModelDemand`, `ModelCursorDemand`) carry it to the pure decision over those facts. -/
+(`ModelDemand`) carry it to the pure decision over those facts. -/
 namespace FvapiProof.Store.ModelDriver
 
 open Fvapi.Store Fvapi.Store.DevRuntime Fvapi.Store.DevRuntime.ModelOps

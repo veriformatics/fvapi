@@ -79,14 +79,36 @@ def failure (tag : String) : Submission :=
 def timely (tag : String) (now generation : Nat) : Submission :=
   request tag s!"example : \"{tag}\" ≠ \"{generation}\" := by decide" none now
 
+private def update (tag action state row : String) (revision : Nat)
+    (more : List (String × Value)) : Submission :=
+  let (sources, context) := context tag action (.object more) (some row)
+  ⟨tag, sources, .object ([("type", .str "row-update"), ("context", context), ("row", .str row),
+    ("expected_revision", .int revision), ("action", .str action), ("state", .str state)] ++ more)⟩
+
 def decline (tag row : String) (revision : Nat) : Submission :=
-  let reason := ("reason", Value.str "no longer wanted")
-  let (sources, context) := context tag "decline" (.object [reason]) (some row)
-  ⟨tag, sources, .object [("type", .str "row-update"), ("context", context), ("row", .str row),
-    ("expected_revision", .int revision), ("action", .str "decline"), ("state", .str "declined"),
-    reason]⟩
+  update tag "decline" "declined" row revision [("reason", .str "no longer wanted")]
+
+/-- A challenge for a row that a lookup made; `also` brings it. -/
+def resolve (tag row : String) (revision : Nat) : Submission :=
+  update tag "resolve" "queued" row revision []
 
 def nothing : Submission :=
   ⟨"", [], .object [("type", .str "noop"), ("caller_id", .str founder)]⟩
+
+/-- The record of the audit that a row's update is about to write itself (C05). -/
+def Submission.audit (submission : Submission) : ByteArray :=
+  let content := match submission.sources.getLast? with
+    | some (.record _ content) => content
+    | _ => .empty
+  let context := field submission.command "context"
+  encodeRecord .requestRecord (auditValue ⟨.requestContent, sha256 content, content.size⟩
+    ⟨0, ⟨DevCommand.actor (field context "actor"), numberAt context "received_ms", .null⟩,
+      textAt submission.command "action", 200, "row_updated"⟩)
+
+/-- It names more. -/
+def Submission.also (submission : Submission) (more : List (String × Value)) : Submission :=
+  match submission.command with
+  | .obj fields => { submission with command := .object (fields ++ more) }
+  | _ => submission
 
 end tests.store.native

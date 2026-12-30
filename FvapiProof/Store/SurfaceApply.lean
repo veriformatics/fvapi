@@ -5,7 +5,7 @@ import FvapiProof.Store.Model.Batch
 import FvapiProof.Store.Model.GuardBridge
 
 open private Fvapi.Store.typedProposal Fvapi.Store.checkedWith Fvapi.Store.finalizeBatch
-  Fvapi.Store.checkedBatch from Fvapi.Store.Apply
+  Fvapi.Store.checkedBatch from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

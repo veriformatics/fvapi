@@ -161,8 +161,37 @@ def queue_prefix(h: Harness, queue: int, batch: int) -> int:
     return len(tickets)
 
 
+def queue_stops_first(h: Harness, queue: int, batch: int) -> bool:
+    with h.session() as session:
+        w = World(session, configuration=retained_profile(queue, batch))
+        command = retained_command(w)
+        for i in range(1024):
+            reply = session.send({"op": "enqueue", "ticket": id128(663024 - i), "command": command})
+            if reply.header["decision"] == "pending":
+                continue
+            active = reply.header.get("error") == error("busy", resource="batch_retained_bytes")
+            reply.err("busy", resource="batch_retained_bytes" if active else "queue_retained_bytes")
+            session.measurements.update(queue=queue, batch=batch, accepted=i, active_first=active)
+            w.close()
+            return not active
+        raise SetupError("queue retained pressure not isolated within the 1024-command observation bound")
+
+
+def paired_batch(h: Harness) -> int:
+    # E-A55 + E-A63: the single-command minimum may lose to active fit behind a waiting prefix.
+    # Probe the full queue pair on fresh roots; the graded runs still require queue pressure alone.
+    minimum = minimum_batch(h)
+    for power in range(5):
+        batch = minimum << power
+        if batch >= MAX:
+            break
+        if all(queue_stops_first(h, queue, batch) for queue in (batch, min(MAX, batch * 2))):
+            return batch
+    raise SetupError("no queue-only retained pressure pair through four active-budget doublings")
+
+
 def retained_queue(h: Harness) -> None:
-    batch = minimum_batch(h)
+    batch = paired_batch(h)
     queue = batch
     count = queue_prefix(h, queue, batch)
     while count == 0 and queue < MAX:

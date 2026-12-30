@@ -1,7 +1,10 @@
-import Fvapi.Store.Collections
+import FvapiRef.Store.Collections
 import Fvapi.Store.DevFixture
 import FvapiSpec.StoreModel
 import tests.store.model.LiveCheck
+import FvapiRef.Store.Fixture
+import FvapiRef.Store.Prepare
+import FvapiRef.Store.Seal
 
 open Fvapi.Store Fvapi.Json
 

@@ -1,4 +1,6 @@
 import Fvapi.Store.DevRuntime
+import FvapiRef.Store.DevModel
+import FvapiRef.Store.ModelIO
 
 /-! E-A41/E-A50 model forecast refinement. `DevRuntime.forecast` runs the real evaluator
 continued at each pause (`ModelOps.continuedEvaluation`); the live operation runs
@@ -186,15 +188,16 @@ that runs nothing, or exactly `resume` of the driver's pending operation + froze
 (stop cleared), whose response it nests — same driver state + attachments — and whose (or
 `finish`'s) trap it raises. -/
 theorem continue_resumes {state : State} {header : Value}
-    {finish : Deferred → Response → Except Trap Response} {x : Except Trap Response}
+    {finish : (Value → Value) → Deferred → Response → Except Trap Response}
+    {x : Except Trap Response}
     (h : continueOperation state header finish = x) :
     x = .error .usage ∨
     x = .ok ⟨state, .value (Fvapi.Store.DevRender.error "continue" (.semantic .invalid)) []⟩ ∨
     ∃ p m, state.pending = some p ∧ state.model = some m ∧
       ((∃ e, resume state p { m with stopped := none } = .error e ∧ x = .error e) ∨
-       ∃ inner, resume state p { m with stopped := none } = .ok inner ∧
-        ((∃ e, finish p inner = .error e ∧ x = .error e) ∨
-         ∃ done r, finish p inner = .ok done ∧ x = .ok r ∧ r.state = done.state ∧
+       ∃ wrap inner, resume state p { m with stopped := none } = .ok inner ∧
+        ((∃ e, finish wrap p inner = .error e ∧ x = .error e) ∨
+         ∃ done r, finish wrap p inner = .ok done ∧ x = .ok r ∧ r.state = done.state ∧
            r.attachments = done.attachments)) := by
   simp only [continueOperation] at h
   split at h
@@ -215,14 +218,12 @@ theorem continue_resumes {state : State} {header : Value}
                 exact Or.inl ⟨e, rfl, h.symm⟩
               | ok inner =>
                 rw [hres] at h
-                refine Or.inr ⟨inner, rfl, ?_⟩
-                cases hfin : finish p inner with
-                | error e =>
-                  simp only [Bind.bind, Except.bind, hfin] at h
-                  exact Or.inl ⟨e, rfl, h.symm⟩
-                | ok done =>
-                  simp only [Bind.bind, Except.bind, hfin] at h
-                  exact Or.inr ⟨done, _, rfl, h.symm, rfl, rfl⟩
+                simp only [Bind.bind, Except.bind] at h
+                split at h
+                · rename_i e hfin
+                  exact Or.inr ⟨_, inner, rfl, Or.inl ⟨e, hfin, h.symm⟩⟩
+                · rename_i done hfin
+                  exact Or.inr ⟨_, inner, rfl, Or.inr ⟨done, _, hfin, h.symm, rfl, rfl⟩⟩
           · exact Or.inr (Or.inl h.symm)
         · exact Or.inr (Or.inl h.symm)
       · exact Or.inr (Or.inl h.symm)

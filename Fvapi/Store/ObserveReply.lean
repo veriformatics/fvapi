@@ -1,16 +1,16 @@
 import Fvapi.Json.Emit
 import Fvapi.Store.DevRender
-import Fvapi.Store.ObserveBuild
 import Fvapi.Store.ObserveEmit
 import Fvapi.Store.ObservePages
+import Fvapi.Store.ObserveSize
 import Std.Data.TreeMap.Iterator
 import Std.Data.Iterators.Producers.Array
 
 /-! The inline observation replies (observe, stopped), written from the frozen machine: no
 observation value, no print of one, no attachment copy. `Inline.frame` = the reply's bytes on
-demand, those of `Inline.denote`'s frame (`FvapiProof.Store.N26Inline`: `frame_size`,
-`inlineBytes_eq`, `write_inline`). Held beside the machine: one index entry + one digest per
-distinct body (at most 1,024, `ObserveSize.fitsOf`) and the iterators' cursors. -/
+demand, those of the frame of `Inline.denote` (`FvapiRef`; `FvapiProof.Store.N26Inline`:
+`frame_size`, `inlineBytes_eq`, `write_inline`). Held beside the machine: one index entry + one
+digest per distinct body (at most 1,024, `ObserveSize.fitsOf`) and the iterators' cursors. -/
 
 namespace Fvapi.Store.ObserveReply
 
@@ -54,7 +54,7 @@ def slot (b : Bodies) (slot : ModelTables.FileSlot) : Bodies :=
     | none => b
     | some inode => b.add inode)
 
-/-- The bodies in `ObserveBuild`'s order: the live inodes, then the file windows. -/
+/-- The bodies in the order of their first use: the live inodes, then the file windows. -/
 def of (t : ModelTables.Core) : Bodies :=
   t.files.foldl (fun b _ slots => slots.foldl (fun b e => b.slot e.1) b)
     (t.inodes.foldl (fun b _ entries => entries.foldl (fun b e => b.add e.1) b) {})
@@ -85,7 +85,18 @@ def directoryWindow (directory : Nat) (slot : ModelTables.DirSlot) : Emit :=
     ("pending", .array (history (fun names => .one (.array (bindings directory names)))
       slot.pending))]
 
-/-- The observation (`ObserveBuild.build`'s value). -/
+/-- The selector object (it reads the persistence's selector alone). -/
+def selector (t : ModelTables.Core) : Value :=
+  ModelObserve.selectorValue {
+    live := ⟨[], []⟩
+    files := []
+    directories := []
+    selector := t.selector
+    root := t.root
+    parent := t.parent
+    lock := t.lock }
+
+/-- The observation (the value that `ObserveBuild.build` of `FvapiRef` builds). -/
 def observation (machine : Machine) (b : Bodies) : Emit :=
   let t := machine.persistence.core
   .object [("sequence", .val (.int machine.sequence)),
@@ -99,7 +110,7 @@ def observation (machine : Machine) (b : Bodies) : Emit :=
       ("files", .array (rows (fun inode slot => .one (fileWindow b inode slot)) t.files)),
       ("directories", .array (rows (fun directory slot => .one (directoryWindow directory slot))
         t.directories)),
-      ("selector", .val (ObserveBuild.selector t))]),
+      ("selector", .val (selector t))]),
     ("attachments", b.entries)]
 
 /-- A paused operation's `pending` object: its first member, its accepted tickets, its others. -/
@@ -122,13 +133,6 @@ structure Stop where
   core : List (String × Value)
   accepted : List String
 
-/-- The stopped reply's header around its observation. -/
-def Stop.header (stop : Stop) (acknowledged : Hist Acknowledgment) (observation : Value) : Value :=
-  Value.object [("op", .str stop.op), ("decision", .str "pending"),
-    ("stopped", stoppedValue stop.id stop.point (pendingObject stop.core stop.accepted)),
-    ("observation", observation),
-    ("acknowledged", .arr (acknowledged.map fun ack => .str ack.ticket))]
-
 def tickets (values : List String) : Items := .list (fun id => .one (.val (.str id))) values
 
 def Stop.pending (stop : Stop) : Emit :=
@@ -142,15 +146,6 @@ structure Inline where
   machine : Machine
   fits : ObserveSize.fitsCut machine = true
   stop : Option Stop
-
-/-- The frozen reply it stands for: header + attachments. -/
-def Inline.denote (r : Inline) : Value × List DevProtocol.Attachment :=
-  match ObserveBuild.build r.machine with
-  | .error _ => (.null, [])
-  | .ok (observation, attachments) =>
-    (match r.stop with
-    | none => DevRender.ok "observe" observation
-    | some stop => stop.header r.machine.acknowledged observation, attachments)
 
 /-- The completed header: the reply's members + `blobs`. -/
 def Inline.header (r : Inline) (b : Bodies) : Emit :=
@@ -184,9 +179,10 @@ inductive Reply where
   | value (header : Value) (attachments : List DevProtocol.Attachment)
   | inline (reply : Inline)
 
-def Reply.denote : Reply → Value × List DevProtocol.Attachment
-  | .value header attachments => (header, attachments)
-  | .inline reply => reply.denote
+/-- The error that an answer tells; an observation tells none. -/
+def Reply.error? : Reply → Option Value
+  | .value header _ => member header "error"
+  | .inline _ => none
 
 def Reply.write (output : IO.FS.Stream) : Reply → IO Unit
   | .value header attachments => DevProtocol.writeFrameStreamed output header attachments

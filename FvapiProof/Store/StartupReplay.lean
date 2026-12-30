@@ -2,12 +2,11 @@ import FvapiProof.Store.SurfaceApplyRejections
 import FvapiProof.Store.Model.PreservesComplete
 import FvapiProof.Store.Model.Batch
 import FvapiProof.Store.Model.GuardBridge
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
 
-open private Fvapi.Store.typedProposal from Fvapi.Store.Apply
-open private Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.bindEffect Fvapi.Store.Startup.witness
-  Fvapi.Store.Startup.replayGroup Fvapi.Store.Startup.replayGroups from Fvapi.Store.Startup
+open private Fvapi.Store.typedProposal from FvapiRef.Store.Apply
+open private Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.witness
+  Fvapi.Store.Startup.replayGroup Fvapi.Store.Startup.replayGroups from FvapiRef.Store.Startup
 
 /-! S3 replay soundness: startup's typed replay is the reviewed `ReplayFrom` relation. -/
 namespace FvapiProof.Store.StartupReplay

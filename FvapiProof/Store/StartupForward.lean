@@ -1,8 +1,9 @@
 import FvapiProof.Store.SurfacePrivate
-import Fvapi.Store.Startup
+import FvapiRef.Store.Startup
+import FvapiRef.Store.Seal
 
-open private Fvapi.Store.typedProposal Fvapi.Store.finalizeBatch from Fvapi.Store.Apply
-open private Fvapi.Store.Startup.view from Fvapi.Store.Startup
+open private Fvapi.Store.typedProposal Fvapi.Store.finalizeBatch from FvapiRef.Store.Apply
+open private Fvapi.Store.Startup.view from FvapiRef.Store.Startup
 
 namespace FvapiProof.Store.StartupForward
 

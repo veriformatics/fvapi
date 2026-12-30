@@ -857,8 +857,9 @@ def frameArms : List String :=
 
 /-- E-A40's other bounds (criterion § Prelude; consultant-54 Q7 pass). -/
 def excludedArms : List String :=
-  [P "readOperation", P "ticketOperation", P "stage", P "importFixture", P "exportFixture",
-    mo "pausedExport", P "observe", P "diagnosticPage", P "diagnosticRelease", S "counter",
+  [P "readOperation", P "ticketOperation", P "stage", P "importFixture",
+    S "DevRuntime.exportFixture", mo "pausedExport", P "observe",
+    S "DevRuntime.diagnosticPage", P "diagnosticRelease", S "counter",
     P "configure", P "initStore", P "openStore", P "clock", mo "installCut", mo "installFaults",
     mo "crashOperation"]
 

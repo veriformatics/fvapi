@@ -2,9 +2,8 @@ import FvapiProof.Store.F2Authority
 import FvapiProof.Store.AppendList
 import FvapiProof.Store.AppendExact
 
-open private Fvapi.Store.appendItems Fvapi.Store.appendItemsSpine Fvapi.Store.partitions
-  Fvapi.Store.finishLive Fvapi.Store.generationValue Fvapi.Store.refreshViewsChunks
-  from Fvapi.Store.Seal
+open private Fvapi.Store.appendItems Fvapi.Store.appendItemsSpine Fvapi.Store.refreshViewsChunks
+  from FvapiRef.Store.Seal
 open private Fvapi.Store.CandidateData.objects Fvapi.Store.objectAddress
   from Fvapi.Store.Candidates
 open private FvapiProof.Store.History.expectedBlockKind from FvapiProof.Store.AppendTop
@@ -17,6 +16,8 @@ namespace FvapiProof.Store.F2Seal
 
 open Fvapi.Store FvapiProof.Store.LiveSeal FvapiProof.Store.N4Spine FvapiProof.Store.K2Clean
   FvapiProof.Store.K2Seal FvapiProof.Store.F2History FvapiProof.Store.F2Authority
+
+variable {hash : Fvapi.Store.Hash}
 
 section Records
 
@@ -159,7 +160,7 @@ reader selected (valid, of the requested stream, every block's generation checke
 theorem historyHead_facts {s : State} {w : World} {hv : Fvapi.Json.Value} {st : Stream}
     {h : Head} (read : historyHead? s w hv st = some h) :
     h = ⟨st, 0, 0, none⟩ ∨
-      ∃ d, h = ⟨st, d.range.count, d.blocks, some d⟩ ∧ directoryAt? 6 w st d.ref = some d ∧
+      ∃ d, h = ⟨st, d.range.count, d.blocks, some d⟩ ∧ directoryAt? 8 w st d.ref = some d ∧
         d.RootValid ∧ d.stream = st ∧ d.flatten.all (blockGeneration s w st) = true := by
   by_cases headLocal : HeadLocal hv
   · by_cases zero : numberAt hv "count" = 0
@@ -170,11 +171,11 @@ theorem historyHead_facts {s : State} {w : World} {hv : Fvapi.Json.Value} {st : 
     · cases referenceAt : historyRef? (field hv "root") with
       | none => simp [historyHead?, headLocal, zero, referenceAt] at read
       | some reference =>
-        cases directoryAt : directoryAt? 6 w st reference with
+        cases directoryAt : directoryAt? 8 w st reference with
         | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at read
         | some directory =>
           have properties :=
-            FvapiProof.Store.Formats.directory_at_sound 6 w st reference directory directoryAt
+            FvapiProof.Store.Formats.directory_at_sound 8 w st reference directory directoryAt
           have checks : rootDirectoryValid directory = true ∧
               (field hv "root" = refValue directory.ref.erase ∧
                numberAt hv "level" = directory.level ∧
@@ -193,6 +194,25 @@ theorem historyHead_facts {s : State} {w : World} {hv : Fvapi.Json.Value} {st : 
           rw [properties.1]
           exact directoryAt
   · simp [historyHead?, headLocal] at read
+
+/-- Every block a read head selects is stored, its generation checked. -/
+theorem historyHead_blocks {s : State} {w : World} {hv : Fvapi.Json.Value} {st : Stream}
+    {h : Head} (read : historyHead? s w hv st = some h) :
+    ∀ b ∈ FvapiProof.Store.History.headBlocks h,
+      blockStored w st b = true ∧ blockGeneration s w st b = true := by
+  unfold FvapiProof.Store.History.headBlocks
+  rcases historyHead_facts read with empty | ⟨d, whole, dirAt, rootValid, streamIs, stamps⟩
+  · intro b member
+    rw [empty] at member
+    simp at member
+  · intro b member
+    rw [whole] at member
+    simp only [Option.toList_some, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+      at member
+    have stored := readsDirectory_blocks rootValid.1
+      (readsDirectory_of_at w st 8 d.ref d dirAt) b member
+    rw [streamIs] at stored
+    exact ⟨stored, List.all_eq_true.mp stamps b member⟩
 
 /-- The items a head selects, block by block. -/
 def headItems (w : World) (h : Head) : List Fvapi.Json.Value :=
@@ -313,10 +333,11 @@ theorem appendItems_nil {founder : String} {hash : Hash} {generation : Nat}
   rfl
 
 /-- A successful append from a valid head stands in the reviewed append relation. -/
-theorem appendDirectory_rel (shape : FvapiSpec.Store.Formats.Sha256Output32) {caller : String}
+theorem appendDirectory_rel (shape : FvapiSpec.Store.Formats.HashShape hash) {caller : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) {head next : Head}
     {added : List Block} (valid : head.Valid)
-    (ran : appendDirectory caller head added = .ok next) : AppendDirectory head next added := by
+    (ran : appendDirectory caller hash head added = .ok next) : AppendDirectory head
+      next added := by
   by_cases related : ∃ final, AppendDirectory head final added
   · obtain ⟨final, relation⟩ := related
     obtain ⟨fit, blocksBound, countBound⟩ :=
@@ -331,20 +352,66 @@ theorem appendDirectory_rel (shape : FvapiSpec.Store.Formats.Sha256Output32) {ca
       (fun final relation => related ⟨final, relation⟩)] at ran
     cases ran
 
-/-- The append loop over item chunks: one stored segment block per chunk, items in order. -/
-theorem forIn_blocks
+/-- A stream whose blocks are segments: every stream but an index checkpoint's. -/
+def Segmented : Stream → Prop
+  | .checkpoint _ => False
+  | _ => True
+
+theorem segment_stored_iff {W : World} {st : Stream} (segmented : Segmented st) {b : Block} :
+    blockStored W st b = true ↔ ∃ p, W.records b.ref = some p ∧
+      PayloadAdmissible b.ref.kind p ∧ (arrayAt p "items").length = b.range.count ∧
+      field p "stream" = streamValue st ∧ numberAt p "first" = b.range.first ∧
+      numberAt p "last" = b.range.last := by
+  cases st <;> first
+    | exact segmented.elim
+    | exact FvapiProof.Store.Formats.block_stored_iff W _ b
+
+theorem segmented_kind {st : Stream} (segmented : Segmented st) :
+    FvapiProof.Store.History.expectedBlockKind st = .segment := by
+  cases st <;> first
+    | exact segmented.elim
+    | rfl
+
+/-- The payload the append loop writes for one segment. -/
+def segmentValue (founder : String) (st : Stream) (generation first last count : Nat)
+    (items : List Fvapi.Json.Value) : Fvapi.Json.Value :=
+  .object [("caller_id", .str founder), ("stream", streamValue st),
+    ("generation", .int generation), ("first", .int first), ("last", .int last),
+    ("count", .int count), ("items", .arr items)]
+
+/-- A segment this generation's writer put. -/
+def StampedAt (w : World) (founder : String) (st : Stream) (generation : Nat) (b : Block) : Prop :=
+  ∃ first last count items,
+    w.records b.ref = some (segmentValue founder st generation first last count items)
+
+theorem stampedAt_mono {W W' : World} (mono : ∀ r p, W.records r = some p → W'.records r = some p)
+    {founder : String} {st : Stream} {generation : Nat} {b : Block}
+    (stamped : StampedAt W founder st generation b) : StampedAt W' founder st generation b := by
+  obtain ⟨first, last, count, items, found⟩ := stamped
+  exact ⟨first, last, count, items, mono _ _ found⟩
+
+theorem StampedAt.generation {w : World} {founder : String} {st : Stream} {generation : Nat}
+    {b : Block} (stamped : StampedAt w founder st generation b) :
+    ∃ p, w.records b.ref = some p ∧ numberAt p "generation" = generation := by
+  obtain ⟨_, _, _, _, found⟩ := stamped
+  exact ⟨_, found, by simp [segmentValue, numberAt, FvapiProof.Store.StartupProject.member_object]⟩
+
+/-- The append loop over item chunks: one stored segment block per chunk, items in order, each
+stamped with the append's generation. -/
+theorem forIn_blocks {founder : String} {st : Stream} {generation : Nat}
     {f : List Fvapi.Json.Value → CandidateData × Head →
       Except ReadError (ForInStep (CandidateData × Head))}
-    (step : ∀ items data head r, head.Valid → head.stream = .authority →
+    (step : ∀ items data head r, head.Valid → head.stream = st →
       f items (data, head) = .ok r → ∃ data' next block, r = .yield (data', next) ∧
         AppendDirectory head next [block] ∧ (∃ d, next.root = some d) ∧ Keeps data data' ∧
-        blockStored data'.world .authority block = true ∧
-        blockItems data'.world block = items) :
+        blockStored data'.world st block = true ∧
+        StampedAt data'.world founder st generation block ∧ blockItems data'.world block = items) :
     ∀ (chunks : List (List Fvapi.Json.Value)) (data : CandidateData) (head : Head)
-      (out : CandidateData × Head), head.Valid → head.stream = .authority →
+      (out : CandidateData × Head), head.Valid → head.stream = st →
       forIn chunks (data, head) f = .ok out →
       ∃ added, AppendDirectory head out.2 added ∧ Keeps data out.1 ∧
-        (∀ b ∈ added, blockStored out.1.world .authority b = true) ∧
+        (∀ b ∈ added, blockStored out.1.world st b = true ∧
+          StampedAt out.1.world founder st generation b) ∧
         added.flatMap (blockItems out.1.world) = chunks.flatten
   | [], data, head, out, valid, _, ran => by
     simp only [List.forIn_nil, pure, Except.pure, Except.ok.injEq] at ran
@@ -354,9 +421,9 @@ theorem forIn_blocks
   | items :: rest, data, head, out, valid, streamIs, ran => by
     rw [List.forIn_cons] at ran
     obtain ⟨r, first, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
-    obtain ⟨data', next, block, rfl, relation, ⟨d, rootIs⟩, keeps, stored, itemsIs⟩ :=
+    obtain ⟨data', next, block, rfl, relation, ⟨d, rootIs⟩, keeps, stored, stamped, itemsIs⟩ :=
       step items data head r valid streamIs first
-    have nextStream : next.stream = .authority := relation.2.2.1.symm.trans streamIs
+    have nextStream : next.stream = st := relation.2.2.1.symm.trans streamIs
     obtain ⟨added, relation', keeps', stored', items'⟩ :=
       forIn_blocks step rest data' next out relation.2.1 nextStream ran
     have mono : ∀ r p, data'.world.records r = some p → out.1.world.records r = some p :=
@@ -375,26 +442,30 @@ theorem forIn_blocks
       simpa using chained
     · intro b member
       rcases List.mem_cons.mp member with rfl | later
-      · exact storedOut
+      · exact ⟨storedOut, stampedAt_mono mono stamped⟩
       · exact stored' b later
     · rw [List.flatMap_cons, itemsOut, itemsIs, items', List.flatten_cons]
 
-/-- The frozen authority append: the blocks it adds are stored segments reading the values. -/
-theorem appendItems_blocks (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+/-- The frozen append: the blocks it adds are stored segments reading the values, stamped with its
+generation. -/
+theorem appendItems_blocks (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {generation : Nat}
+    {st : Stream} (segmented : Segmented st)
     {initial : CandidateData} {old : Head} {values : List Fvapi.Json.Value}
-    {data : CandidateData} {head : Head} (valid : old.Valid) (streamIs : old.stream = .authority)
-    (ran : Fvapi.Store.appendItems founder sha256 generation initial old values =
+    {data : CandidateData} {head : Head} (valid : old.Valid) (streamIs : old.stream = st)
+    (ran : Fvapi.Store.appendItems founder hash generation initial old values =
       .ok (data, head)) :
     ∃ added, AppendDirectory old head added ∧ Keeps initial data ∧
-      (∀ b ∈ added, blockStored data.world .authority b = true) ∧
+      (∀ b ∈ added, blockStored data.world st b = true ∧
+        StampedAt data.world founder st generation b) ∧
       added.flatMap (blockItems data.world) = values := by
   unfold Fvapi.Store.appendItems at ran
   dsimp only at ran
   obtain ⟨final, loop, ran⟩ := FvapiProof.Store.TierB.bind_eq_ok ran
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at ran
   obtain ⟨rfl, rfl⟩ := ran
-  have result := forIn_blocks ?step _ initial old final valid streamIs loop
+  have result := forIn_blocks (founder := founder) (generation := generation) ?step _ initial old
+    final valid streamIs loop
   · rwa [partitions_flatten _ _ (Nat.le_refl _)] at result
   · intro items d h r validH streamH stepped
     obtain ⟨⟨withSegment, segment⟩, put, stepped⟩ := FvapiProof.Store.TierB.bind_eq_ok stepped
@@ -418,8 +489,8 @@ theorem appendItems_blocks (shape : FvapiSpec.Store.Formats.Sha256Output32) {fou
         rw [kindIs] at admissible
         refine ⟨prepared, next, _, rfl, appendDirectory_rel shape callerValid validH appended,
           ⟨directory, rootIs⟩, keeps_trans (putRecord_keeps put) (prepareDirectory_keeps prepare),
-          ?_, ?_⟩
-        · refine (FvapiProof.Store.Formats.block_stored_iff _ .authority _).mpr
+          ?_, ⟨_, _, _, _, by rw [← streamH]; exact found⟩, ?_⟩
+        · refine (segment_stored_iff segmented).mpr
             ⟨_, found, by rw [kindIs]; exact admissible, ?_⟩
           simp [streamH, field, numberAt, arrayAt, FvapiProof.Store.StartupProject.member_object]
           omega
@@ -429,10 +500,101 @@ end Append
 
 section Producers
 
-/-- The authority head an append produces reads back exactly: OLD subtrees + blocks from the
-previous read (in a grown world), appended nodes from the writer's evidence, appended segments
-from their puts, every block's stamp from P18. -/
-theorem append_reads (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+/-- The head an append produces reads back exactly: OLD subtrees + blocks from the previous read (in
+a grown world), appended nodes from the writer's evidence, appended segments from their puts; every
+block's generation stamp stays the stream's own premise. -/
+theorem append_reads_of (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
+    (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {st : Stream}
+    (segmented : Segmented st) (streamValid : st.Valid) {s s' : State}
+    {W : World} {D D' R : CandidateData} {L L' : Head} {generation : Nat}
+    {olds values : List Fvapi.Json.Value}
+    (old : historyHead? s W (headValue L) st = some L) (oldItems : headItems W L = olds)
+    (grown : ∀ r p, W.records r = some p → R.world.records r = some p)
+    (ran : Fvapi.Store.appendItems founder hash generation D L values = .ok (D', L'))
+    (keeps : Keeps D' R) (nodes : values ≠ [] → HeadStored hash founder R L')
+    (generations : ∀ added,
+      FvapiProof.Store.History.headBlocks L' = FvapiProof.Store.History.headBlocks L ++ added →
+      L'.Valid → L'.stream = st →
+      (∀ b ∈ FvapiProof.Store.History.headBlocks L', b.stream = st ∧ b.ref.kind = .segment ∧
+        blockStored R.world st b = true) →
+      (∀ b ∈ added, StampedAt R.world founder st generation b) →
+      headItems R.world L' = olds ++ values →
+      ∀ b ∈ FvapiProof.Store.History.headBlocks L', blockGeneration s' R.world st b = true) :
+    historyHead? s' R.world (headValue L') st = some L' ∧
+      headItems R.world L' = olds ++ values := by
+  have oldFacts := historyHead_facts old
+  have validL : L.Valid := by
+    rcases oldFacts with hL | ⟨d, hL, -, rootValid, streamIs, -⟩ <;> rw [hL]
+    · exact ⟨streamValid, Or.inl ⟨rfl, rfl, rfl⟩⟩
+    · exact ⟨streamValid, Or.inr ⟨d, rfl, rootValid, streamIs, rfl, rfl⟩⟩
+  have streamL : L.stream = st := by
+    rcases oldFacts with hL | ⟨d, hL, -⟩ <;> rw [hL]
+  have oldStored : ∀ b ∈ L.root.toList.flatMap Directory.flatten,
+      blockStored W st b = true := fun b member => (historyHead_blocks old b member).1
+  obtain ⟨added, relation, -, storedAdded, itemsAdded⟩ :=
+    appendItems_blocks shape callerValid segmented validL streamL ran
+  have validL' := relation.2.1
+  have streamL' : L'.stream = st := relation.2.2.1.symm.trans streamL
+  have flat := relation.2.2.2.1
+  have monoD : ∀ r p, D'.world.records r = some p → R.world.records r = some p :=
+    fun _ _ found => keeps_records keeps found
+  have allStored : ∀ b ∈ L'.root.toList.flatMap Directory.flatten,
+      blockStored R.world st b = true := by
+    rw [← flat]
+    intro b member
+    rcases List.mem_append.mp member with oldIn | newIn
+    · exact (blockStored_mono grown (oldStored b oldIn)).1
+    · exact (blockStored_mono monoD (storedAdded b newIn).1).1
+  have items : headItems R.world L' = olds ++ values := by
+    rw [headItems_blocks, ← flat, List.flatMap_append, flatMap_items grown oldStored,
+      flatMap_items monoD (fun b member => (storedAdded b member).1), ← headItems_blocks,
+      oldItems, itemsAdded]
+  refine ⟨?_, items⟩
+  have blocks := generations added flat.symm validL' streamL' (fun b member => by
+      obtain ⟨bStream, -, -, kind⟩ :=
+        (FvapiProof.Store.History.headFacts L' validL').2.2.2.2.2 b member
+      rw [streamL'] at bStream kind
+      exact ⟨bStream, kind.trans (segmented_kind segmented), allStored b member⟩)
+    (fun b member => stampedAt_mono monoD (storedAdded b member).2) items
+  have rootFacts : ∀ d', L'.root = some d' → d'.RootValid ∧ d'.stream = st := by
+    intro d' rootIs
+    rcases validL'.2 with ⟨none, -, -⟩ | ⟨d'', rootIs', rootValid, streamD, -, -⟩
+    · rw [rootIs] at none
+      cases none
+    · rw [rootIs] at rootIs'
+      cases rootIs'
+      exact ⟨rootValid, streamD.trans streamL'⟩
+  rw [← streamL']
+  cases rootIs : L'.root with
+  | none => exact historyHead_empty validL' rootIs
+  | some d' =>
+    obtain ⟨rootValid, streamD⟩ := rootFacts d' rootIs
+    have blocksIs : L'.root.toList.flatMap Directory.flatten = d'.flatten := by simp [rootIs]
+    have reads : ReadsDirectory R.world d' := by
+      by_cases empty : values = []
+      · subst empty
+        rw [appendItems_nil] at ran
+        simp only [Except.ok.injEq, Prod.mk.injEq] at ran
+        obtain ⟨-, same⟩ := ran
+        rw [← same] at rootIs
+        rcases oldFacts with hL | ⟨d, hL, dirAt, -, -, -⟩ <;> rw [hL] at rootIs
+        · cases rootIs
+        · have e : d = d' := Option.some.inj rootIs
+          subst e
+          exact readsDirectory_mono grown (readsDirectory_of_at W st 8 d.ref d dirAt)
+      · refine reads_of_nodeStored ((nodes empty).2 d' rootIs) rootValid.1 ?_
+        intro b member
+        rw [streamD]
+        exact allStored b (by rw [blocksIs]; exact member)
+    refine historyHead_of_reads (world_admissible R) validL' rootIs reads ?_
+    rw [streamL']
+    exact List.all_eq_true.mpr fun b member => blocks b (by
+      unfold FvapiProof.Store.History.headBlocks
+      rw [blocksIs]
+      exact member)
+
+/-- The authority instance: every block's stamp from P18. -/
+theorem append_reads (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {s s' : State}
     {W : World} {D D' R : CandidateData} {L L' : Head} {generation : Nat}
     {enc : Event → Fvapi.Json.Value}
@@ -441,97 +603,28 @@ theorem append_reads (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder :
     (oldItems : headItems W L = s.authority.toList.map enc)
     (grown : ∀ r p, W.records r = some p → R.world.records r = some p)
     (pre : s.authority.toList <+: s'.authority.toList)
-    (ran : Fvapi.Store.appendItems founder sha256 generation D L
+    (ran : Fvapi.Store.appendItems founder hash generation D L
       ((s'.authority.toList.drop s.authority.toList.length).map enc) = .ok (D', L'))
     (keeps : Keeps D' R)
     (nodes : s'.authority.toList.drop s.authority.toList.length ≠ [] →
-      HeadStored founder R L') :
+      HeadStored hash founder R L') :
     historyHead? s' R.world (headValue L') .authority = some L' ∧
       headItems R.world L' = s'.authority.toList.map enc := by
   obtain ⟨t, whole⟩ := pre
   have freshIs : s'.authority.toList.drop s.authority.toList.length = t := by
     rw [← whole, List.drop_left]
   rw [freshIs] at ran nodes
-  have oldFacts := historyHead_facts old
-  have validL : L.Valid := by
-    rcases oldFacts with hL | ⟨d, hL, -, rootValid, streamIs, -⟩ <;> rw [hL]
-    · exact ⟨trivial, Or.inl ⟨rfl, rfl, rfl⟩⟩
-    · exact ⟨trivial, Or.inr ⟨d, rfl, rootValid, streamIs, rfl, rfl⟩⟩
-  have streamL : L.stream = .authority := by
-    rcases oldFacts with hL | ⟨d, hL, -⟩ <;> rw [hL]
-  have oldStored : ∀ b ∈ L.root.toList.flatMap Directory.flatten,
-      blockStored W .authority b = true := by
-    rcases oldFacts with hL | ⟨d, hL, dirAt, rootValid, streamIs, -⟩ <;> rw [hL]
-    · intro b member
-      simp at member
-    · intro b member
-      simp only [Option.toList_some, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-        at member
-      have stored := readsDirectory_blocks rootValid.1
-        (readsDirectory_of_at W .authority 6 d.ref d dirAt) b member
-      rwa [streamIs] at stored
-  obtain ⟨added, relation, -, storedAdded, itemsAdded⟩ :=
-    appendItems_blocks shape callerValid validL streamL ran
-  have validL' := relation.2.1
-  have streamL' : L'.stream = .authority := relation.2.2.1.symm.trans streamL
-  have flat := relation.2.2.2.1
-  have monoD : ∀ r p, D'.world.records r = some p → R.world.records r = some p :=
-    fun _ _ found => keeps_records keeps found
-  have allStored : ∀ b ∈ L'.root.toList.flatMap Directory.flatten,
-      blockStored R.world .authority b = true := by
-    rw [← flat]
-    intro b member
-    rcases List.mem_append.mp member with oldIn | newIn
-    · exact (blockStored_mono grown (oldStored b oldIn)).1
-    · exact (blockStored_mono monoD (storedAdded b newIn)).1
-  have items : headItems R.world L' = s'.authority.toList.map enc := by
-    rw [headItems_blocks, ← flat, List.flatMap_append, flatMap_items grown oldStored,
-      flatMap_items monoD storedAdded, ← headItems_blocks, oldItems, itemsAdded, ← whole,
-      List.map_append]
-  have rootFacts : ∀ d', L'.root = some d' → d'.RootValid ∧ d'.stream = .authority := by
-    intro d' rootIs
-    rcases validL'.2 with ⟨none, -, -⟩ | ⟨d'', rootIs', rootValid, streamD, -, -⟩
-    · rw [rootIs] at none
-      cases none
-    · rw [rootIs] at rootIs'
-      cases rootIs'
-      exact ⟨rootValid, streamD.trans streamL'⟩
-  refine ⟨?_, items⟩
-  rw [← streamL']
-  cases rootIs : L'.root with
-  | none => exact historyHead_empty validL' rootIs
-  | some d' =>
-    obtain ⟨rootValid, streamD⟩ := rootFacts d' rootIs
-    have blocksIs : L'.root.toList.flatMap Directory.flatten = d'.flatten := by simp [rootIs]
-    have reads : ReadsDirectory R.world d' := by
-      by_cases empty : t = []
-      · subst empty
-        rw [List.map_nil, appendItems_nil] at ran
-        simp only [Except.ok.injEq, Prod.mk.injEq] at ran
-        obtain ⟨-, same⟩ := ran
-        rw [← same] at rootIs
-        rcases oldFacts with hL | ⟨d, hL, dirAt, -, -, -⟩ <;> rw [hL] at rootIs
-        · cases rootIs
-        · have e : d = d' := Option.some.inj rootIs
-          subst e
-          exact readsDirectory_mono grown (readsDirectory_of_at W .authority 6 d.ref d dirAt)
-      · refine reads_of_nodeStored ((nodes empty).2 d' rootIs) rootValid.1 ?_
-        intro b member
-        rw [streamD]
-        exact allStored b (by rw [blocksIs]; exact member)
-    refine historyHead_of_reads (world_admissible R) validL' rootIs reads ?_
-    rw [streamL']
-    refine List.all_eq_true.mpr (blocks_generation genOf d'.flatten 0 s'.authority.toList
-      (FvapiProof.Store.History.flattenConsecutive d' rootValid.1 0 (by rw [rootValid.2.1]))
-      ?_ ?_ ?_)
-    · intro b member
-      obtain ⟨bStream, -, -, kind⟩ :=
-        FvapiProof.Store.History.flattenBlockFacts d' rootValid.1 b member
-      refine ⟨bStream.trans streamD, kind.trans (by rw [streamD] <;> rfl),
-        allStored b (by rw [blocksIs]; exact member)⟩
-    · rw [← items, headItems_blocks, blocksIs]
-    · intro i e eAt
-      simpa using eAt
+  have joined : s.authority.toList.map enc ++ t.map enc = s'.authority.toList.map enc := by
+    rw [← whole, List.map_append]
+  have read := append_reads_of shape callerValid (st := .authority) trivial trivial (s' := s')
+    old oldItems grown ran keeps
+    (fun nonempty => nodes fun empty => nonempty (by rw [empty]; rfl)) ?_
+  · rwa [joined] at read
+  · intro _ _ valid _ facts _ items
+    rw [joined, headItems_blocks] at items
+    exact blocks_generation genOf (FvapiProof.Store.History.headBlocks L') 0 s'.authority.toList
+      (FvapiProof.Store.History.headFacts L' valid).2.2.2.2.1 facts items
+      (fun i e eAt => by simpa using eAt)
 
 theorem finishLive_put {founder : String} {hash : Hash} {state : State} {data : CandidateData}
     {layout : RootLayout} {before : Option (AnyRecordRef × LiveSet)} {now : Nat}
@@ -561,20 +654,64 @@ theorem generation_authority (founder : String) (state : State) (layout : RootLa
   cases previous <;>
     simp [field, optionalValue, FvapiProof.Store.StartupProject.member_object]
 
-/-- The shipped seal's authority append, its later writes and its generation record. -/
-theorem sealBatchChunks_authority (shape : FvapiSpec.Store.Formats.Sha256Output32)
+/-- One stream's part of a seal: the frozen append of the new items + the writer's evidence for the
+nodes it made. -/
+structure Appended (hash : Fvapi.Store.Hash) (founder : String) (generation : Nat)
+    (initial data : CandidateData) (old head : Head) (values : List Fvapi.Json.Value) : Prop where
+  ran : Fvapi.Store.appendItems founder hash generation initial old values = .ok (data, head)
+  nodes : values ≠ [] → HeadStored hash founder data head
+  bindings : data.address = initial.address
+
+theorem Appended.keeps {founder : String} {generation : Nat} {initial data : CandidateData}
+    {old head : Head} {values : List Fvapi.Json.Value}
+    (appended : Appended hash founder generation initial data old head values) : Keeps
+      initial data :=
+  appendItems_keeps appended.ran
+
+/-- The shipped (spine) append is the frozen one. -/
+theorem spine_appended (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
+    (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {generation : Nat}
+    {initial data : CandidateData} {old head : Head} {stored flag : Bool}
+    {values : List Fvapi.Json.Value} (valid : old.Valid)
+    (certified : stored = true → HeadStored hash founder initial old)
+    (ran : Fvapi.Store.appendItemsSpine founder hash generation initial old stored values =
+      .ok (data, head, flag)) : Appended hash founder generation initial data old head values := by
+  have evidence := (appendItemsSpine_spec shape callerValid valid certified).2 _ ran
+  have frozen := ran
+  rw [(appendItemsSpine_spec shape callerValid valid certified).1] at frozen
+  obtain ⟨⟨fd, fh⟩, frozenRun, same⟩ := FvapiProof.Store.TierB.map_eq_ok frozen
+  simp only [Prod.mk.injEq] at same
+  obtain ⟨dataSame, headSame, flagIs⟩ := same
+  subst dataSame headSame
+  refine ⟨frozenRun, fun nonempty => evidence.2 ?_,
+    (sameLogical_address (appendItemsSpine_rel logicalRel ran)).symm⟩
+  rw [← flagIs]
+  cases values with
+  | nil => exact absurd rfl nonempty
+  | cons _ _ => rfl
+
+/-- The shipped seal's four appends, its later writes and its generation record. -/
+theorem sealBatchChunks_streams (shape : FvapiSpec.Store.Formats.HashShape hash)
     {founder : String} (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder))
     {limits : Limits} {before root : SealedRoot} {state : State} {candidate : CandidateData}
-    {now : Nat} (spine : SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
-    ∃ d1 dPre : CandidateData,
-      Fvapi.Store.appendItems founder sha256 state.generation candidate before.layout.authority
+    {now : Nat} (spine : SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
+    ∃ d1 d2 d3 d4 dPre : CandidateData,
+      Appended hash founder state.generation candidate d1 before.layout.authority
+        root.layout.authority
         ((state.authority.drop before.state.authority.length).map
-          (eventValue candidate.address)) = .ok (d1, root.layout.authority) ∧
-      (state.authority.drop before.state.authority.length ≠ [] →
-        HeadStored founder d1 root.layout.authority) ∧
-      Keeps d1 dPre ∧
-      dPre.putRecord sha256 .generation
+          (eventValue candidate.address)) ∧
+      Appended hash founder state.generation d1 d2 before.layout.requests root.layout.requests
+        ((state.audits.drop before.state.audits.length).map fun audit =>
+          refValue (d1.address (.audit audit.ordinal))) ∧
+      Appended hash founder state.generation d2 d3 before.layout.answers root.layout.answers
+        ((state.answers.drop before.state.answers.length).map fun answer =>
+          refValue (d2.address (.answer answer.caller answer.id))) ∧
+      Appended hash founder state.generation d3 d4 before.layout.changes root.layout.changes
+        ((state.revisions.drop before.state.revisions.length).map fun row =>
+          refValue (d3.address (.row row.caller row.id row.revision))) ∧
+      Keeps d4 dPre ∧
+      dPre.putRecord hash .generation
         (Fvapi.Store.generationValue founder state root.layout (some before.reference) now) =
           .ok (root.data, root.reference) ∧
       root.state = state := by
@@ -582,26 +719,23 @@ theorem sealBatchChunks_authority (shape : FvapiSpec.Store.Formats.Sha256Output3
   unfold sealBatchChunks at sealed
   dsimp only at sealed
   obtain ⟨⟨d1, h1, w1⟩, r1, sealed⟩ := FvapiProof.Store.TierB.bind_eq_ok sealed
-  have c1 := certified_stored (founder := founder) storedA keeps
-  have s1 := (appendItemsSpine_spec shape callerValid validA c1).2 _ r1
-  have k1 := keeps_trans keeps (appendItemsSpine_keeps shape callerValid validA c1 r1)
-  have frozen := r1
-  rw [(appendItemsSpine_spec shape callerValid validA c1).1] at frozen
-  obtain ⟨⟨fd, fh⟩, frozenRun, same⟩ := FvapiProof.Store.TierB.map_eq_ok frozen
-  simp only [Prod.mk.injEq] at same
-  obtain ⟨dataSame, headSame, flagIs⟩ := same
+  have a1 := spine_appended shape callerValid validA
+    (certified_stored (founder := founder) storedA keeps) r1
+  have k1 := keeps_trans keeps a1.keeps
   dsimp only at sealed
   obtain ⟨⟨d2, h2, w2⟩, r2, sealed⟩ := FvapiProof.Store.TierB.bind_eq_ok sealed
-  have c2 := certified_stored (founder := founder) storedR k1
-  have k12 := appendItemsSpine_keeps shape callerValid validR c2 r2
+  have a2 := spine_appended shape callerValid validR
+    (certified_stored (founder := founder) storedR k1) r2
+  have k2 := keeps_trans k1 a2.keeps
   dsimp only at sealed
   obtain ⟨⟨d3, h3, w3⟩, r3, sealed⟩ := FvapiProof.Store.TierB.bind_eq_ok sealed
-  have c3 := certified_stored (founder := founder) storedAn (keeps_trans k1 k12)
-  have k23 := appendItemsSpine_keeps shape callerValid validAn c3 r3
+  have a3 := spine_appended shape callerValid validAn
+    (certified_stored (founder := founder) storedAn k2) r3
+  have k3 := keeps_trans k2 a3.keeps
   dsimp only at sealed
   obtain ⟨⟨d4, h4, w4⟩, r4, sealed⟩ := FvapiProof.Store.TierB.bind_eq_ok sealed
-  have c4 := certified_stored (founder := founder) storedC (keeps_trans (keeps_trans k1 k12) k23)
-  have k34 := appendItemsSpine_keeps shape callerValid validC c4 r4
+  have a4 := spine_appended shape callerValid validC
+    (certified_stored (founder := founder) storedC k3) r4
   dsimp only at sealed
   obtain ⟨⟨d5, views, side⟩, r5, sealed⟩ := FvapiProof.Store.TierB.bind_eq_ok sealed
   dsimp only at sealed
@@ -610,44 +744,48 @@ theorem sealBatchChunks_authority (shape : FvapiSpec.Store.Formats.Sha256Output3
   subst sealed
   obtain ⟨stateEq, layoutEq, -, -, -⟩ := finishLive_spec r6
   have put := finishLive_put r6
-  have authorityIs : sealedRoot.layout.authority = fh := by
-    rw [layoutEq, headSame]
-  refine ⟨fd, d5, ?_, ?_, ?_, ?_, stateEq⟩
-  · show _ = Except.ok (fd, sealedRoot.layout.authority)
-    rw [authorityIs]
-    exact frozenRun
-  · intro nonempty
-    have flagged : w1 = true := by
-      rw [← flagIs]
-      have notEmpty : ((state.authority.drop before.state.authority.length).map
-          (eventValue candidate.address)).isEmpty = false := by
-        cases dropped : state.authority.drop before.state.authority.length with
-        | nil => exact absurd dropped nonempty
-        | cons x xs => rfl
-      rw [notEmpty]
-      rfl
-    show HeadStored founder fd sealedRoot.layout.authority
-    rw [authorityIs, dataSame, headSame]
-    exact s1.2 flagged
-  · rw [dataSame]
-    exact keeps_trans k12 (keeps_trans k23 (keeps_trans k34 (refreshViewsChunks_keeps r5)))
-  · show d5.putRecord sha256 .generation
-      (Fvapi.Store.generationValue founder state sealedRoot.layout (some before.reference) now) =
-        .ok (sealedRoot.data, sealedRoot.reference)
-    rw [layoutEq]
-    exact put
+  refine ⟨d1, d2, d3, d4, d5, ?_, ?_, ?_, ?_, refreshViewsChunks_keeps r5, ?_, stateEq⟩ <;>
+    dsimp only <;> rw [layoutEq]
+  · exact a1
+  · exact a2
+  · exact a3
+  · exact a4
+  · exact put
+
+/-- The authority's part of the seal. -/
+theorem sealBatchChunks_authority (shape : FvapiSpec.Store.Formats.HashShape hash)
+    {founder : String} (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder))
+    {limits : Limits} {before root : SealedRoot} {state : State} {candidate : CandidateData}
+    {now : Nat} (spine : SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
+    ∃ d1 dPre : CandidateData,
+      Fvapi.Store.appendItems founder hash state.generation candidate before.layout.authority
+        ((state.authority.drop before.state.authority.length).map
+          (eventValue candidate.address)) = .ok (d1, root.layout.authority) ∧
+      (state.authority.drop before.state.authority.length ≠ [] →
+        HeadStored hash founder d1 root.layout.authority) ∧
+      Keeps d1 dPre ∧
+      dPre.putRecord hash .generation
+        (Fvapi.Store.generationValue founder state root.layout (some before.reference) now) =
+          .ok (root.data, root.reference) ∧
+      root.state = state := by
+  obtain ⟨d1, d2, d3, d4, dPre, a1, a2, a3, a4, last, put, stateIs⟩ :=
+    sealBatchChunks_streams shape callerValid spine keeps sealed
+  exact ⟨d1, dPre, a1.ran, fun nonempty => a1.nodes fun empty => nonempty (List.map_eq_nil_iff.mp
+      empty), keeps_trans a2.keeps (keeps_trans a3.keeps (keeps_trans a4.keeps last)), put,
+    stateIs⟩
 
 /-- F2 seal step: a seal from a root whose stored authority reads back, over a candidate whose
 bytes + bindings grow from the root's and whose authority extends the root's, keeps the stored
 authority reading back (the generation names the new head; the head + its items read exactly). -/
-theorem seal_authority (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem seal_authority (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before root : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (spine : SpineInv before) (stored : AuthorityStored before)
+    (spine : SpineInv hash before) (stored : AuthorityStored before)
     (keeps : Keeps before.data candidate) (logical : LogicalKeeps before.data candidate)
     (bound : ∀ l ∈ before.state.authority.flatMap Event.roots, BoundIn before.data l)
     (extended : before.state.authority.toList <+: state.authority.toList)
-    (sealed : sealBatchChunks founder limits before state candidate now = .ok root) :
+    (sealed : sealBatchChunks founder hash limits before state candidate now = .ok root) :
     AuthorityStored root := by
   obtain ⟨d1, dPre, frozen, nodes, keepsPre, put, stateIs⟩ :=
     sealBatchChunks_authority shape callerValid spine keeps sealed
@@ -683,7 +821,7 @@ theorem seal_authority (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder
 
 /-- F2 genesis: the genesis root's stored authority = the empty head, read back exactly. -/
 theorem genesis_authority {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) : AuthorityStored root := by
+    (sealed : sealGenesisLive founder hash store now = .ok root) : AuthorityStored root := by
   unfold sealGenesisLive at sealed
   have put := finishLive_put sealed
   obtain ⟨stateIs, layoutIs, -, -, -⟩ := finishLive_spec sealed

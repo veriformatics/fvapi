@@ -1,9 +1,10 @@
-import Fvapi.Store.CostInput
+import FvapiRef.Store.CostInput
 import Fvapi.Store.DevBudget
 import FvapiProof.Store.CostBound
 import FvapiProof.Store.SurfacePrivate
+import FvapiRef.Store.DevBudget
 
-/-! E-A40 C2: the μ-unit input charge (`Fvapi/Store/CostInput.lean`). (1) `push_cap`: a string
+/-! E-A40 C2: the μ-unit input charge (`FvapiRef/Store/CostInput.lean`). (1) `push_cap`: a string
 buffer `push` reaches from the shared `""` is that literal or own with capacity ≤ 2·(size + 5);
 (2) `parseStr_held`: every string body `parseStr` returns ends in a buffer within `strHeld`;
 (3) `held_le`: under (2)'s capacity premise the decoded tree's μ stays within `valueHeld` — a
@@ -13,9 +14,8 @@ relation between two charge definitions, the held-memory evidence being native
 (5) `retainedBytes_eq` + `inputKeys_nodup` + `mem_inputKeys` + `sourcesHeld_cons`: the legacy
 counter charges exactly `inputKeys` = every observed key once, one summand per key. -/
 
-open private Fvapi.Store.DevBudget.valueBytes Fvapi.Store.DevBudget.valuesBytes
-  Fvapi.Store.DevBudget.membersBytes Fvapi.Store.DevBudget.observedKeys
-  Fvapi.Store.DevBudget.sourceBytes Fvapi.Store.DevBudget.decodedBytes from Fvapi.Store.DevBudget
+open private Fvapi.Store.DevBudget.observedKeys Fvapi.Store.DevBudget.sourceBytes
+  Fvapi.Store.DevBudget.decodedBytes from FvapiRef.Store.DevBudget
 
 namespace FvapiProof.Store.CostInput
 
@@ -132,33 +132,45 @@ theorem strBuf_raw {b : ByteArray} {i : Nat} {ch : Char} {buf : Buf} (hi : i < b
   repeat' split
   all_goals simp_all
 
-theorem strBuf_ok (b : ByteArray) (i : Nat) (acc : String) :
-    ∀ {s : String} {j : Nat} (buf : Buf), parseStr b i acc = some (s, j) → BufOk buf →
-      buf.size = acc.utf8ByteSize + 1 →
-        BufOk (strBuf b i buf) ∧ (strBuf b i buf).size = s.utf8ByteSize + 1 := by
-  fun_induction parseStr b i acc with
-  | case1 i acc hi c hq =>
-    intro s j buf h hok hs
-    simp only [Option.some.injEq, Prod.mk.injEq] at h
+theorem strBuf_ok (b : ByteArray) (i : Nat) (acc : String) {s : String} {j : Nat} (buf : Buf)
+    (h : parseStr b i acc = some (s, j)) (hok : BufOk buf) (hs : buf.size = acc.utf8ByteSize + 1) :
+    BufOk (strBuf b i buf) ∧ (strBuf b i buf).size = s.utf8ByteSize + 1 := by
+  fun_induction strBuf b i buf generalizing acc with
+  | case1 i buf hi c hq =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp only [hi, ↓reduceDIte, show (b[i] == 0x22) = true from hq, ↓reduceIte, Option.some.injEq,
+      Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    rw [strBuf_quote hi hq]
     exact ⟨hok, hs⟩
-  | case2 i acc hi c hq hb ch k he _ ih =>
-    intro s j buf h hok hs
-    rw [strBuf_escape hi hq hb he]
-    refine ih (push buf ch.utf8Size).2 h (push_ok hok _) ?_
+  | case2 i buf hi c hq hb ch k he _ ih =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show (b[i] == 0x5C) = true from hb, he, Bool.false_eq_true, ↓reduceIte] at h
+    refine ih (acc.push ch) h (push_ok hok _) ?_
     rw [push_size, hs, String.utf8ByteSize_push]
     omega
-  | case3 => intro _ _ _ h; simp at h
-  | case4 => intro _ _ _ h; simp at h
-  | case5 i acc hi c hq hb hc ch hd _ ih =>
-    intro s j buf h hok hs
-    rw [strBuf_raw hi hq hb hc hd]
-    refine ih (push buf ch.utf8Size).2 h (push_ok hok _) ?_
+  | case3 i buf hi c hq hb he =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp [hi, show ¬(b[i] == 0x22) = true from hq, show (b[i] == 0x5C) = true from hb, he] at h
+  | case4 i buf hi c hq hb hc =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp [hi, show ¬(b[i] == 0x22) = true from hq, show ¬(b[i] == 0x5C) = true from hb,
+      show b[i] < 0x20 from hc] at h
+  | case5 i buf hi c hq hb hc ch hd _ ih =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp only [hi, ↓reduceDIte, show ¬(b[i] == 0x22) = true from hq,
+      show ¬(b[i] == 0x5C) = true from hb, show ¬b[i] < 0x20 from hc, hd, Bool.false_eq_true,
+      ↓reduceIte] at h
+    refine ih (acc.push ch) h (push_ok hok _) ?_
     rw [push_size, hs, String.utf8ByteSize_push]
     omega
-  | case6 => intro _ _ _ h; simp at h
-  | case7 => intro _ _ _ h; simp at h
+  | case6 i buf hi c hq hb hc hd =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp [hi, show ¬(b[i] == 0x22) = true from hq, show ¬(b[i] == 0x5C) = true from hb,
+      show ¬b[i] < 0x20 from hc, hd] at h
+  | case7 i buf hi =>
+    rw [FvapiProof.Json.parseStr_step] at h
+    simp [hi] at h
 
 /-- What a finished string buffer holds: its string object, nothing for the shared literal. -/
 def bufHeld (buf : Buf) : Charge := if buf.own then stringObj buf.cap else {}
@@ -338,18 +350,18 @@ theorem owned_le (selected : List ObjectKey) (data : CandidateData) (keys : List
 /-- The legacy counter's decoded command copies (per command, per observed key); C3 bounds them
 in μ units. -/
 def legacyDecoded (data : CandidateData) (commands : List Value) : Nat :=
-  ((commands.map (Fvapi.Store.DevBudget.observedKeys data)).map fun keys =>
+  ((commands.map (Fvapi.Store.DevBudget.observedKeys sha256 data)).map fun keys =>
     (keys.map (Fvapi.Store.DevBudget.decodedBytes data)).sum).sum
 
 theorem inputKeys_eq (data : CandidateData) (commands : List Value) :
     inputKeys data commands =
-      ((commands.map (Fvapi.Store.DevBudget.observedKeys data)).flatten.foldl
+      ((commands.map (Fvapi.Store.DevBudget.observedKeys sha256 data)).flatten.foldl
         dedupStep ([], ∅)).1.reverse := rfl
 
 /-- (5) The legacy counter on a batch frame charges exactly the keys `inputKeys` lists. -/
 theorem retainedBytes_eq (selected : List ObjectKey) (data : CandidateData) (header : Value)
     (commands : List Value) :
-    DevBudget.retainedBytes selected data ⟨header, []⟩ commands =
+    DevBudget.retainedBytes sha256 selected data ⟨header, []⟩ commands =
       Fvapi.Store.DevBudget.valueBytes header +
         (inputKeys data commands).foldl (fun total key => total +
           if (Std.HashSet.ofList selected).contains key then 0
@@ -363,7 +375,7 @@ theorem retainedBytes_eq (selected : List ObjectKey) (data : CandidateData) (hea
 /-- (4) The legacy counter ≤ the input charge + its decoded command copies (`legacyDecoded`). -/
 theorem legacy_le (selected : List ObjectKey) (data : CandidateData) (header : Value)
     (commands : List Value) :
-    DevBudget.retainedBytes selected data ⟨header, []⟩ commands ≤
+    DevBudget.retainedBytes sha256 selected data ⟨header, []⟩ commands ≤
       (inputCharge selected data header commands).bytes + legacyDecoded data commands := by
   rw [retainedBytes_eq]
   have h₁ := valueBytes_le header
@@ -426,7 +438,7 @@ theorem inputKeys_nodup (data : CandidateData) (commands : List Value) :
 /-- (5) Exactly the keys some command observes (`DevBudget`'s private `observedKeys`). -/
 theorem mem_inputKeys (data : CandidateData) (commands : List Value) (k : ObjectKey) :
     k ∈ inputKeys data commands ↔
-      ∃ command ∈ commands, k ∈ Fvapi.Store.DevBudget.observedKeys data command := by
+      ∃ command ∈ commands, k ∈ Fvapi.Store.DevBudget.observedKeys sha256 data command := by
   rw [inputKeys_eq, List.mem_reverse,
     (dedup_facts _ [] ∅ List.nodup_nil (fun k => by simp)).2 k]
   simp only [List.mem_nil_iff, false_or, List.mem_flatten, List.mem_map]

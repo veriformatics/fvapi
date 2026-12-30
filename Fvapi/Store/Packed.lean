@@ -29,22 +29,6 @@ def joined (first second : Bytes) : Bytes := if first.size = 0 then second else 
 def run (bytes : Bytes) (start stop : Nat) : Bytes :=
   if start = 0 ∧ bytes.size ≤ stop then bytes else bytes.extract start stop
 
-theorem joined_eq (first second : Bytes) : joined first second = first ++ second := by
-  unfold joined
-  split
-  · rename_i empty
-    rw [ByteArray.size_eq_zero_iff.mp empty, ByteArray.empty_append]
-  · rfl
-
-theorem run_eq (bytes : Bytes) (start stop : Nat) :
-    run bytes start stop = bytes.extract start stop := by
-  unfold run
-  split
-  · rename_i whole
-    obtain ⟨rfl, le⟩ := whole
-    rw [show stop = max stop bytes.size by omega, ByteArray.extract_zero_max_size]
-  · rfl
-
 /-- A borrowed run of a stored buffer: from `start` to its end. -/
 structure Tail where
   source : Bytes

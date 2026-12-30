@@ -1,4 +1,4 @@
-import Fvapi.Store.Cost
+import FvapiRef.Store.Cost
 
 /-! E-A40 slice 1a: closed object bound for the compiled `extend` charge. -/
 namespace FvapiProof.Store.Cost

@@ -1,11 +1,13 @@
 import FvapiProof.Store.AppendRoot
 
-open private Fvapi.Store.appendBlock Fvapi.Store.appendNode Fvapi.Store.leaf
-  Fvapi.Store.branch Fvapi.Store.summary from Fvapi.Store.History
+open private Fvapi.Store.appendBlock Fvapi.Store.appendNode Fvapi.Store.leaf Fvapi.Store.branch
+  Fvapi.Store.summary from Fvapi.Store.History
 
 namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
+
+variable {hash : Fvapi.Store.Hash}
 
 private def expectedBlockKind : Fvapi.Store.Stream → Fvapi.Store.Kind
   | .checkpoint _ => .indexChunk | _ => .segment
@@ -41,7 +43,7 @@ theorem headStepFromRoot (stream : Fvapi.Store.Stream) (count blocks : Nat)
     intro object member sealed
     exact shared 0 object member (by simpa only [Nat.zero_add] using sealed)
 
-theorem appendBlockExact (shape : Sha256Output32) (caller : String)
+theorem appendBlockExact (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (head : Fvapi.Store.Head) (block : Fvapi.Store.Block) (valid : head.Valid)
     (sameStream : block.stream = head.stream) (first : block.range.first = head.count + 1)
@@ -50,7 +52,7 @@ theorem appendBlockExact (shape : Sha256Output32) (caller : String)
       | .checkpoint _ => .indexChunk | _ => .segment))
     (blocksBound : head.blocks + 1 ≤ Fvapi.Store.maxNumber)
     (countBound : head.count + block.range.count ≤ Fvapi.Store.maxNumber) :
-    ∃ next, Fvapi.Store.appendBlock caller head block = .ok next ∧
+    ∃ next, Fvapi.Store.appendBlock caller hash head block = .ok next ∧
       Fvapi.Store.AppendDirectory head next [block] ∧
       next.count = head.count + block.range.count ∧ next.blocks = head.blocks + 1 := by
   rcases head with ⟨stream, count, blocks, root⟩
@@ -82,7 +84,7 @@ theorem appendBlockExact (shape : Sha256Output32) (caller : String)
     subst root count blocks
     have oneRange : Fvapi.Store.RangesExact block.range [block.range] := by
       simpa [Fvapi.Store.RangesExact, Fvapi.Store.AdjacentRanges] using blockRange
-    let proposed := Fvapi.Store.leaf caller stream [block]
+    let proposed := Fvapi.Store.leaf caller hash stream [block]
     have proposedValid : proposed.Valid := leafValid shape caller callerValid stream streamValid
       block.range [block] (by simp) (by simp) oneRange (by
         intro selected member
@@ -126,10 +128,10 @@ theorem appendBlockExact (shape : Sha256Output32) (caller : String)
         | .checkpoint _ => block.ref.kind = .indexChunk | _ => block.ref.kind = .segment) := by
       rw [oldStream]
       cases stream <;> exact kindAt
-    have fuel : old.level < 6 := by
+    have fuel : old.level < 8 := by
       have bounded := directoryLevelBound old oldRoot.1
       omega
-    obtain ⟨nextRoot, sibling, run, invariant⟩ := appendNodeExact shape caller callerValid 6 old
+    obtain ⟨nextRoot, sibling, run, invariant⟩ := appendNodeExact shape caller callerValid 8 old
       block oldRoot.1 oldStreamValid (sameStream.trans oldStream.symm) blockRange blockRef childKind
       childFirst childBlocks childCount fuel
     cases sibling with
@@ -147,9 +149,9 @@ theorem appendBlockExact (shape : Sha256Output32) (caller : String)
       have sameNext : nextRoot = old := invariant.1
       subst nextRoot
       have full : old.blocks = Fvapi.Store.blockCapacity old.level := invariant.2.1
-      have below := splitBelowFive old oldRoot.1 childBlocks full
-      have noOverflow : ¬ 5 ≤ old.level := by omega
-      let proposed := Fvapi.Store.branch caller old.stream (old.level + 1) [old, sibling]
+      have below := splitBelowTop old oldRoot.1 childBlocks full
+      have noOverflow : ¬ 7 ≤ old.level := by omega
+      let proposed := Fvapi.Store.branch caller hash old.stream (old.level + 1) [old, sibling]
       let next : Fvapi.Store.Head :=
         ⟨stream, count + block.range.count, blocks + 1, some proposed⟩
       have rootStep := splitRootInvariant shape caller callerValid old sibling block oldRoot

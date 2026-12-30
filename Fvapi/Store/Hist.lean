@@ -23,8 +23,6 @@ theorem ext' {h g : Hist α} (eq : h.newest = g.newest) : h = g := by
   | mk xs n hn => cases g with
     | mk ys m hm => subst eq; subst hn; subst hm; rfl
 
-theorem ext_iff' {h g : Hist α} : h = g ↔ h.newest = g.newest := ⟨congrArg Hist.newest, ext'⟩
-
 instance [Repr α] : Repr (Hist α) := ⟨fun h n => reprPrec h.newest n⟩
 
 instance [DecidableEq α] : DecidableEq (Hist α) := fun h g =>
@@ -62,14 +60,6 @@ instance : HAppend (Hist α) (List α) (Hist α) := ⟨pushMany⟩
 
 /-- The oldest match (`List.find?` on the chronological view), one pass, no copy. -/
 @[inline] def find? (h : Hist α) (p : α → Bool) : Option α := findScan p h.newest
-
-@[specialize] def boundaryLoop (p : α → Bool) (index found : Nat) : List α → Nat
-  | [] => found
-  | x :: xs => boundaryLoop p (index - 1) (if p x then found else index - 1) xs
-
-/-- `(toList.takeWhile p).length` without the prefix. -/
-@[inline] def prefixWhileLength (h : Hist α) (p : α → Bool) : Nat :=
-  boundaryLoop p h.length h.length h.newest
 
 /-- Chronological outputs, one cons each (24·|out|). -/
 @[inline] def map (h : Hist α) (f : α → β) : List β :=
@@ -123,15 +113,6 @@ instance : GetElem? (Hist α) Nat α (fun h i => i < h.length) where
   getElem! h i := (get? h i).get!
 
 instance : Membership α (Hist α) := ⟨fun h x => x ∈ h.newest⟩
-
-instance [DecidableEq α] (x : α) (h : Hist α) : Decidable (x ∈ h) :=
-  inferInstanceAs (Decidable (x ∈ h.newest))
-
-instance (h : Hist α) (p : α → Prop) [DecidablePred p] : Decidable (∀ x ∈ h, p x) :=
-  inferInstanceAs (Decidable (∀ x ∈ h.newest, p x))
-
-instance (h : Hist α) (p : α → Prop) [DecidablePred p] : Decidable (∃ x ∈ h, p x) :=
-  inferInstanceAs (Decidable (∃ x ∈ h.newest, p x))
 
 end Hist
 end Fvapi.Store

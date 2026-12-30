@@ -1,10 +1,10 @@
-import Fvapi.Store.CostBound
+import FvapiRef.Store.CostBound
 import FvapiProof.Store.CostGraph
 import FvapiProof.Json.Print
 import FvapiProof.Store.Formats.Bounds
 import FvapiProof.Store.CostSplit
 
-/-! E-A40 slice 2a (iv): the read bound (`Fvapi/Store/CostBound.lean`) covers the charge model.
+/-! E-A40 slice 2a (iv): the read bound (`FvapiRef/Store/CostBound.lean`) covers the charge model.
 Charges compare columnwise. Schema charges are bounded in scaled form —
 `scale · charge ≤ |canonical v| · per + scale · base` — so per-byte rates add without rounding and
 `Rate.at` rounds once. -/

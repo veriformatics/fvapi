@@ -1,4 +1,7 @@
 import Fvapi.Store.A3Overlay
+import FvapiRef.Store.Commands
+import FvapiRef.Store.GraphBy
+import FvapiRef.Store.ProposalBy
 
 /-! SW-A1 thin seam (`docs/contracts/U4A-storewalk.md` `| SW-A1 |`: "an invalid raw tuple outside
 the fast domain"): the shipped twins `issueEntryRetainedA1` (C07 through the exact tuple parse

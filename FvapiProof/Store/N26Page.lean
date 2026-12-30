@@ -7,6 +7,7 @@ import Fvapi.Store.DevTransfer
 import Fvapi.Store.DevRender
 import Fvapi.Store.ObservePage
 import FvapiProof.Store.N26Pages
+import FvapiProof.Store.N26Size
 
 /-! Store walks SW-N26b/s (c1): a page's exact frame cost from counts alone. The canonical size of
 a code-built object is the sum of its members' sizes (order-free: `Value.object` only permutes),
@@ -18,40 +19,8 @@ namespace FvapiProof.Store.N26Page
 open Fvapi.Json
 open FvapiProof.Bytes (listOf)
 
-/-- One member's printed size inside an object (key, colon, value). -/
-def memberSize (m : String × Value) : Nat := strSize m.1 + 1 + printSize m.2
-
-theorem listSize_closed : ∀ xs : List Value, listSize xs = (xs.map printSize).sum + (xs.length - 1)
-  | [] => rfl
-  | [v] => by simp [listSize]
-  | v :: w :: vs => by
-    have ih := listSize_closed (w :: vs)
-    show printSize v + 1 + listSize (w :: vs) = _
-    rw [ih]
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    omega
-
-theorem membersSize_closed : ∀ ms : List (String × Value),
-    membersSize ms = (ms.map memberSize).sum + (ms.length - 1)
-  | [] => rfl
-  | [(k, v)] => by simp [membersSize, memberSize]
-  | (k, v) :: m :: ms => by
-    have ih := membersSize_closed (m :: ms)
-    show strSize k + 1 + printSize v + 1 + membersSize (m :: ms) = _
-    rw [ih]
-    simp only [List.map_cons, List.sum_cons, List.length_cons, memberSize]
-    omega
-
-/-- A code-built object's size: braces + its members' sizes + the commas between them (any
-order: `Value.object` sorts, a permutation). -/
-theorem printSize_object (ms : List (String × Value)) :
-    printSize (Value.object ms) = 2 + (ms.map memberSize).sum + (ms.length - 1) := by
-  have perm : (Value.sortMembers ms).Perm ms := List.mergeSort_perm _ _
-  show membersSize (Value.sortMembers ms) + 2 = _
-  rw [membersSize_closed, (perm.map memberSize).sum_nat, perm.length_eq]
-  omega
-
-theorem printSize_arr (xs : List Value) : printSize (.arr xs) = listSize xs + 2 := rfl
+export FvapiProof.Json.Size (memberSize listSize_closed membersSize_closed printSize_object
+  printSize_arr)
 
 open Fvapi.Store
 
@@ -124,41 +93,13 @@ theorem pageCost_eq (page : Value) (atts : List DevProtocol.Attachment) :
   rw [pageHeader_size]
   simp only [pageHeader_printSize]
 
-theorem charSize_alpha : ∀ n < 16, charSize (FvapiSpec.Hash.hexAlphabet.getD n '?') = 1 := by
-  decide
-
-theorem foldl_charSize_sum (cs : List Char) (n : Nat) :
-    cs.foldl (fun total c => total + charSize c) n = n + (cs.map charSize).sum := by
-  induction cs generalizing n with
-  | nil => simp
-  | cons c cs ih =>
-    rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]
-    omega
-
-theorem hexChars_charSize : ∀ xs : List UInt8,
-    ((FvapiSpec.Hash.hexChars xs).map charSize).sum = 2 * xs.length
-  | [] => rfl
-  | x :: xs => by
-    have h1 := charSize_alpha (x.toNat / 16) (by have := x.toNat_lt; omega)
-    have h2 := charSize_alpha (x.toNat % 16) (Nat.mod_lt _ (by omega))
-    have ih := hexChars_charSize xs
-    simp only [FvapiSpec.Hash.hexChars, List.flatMap_cons, List.map_append, List.sum_append,
-      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.length_cons] at ih ⊢
-    rw [h1, h2]
-    omega
-
 /-- A hex rendering's printed size: two characters per byte + the quotes. -/
-theorem strSize_hex (b : ByteArray) : strSize (Fvapi.Hash.hex b) = 2 + 2 * b.size := by
-  unfold strSize
-  rw [String.foldl_eq_foldl_toList, foldl_charSize_sum, FvapiProof.Hash.hex_exact,
-    hexChars_charSize, Array.length_toList, ByteArray.size]
+theorem strSize_hex (b : ByteArray) : strSize (Fvapi.Hash.hex b) = 2 + 2 * b.size :=
+  FvapiProof.Store.N26Size.strSize_hex b
 
 theorem strSize_zeros : strSize (String.ofList (List.replicate 64 '0')) = 66 := by
-  unfold strSize
-  rw [String.foldl_eq_foldl_toList, foldl_charSize_sum, String.toList_ofList, List.map_replicate]
-  have h : charSize '0' = 1 := by decide
-  rw [h]
-  rfl
+  rw [FvapiProof.Json.Size.strSize_eq, FvapiSpec.Json.strText, String.toList_ofList]
+  decide
 
 /-- An attachment's blobs entry prints exactly as `fitPage`'s fixed-width estimate (the digest
 is 64 hex characters whatever the bytes: the E-A28 native output shape). -/

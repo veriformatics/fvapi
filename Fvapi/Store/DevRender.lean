@@ -71,33 +71,39 @@ def summary (state : State) : Value := .object [("store_id", .str state.store),
   ("last_change_seq", .int state.counters.change),
   ("catalog_revision", .int state.counters.catalog)]
 
-private def snapshot (data : CandidateData) (logical : LogicalRef) : Except RuntimeError Value :=
+private def snapshot (hash : Hash) (data : CandidateData) (logical : LogicalRef) :
+    Except RuntimeError Value :=
   let reference := data.address logical
-  match readObject sha256 (.record reference) (data.observe (objectKey (.record reference))) with
+  match readObject hash (.record reference) (data.observe (objectKey (.record reference))) with
   | .error error => .error (.object error)
   | .ok (.record _ payload) => .ok (.object [("record", refValue reference), ("payload", payload)])
   | .ok (.blob _) => .error (.object (.corrupt .graph))
 
-private def rowSnapshot (data : CandidateData) (row : Row) : Except RuntimeError Value :=
-  snapshot data (.row row.caller row.id row.revision)
+private def rowSnapshot (hash : Hash) (data : CandidateData) (row : Row) :
+    Except RuntimeError Value :=
+  snapshot hash data (.row row.caller row.id row.revision)
 
-private def optionalRow (data : CandidateData) (row : Option Row) :
+private def optionalRow (hash : Hash) (data : CandidateData) (row : Option Row) :
     Except RuntimeError (List (String × Value)) := do
   match row with
   | none => return []
-  | some row => return [("row", ← rowSnapshot data row)]
+  | some row => return [("row", ← rowSnapshot hash data row)]
 
-def commandResult (data : CandidateData) (settled : Settled) : Except RuntimeError Value := do
+def commandResult (hash : Hash) (data : CandidateData) (settled : Settled) :
+    Except RuntimeError Value := do
   match settled.result with
-  | .created row => return .object [("tag", .str "created"), ("row", ← rowSnapshot data row)]
-  | .replay row => return .object [("tag", .str "replay"), ("row", ← rowSnapshot data row)]
+  | .created row => return .object [("tag", .str "created"),
+      ("row", ← rowSnapshot hash data row)]
+  | .replay row => return .object [("tag", .str "replay"),
+      ("row", ← rowSnapshot hash data row)]
   | .answer answer row =>
-    let answer ← snapshot data (.answer answer.caller answer.id)
-    let rows ← optionalRow data row
+    let answer ← snapshot hash data (.answer answer.caller answer.id)
+    let rows ← optionalRow hash data row
     return .object ([("tag", .str "answer"), ("answer", answer)] ++ rows)
-  | .updated row => return .object [("tag", .str "updated"), ("row", ← rowSnapshot data row)]
+  | .updated row => return .object [("tag", .str "updated"),
+      ("row", ← rowSnapshot hash data row)]
   | .admitted entry row =>
-    let rows ← optionalRow data row
+    let rows ← optionalRow hash data row
     return .object ([("tag", .str "admitted"), ("entry", entryValue entry),
       ("admission", refValue (data.address (.admission entry)))] ++ rows)
   | .issued => return .object [("tag", .str "issued"),
@@ -109,8 +115,9 @@ def commandResult (data : CandidateData) (settled : Settled) : Except RuntimeErr
       ("record", refValue reference)]
   | .noop => return .object [("tag", .str "noop")]
 
-def outcome (data : CandidateData) : Except DecisionError Settled → Except RuntimeError Value
+def outcome (hash : Hash) (data : CandidateData) :
+    Except DecisionError Settled → Except RuntimeError Value
   | .error value => .ok (.object [("error", runtimeError (RuntimeError.ofDecision value))])
-  | .ok settled => (commandResult data settled).map fun result => .object [("result", result)]
+  | .ok settled => (commandResult hash data settled).map fun result => .object [("result", result)]
 
 end Fvapi.Store.DevRender

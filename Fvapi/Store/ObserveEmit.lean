@@ -30,10 +30,6 @@ structure Sourced where
 /-- The attachment's id. -/
 def Sourced.id (a : Sourced) : String := DevTransfer.hex32 a.ord
 
-/-- The frozen attachment it stands for. -/
-def Sourced.attachment (a : Sourced) : DevProtocol.Attachment :=
-  ⟨a.id, DevTransfer.partBytes (a.bytes, a.length)⟩
-
 /-- The next block of the first `n` bytes of `l`: at most `blockBytes`, + the rest of `l`. -/
 def nextBlock (l : Tail) (n : Nat) : ByteArray × Tail :=
   (l.take (min n DevProtocol.blockBytes), l.drop (min n DevProtocol.blockBytes))

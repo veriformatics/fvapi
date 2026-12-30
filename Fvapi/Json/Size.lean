@@ -5,23 +5,27 @@ import Fvapi.Json.Print
 
 namespace Fvapi.Json
 
-/-- Bytes `pushChar` appends for `c`. -/
-def charSize (c : Char) : Nat :=
-  if c = '"' then 2
-  else if c = '\\' then 2
-  else if c.val = 0x08 then 2
-  else if c.val = 0x0C then 2
-  else if c = '\n' then 2
-  else if c = '\r' then 2
-  else if c = '\t' then 2
-  else if c.val < 0x20 ∨ c.val = 0x7F then 6
-  else c.utf8Size
+/-- Bytes `pushByte` appends for `b`. -/
+@[inline] def byteSize (b : UInt8) : Nat :=
+  if !escaped b then 1
+  else if b == 0x22 || b == 0x5C || b == 0x08 || b == 0x0C || b == 0x0A || b == 0x0D ||
+    b == 0x09 then 2
+  else 6
 
-/-- Bytes `pushStr` appends for `s`, quotes included (a fold: no code-point list is built). -/
-def strSize (s : String) : Nat := s.foldl (fun total c => total + charSize c) 2
+/-- `total` + the bytes a string literal holds for the bytes of `s` from `i` on. -/
+def bytesSize (s : String) (i total : Nat) : Nat :=
+  if h : i < s.utf8ByteSize then bytesSize s (i + 1) (total + byteSize (s.getUTF8Byte ⟨i⟩ h))
+  else total
+termination_by s.utf8ByteSize - i
+
+/-- Bytes `pushStr` appends for `s`, quotes included. -/
+def strSize (s : String) : Nat := bytesSize s 0 2
+
+/-- Decimal digits of `n`. -/
+def natSize (n : Nat) : Nat := if n < 10 then 1 else natSize (n / 10) + 1
 
 /-- Bytes `pushInt` appends for `n`. -/
-def intSize (n : Int) : Nat := (if n < 0 then 1 else 0) + (Nat.toDigits 10 n.natAbs).length
+def intSize (n : Int) : Nat := (if n < 0 then 1 else 0) + natSize n.natAbs
 
 mutual
 /-- Bytes `printTo` appends for `v`. -/

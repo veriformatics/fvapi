@@ -12,8 +12,8 @@ folds names (here two names are one if their bytes are).
 
 The disk = the reviewed `Persistence`: live inodes + names, and for each file and each directory the
 versions a power loss may leave (`CrashImage`). Every change below = steps of the reviewed
-`PersistenceStep` (`FvapiProof.Store.NativeKernel`), one thing apart: `mkdir` decides here which
-inode is the store's root (E-A75), there no step does. Its selector window stays unused: a power
+`PersistenceStep` (claim `Effects`), one thing apart: `mkdir` decides here which inode is the
+store's root (E-A75), there no step does. Its selector window stays unused: a power
 loss picks one version per name, and every version since the first CURRENT binds it, so CURRENT is
 old or new, never missing (K04's qualified assumption lies in that pick). -/
 namespace FvapiSpec.StoreNative
@@ -267,6 +267,14 @@ def after (k : Kernel) (call : Call) (answer : Reply) : List Kernel :=
   | .random count, .bytes bytes => if bytes.length ≤ count then [k] else []
   | _, _ => []
 
+/-- The reviewed persistence steps, any number, one after the other. -/
+inductive Steps : Persistence → Persistence → Prop
+  | refl {p : Persistence} : Steps p p
+  | step {p q r : Persistence} : Steps p q → PersistenceStep q r → Steps p r
+
+/-- They lead from one disk to the other, but for the inode that counts as the store's root. -/
+def Did (p q : Persistence) : Prop := ∃ disk, Steps p disk ∧ q = { disk with root := q.root }
+
 /-- The operands this text speaks about: bytes of regular files alone, one lock at a time. Outside
 them a kernel may answer what `after` refuses, so a claim about every answer comes with the claim
 that each call issued is one of these. -/
@@ -340,11 +348,14 @@ def PowerLoss (k next : Kernel) : Prop :=
   ∃ image, CrashImage k.disk image ∧ Distinct image ∧
     next = { started k.disk.parent k.disk.root k.next image with honest := k.honest }
 
-/-! What a recovery owes: the reviewed `AllowedRecoveredState`, over the record of one epoch (E-A69,
-E-A71). An epoch starts at an acknowledged init or at a successful open, never at a failed one. -/
+/-! What a recovery owes: the reviewed `AllowedRecoveredState` over the record of all that was told.
+An epoch of it starts at an acknowledged init or at a successful open, never at a failed one (E-A69,
+E-A71). -/
 
-/-- The record starts with the state that the init or the open selected. -/
-def adoptedAt (base : State) : Acknowledgments := ⟨true, [base], some base, none⟩
+/-- What the epochs before acknowledged stays; the state that the init or the open selected follows.
+-/
+def adoptedAt (a : Acknowledgments) (base : State) : Acknowledgments :=
+  ⟨true, a.acknowledged ++ [base], some base, none⟩
 
 /-- A batch's publication begins. A failed one stays: its CURRENT may be on the disk. -/
 def begun (a : Acknowledgments) (next : State) : Acknowledgments := { a with inFlight := some next }

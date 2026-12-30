@@ -1,8 +1,8 @@
 import FvapiProof.Store.K2Sizes
 import FvapiProof.Store.A3Positions
 
-open private Fvapi.Store.finishLive from Fvapi.Store.Seal
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 /-! Store walks SW-A3 (A3b): the root's attempt-position sidecar is exact at genesis (empty, no
 revisions), on both startup routes (`reconstruct` builds it from the reconstructed state: K9's
@@ -11,6 +11,8 @@ extended by the batch's NEW revisions). -/
 namespace FvapiProof.Store.A3Seal
 
 open Fvapi.Store FvapiProof.Store.A3Positions
+
+variable {hash : Fvapi.Store.Hash}
 
 /-- `finishLive`'s root carries no position sidecar. -/
 theorem finishLive_positions {founder : String} {hash : Hash} {state : State}
@@ -31,13 +33,13 @@ theorem finishLive_positions {founder : String} {hash : Hash} {state : State}
   rfl
 
 theorem sealGenesisLive_positions {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) : root.positions = {} := by
+    (sealed : sealGenesisLive founder hash store now = .ok root) : root.positions = {} := by
   unfold sealGenesisLive at sealed
   exact finishLive_positions sealed
 
 /-- Genesis: no revisions, an empty sidecar. -/
 theorem genesis_positions {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) :
     PositionsExact root.positions root.state := by
   rw [sealGenesisLive_positions sealed, FvapiProof.Store.N6Seal.finishLive_state sealed]
   exact positionsExact_empty rfl
@@ -82,8 +84,8 @@ theorem startup_positions {hash : Hash} {limits : Limits} {current : Bytes}
 /-- The shipped seal = the sized seal + the extended sidecar (G4's factory rewrite). -/
 theorem sealBatchA3_eq (founder : String) (limits : Limits) (before : SealedRoot) (state : State)
     (candidate : CandidateData) (now : Nat) :
-    sealBatchA3 founder limits before state candidate now =
-      (sealBatchChunksSized founder limits before state candidate now).map fun root =>
+    sealBatchA3 founder hash limits before state candidate now =
+      (sealBatchChunksSized founder hash limits before state candidate now).map fun root =>
         { root with
           positions := before.positions.extend
             (state.revisions.drop before.state.revisions.length) } :=
@@ -92,8 +94,8 @@ theorem sealBatchA3_eq (founder : String) (limits : Limits) (before : SealedRoot
 /-- A successful shipped seal = a successful sized seal with the extended sidecar. -/
 theorem sealBatchA3_ok {founder : String} {limits : Limits} {before root : SealedRoot}
     {state : State} {candidate : CandidateData} {now : Nat}
-    (sealed : sealBatchA3 founder limits before state candidate now = .ok root) :
-    ∃ sized, sealBatchChunksSized founder limits before state candidate now = .ok sized ∧
+    (sealed : sealBatchA3 founder hash limits before state candidate now = .ok root) :
+    ∃ sized, sealBatchChunksSized founder hash limits before state candidate now = .ok sized ∧
       root = { sized with
         positions := before.positions.extend
           (state.revisions.drop before.state.revisions.length) } := by

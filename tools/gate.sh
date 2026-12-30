@@ -167,7 +167,7 @@ lean_style() { bash tools/lean-style.sh; }
 # implicit variables (probes plant both). The proofs = lean-proofs: most of the build time, read by
 # the audit shard alone.
 lean_build() {
-    lake build Fvapi FvapiLean FvapiFuzz TestsU2 TestsU3 TestsU3B fvapi \
+    lake build Fvapi FvapiRef FvapiLean FvapiFuzz TestsU2 TestsU3 TestsU3B fvapi \
         «fvapi-digest» «fvapi-tests-digest» «fvapi-tests» «fvapi-tests-u2» \
         «fvapi-tests-u3» «fvapi-tests-u3-oracle» «fvapi-tests-u3b» \
         «fvapi-tests-host» «fvapi-tests-regex» «fvapi-tests-replay»
@@ -245,7 +245,7 @@ axioms() {
     roots_built axioms &&
         lake env lean --run tools/lean/AxiomAudit.lean \
             FvapiProofs,Fvapi,FvapiLean,FvapiLean.DigestMain --tree --csimp \
-            --m1 tests/store/tierb/m1.txt Fvapi FvapiLean FvapiProof FvapiSpec FvapiSelf
+            --m1 tests/store/tierb/m1.txt Fvapi FvapiRef FvapiLean FvapiProof FvapiSpec FvapiSelf
 }
 
 # Blind U2 groups + replay binding, process ownership + ruled fault controls. A replay hashes the whole
@@ -272,6 +272,7 @@ blackbox() {
         python3 -I tests/replay/bindings.py relative || rc=1
         python3 -I tests/replay/bindings.py pin-causes || rc=1
         python3 -I tests/replay/bindings.py decline-cut || rc=1
+        python3 -I tests/replay/bindings.py limits || rc=1
         python3 -I tests/replay/ruled.py --prebuilt || rc=1
         python3 -I tests/replay/process-controls.py all --prebuilt || rc=1
         exit $rc

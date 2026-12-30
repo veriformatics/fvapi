@@ -21,7 +21,7 @@ def main():
     snapshot.mkdir()
     roots = {"lakefile.lean", "lake-manifest.json", "lean-toolchain", "Fvapi.lean", "FvapiLean.lean",
              "Main.lean"}
-    prefixes = ("Fvapi/", "FvapiLean/", "FvapiSpec/", "FvapiSelf/", "c/", "vendor/")
+    prefixes = ("Fvapi/", "FvapiRef/", "FvapiLean/", "FvapiSpec/", "FvapiSelf/", "c/", "vendor/")
     paths = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
         capture_output=True, check=True,

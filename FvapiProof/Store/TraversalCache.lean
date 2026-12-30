@@ -1,5 +1,6 @@
 import FvapiProof.Store.TraversalTotal
 import FvapiSpec.Store.Formats
+import FvapiRef.Store.Traversal
 
 namespace FvapiProof.Store.Traversal
 

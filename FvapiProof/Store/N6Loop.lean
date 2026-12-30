@@ -3,7 +3,7 @@ import FvapiProof.Store.ModelDemand
 
 open private Fvapi.Store.typedProposal Fvapi.Store.preparedLoop Fvapi.Store.preparedLoopWith
   Fvapi.Store.proposalDemand Fvapi.Store.preparedDemandLoop Fvapi.Store.preparedDemandLoopWith
-  Fvapi.Store.propose from Fvapi.Store.Apply
+  Fvapi.Store.propose from FvapiRef.Store.Apply
 
 /-! Store walks SW-N6a: the driver's indexed decision paths = the frozen ones. With exact
 committed indexes for the batch base, the checker-parameterized pure decision + batch loop over

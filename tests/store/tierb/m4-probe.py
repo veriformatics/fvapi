@@ -227,8 +227,8 @@ class Shape:
     # route (its mode changes the required symbols alone; every present allocator is probed), so the observable grade
     # is every SUB birth = 0 (suba 0 at each CHECK), a superset of the GMP/libc route.
     zero: bool = False
-    # T1 cells: close → open after the measured batch = plant (iii)'s second detector (startup's view check on the
-    # sealed root, `Startup.lean:270–277`: a wrong stored tail total = `.corrupt .graph` there).
+    # T1 cells: close → open after the measured batch = plant (iii)'s second detector (the opening's view check on
+    # the sealed root: a wrong stored tail total = `.corrupt .graph` there).
     reopen: bool = False
     pins: dict[str, str] = field(default_factory=dict)  # `iter` point → its instruction (objdump, whitespace-collapsed)
     # SW-A1 (the `predict` form per key): X → {role symbol | `iter` point: its exact (E, F − E, R − F) | (P,)};

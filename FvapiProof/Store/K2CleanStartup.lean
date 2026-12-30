@@ -10,9 +10,8 @@ import FvapiProof.Store.StartupCongruence
 partition with refs = the selected checkpoint directory's block refs. Each seeded part is the slice
 its block's chunk holds (`go_parts`); each block is a stored index-chunk leaf whose items are the
 covered index through the opened root's own bindings (`view_blocks`). -/
-open private Fvapi.Store.Startup.chunkOccupancy Fvapi.Store.Startup.view Fvapi.Store.Startup.graph
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.history Fvapi.Store.Startup.record
-  Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.sidecars from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.view Fvapi.Store.Startup.history Fvapi.Store.Startup.reconstruct
+  Fvapi.Store.Startup.sidecars from FvapiRef.Store.Startup
 
 namespace FvapiProof.Store.K2CleanStartup
 
@@ -78,7 +77,7 @@ theorem view_blocks {limits : Limits} {state : State} {data : CandidateData} {wo
       ∀ b ∈ seedBlocks state world kind v, b.ref.kind = .indexChunk ∧
         blockStored world (.checkpoint kind) b = true ∧
           ∃ (r : RecordRef .historyNode) (d : Directory),
-            directoryAt? 6 world (.checkpoint kind) r = some d ∧ b ∈ d.flatten := by
+            directoryAt? 8 world (.checkpoint kind) r = some d ∧ b ∈ d.flatten := by
   unfold Fvapi.Store.Startup.view at ran
   obtain ⟨-, ran⟩ := FvapiProof.Store.StartupSound.guard_ok ran
   cases checkpointAt : member value "checkpoint" with
@@ -115,7 +114,7 @@ theorem view_blocks {limits : Limits} {state : State} {data : CandidateData} {wo
     · rw [rootIs] at itemsEq ⊢
       simp only [Option.toList_some, List.flatMap_cons, List.flatMap_nil, List.append_nil]
         at itemsEq ⊢
-      have blocks := directoryAt_blocks 6 world (.checkpoint kind) r d dirAt
+      have blocks := directoryAt_blocks 8 world (.checkpoint kind) r d dirAt
       refine ⟨itemsEq, fun b member => ⟨?_, (blocks b member).1, r, d, dirAt, member⟩⟩
       obtain ⟨w, parsed⟩ := (blocks b member).2
       exact leafBlock_checkpoint parsed
@@ -662,9 +661,9 @@ theorem leaf_edge {payload v : Fvapi.Json.Value} {stream : Stream} {block : Bloc
     rw [childrenAt] at inside
     cases c with
     | arr cs =>
-      have childDen : Denotes (.array 1 1024 edgeSchema) (.arr cs) :=
+      have childDen : Denotes (.array 1 128 edgeSchema) (.arr cs) :=
         p_field_denotes (name := "children") (needed := true)
-          (schema := .array 1 1024 edgeSchema) shape
+          (schema := .array 1 128 edgeSchema) shape
           (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
             (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
               (List.mem_cons_of_mem _ (List.mem_singleton_self _))))))))
@@ -842,7 +841,7 @@ theorem edge_read {hash : Hash} {observe : ObjectObservations} {root : ObjectRef
           (by rw [sameObserve]; unfold cacheSource; rw [hc]) read edge (edges ▸ inside)
         exact ⟨child, childRead⟩
 
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup in
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup in
 /-- `reconstruct`'s passed meaning + structural-caller guards over its returned state + data. -/
 theorem reconstruct_guards {hash : Hash} {limits : Limits} {current generation : Fvapi.Json.Value}
     {root : AnyRecordRef} {cache : ReadCache} {selected : List ObjectKey} {sealed : SealedRoot}
@@ -956,7 +955,7 @@ theorem startup_clean {hash : Hash} {limits : Limits} {current : Bytes}
     rw [observeEq]
     exact bytesAt
   obtain ⟨node, payloadN, nodeKind, nodeFound, -, edgeIn⟩ :=
-    directoryAt_edges 6 (cacheWorld cache) (.checkpoint kind) dirRef d dirAt b inDir
+    directoryAt_edges 8 (cacheWorld cache) (.checkpoint kind) dirRef d dirAt b inDir
   obtain ⟨child, readOk⟩ := edge_read visited observeEq nodeKind nodeFound edgeIn
   rw [held] at readOk
   have validRef : (ObjectRef.record b.ref).Valid :=

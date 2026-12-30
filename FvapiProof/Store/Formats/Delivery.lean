@@ -5,6 +5,20 @@ namespace FvapiProof.Store.Formats
 
 open FvapiSpec.Store.Formats FvapiSpec.Store FvapiSpec.StoreModel Fvapi.Json
 
+theorem offers_unnamed_exact (payload archive : Value) :
+    Fvapi.Store.offersUnnamed payload archive = true ↔ member payload "answer" = none ∧
+      ∃ certificate, field payload "offered" = .arr [archive, certificate] := by
+  unfold Fvapi.Store.offersUnnamed
+  rw [Bool.and_eq_true, Option.isNone_iff_eq_none, member_equal, field_equal]
+  refine and_congr Iff.rfl ?_
+  split
+  · next first second same =>
+    rw [same]
+    simp [eq_comm]
+  · next other =>
+    simp only [Bool.false_eq_true, false_iff, not_exists]
+    exact fun certificate same => other _ _ same
+
 theorem delivery_binding_exact (state : Fvapi.Store.State) (world : Fvapi.Store.World)
     (payload : Value) : Fvapi.Store.deliveryBinding state world payload = true ↔
       ∃ entry ∈ (toState state).entries,
@@ -15,6 +29,9 @@ theorem delivery_binding_exact (state : Fvapi.Store.State) (world : Fvapi.Store.
             (Convert.world world).recordAt answerRef = some answer →
               textAt (field (field answer "result") "verification") "status" ≠
                 "kernel_certificate") ∨
+         (member payload "answer" = none ∧
+          ∃ certificate, field payload "offered" =
+            .arr [field entry.payload "archive", certificate]) ∨
          ∃ answerRef answer, member payload "answer" = some answerRef ∧
           (Convert.world world).recordAt answerRef = some answer ∧
           field (field answer "result") "entry" = field payload "entry" ∧
@@ -23,7 +40,8 @@ theorem delivery_binding_exact (state : Fvapi.Store.State) (world : Fvapi.Store.
           field payload "offered" = .arr [field entry.payload "archive",
             field (field (field answer "result") "verification") "certificate"]) := by
   rw [entries_exists_exact]
-  simp only [Fvapi.Store.deliveryBinding, FvapiProof.Store.Hist.any_eq,
+  simp only [Fvapi.Store.deliveryBinding, Fvapi.Store.receiptBinds, offers_unnamed_exact,
+    FvapiProof.Store.Hist.any_eq,
     List.any_eq_true, FvapiProof.Store.Hist.mem_toList, Bool.and_eq_true,
     Bool.or_eq_true, decide_eq_true_eq, option_all_exact, option_any_exact,
     record_check_exact, toEntry, entry_value_exact, field_equal, text_equal, member_equal,
@@ -33,6 +51,7 @@ theorem delivery_binding_exact (state : Fvapi.Store.State) (world : Fvapi.Store.
   apply and_congr Iff.rfl
   apply and_congr Iff.rfl
   apply and_congr Iff.rfl
+  apply or_congr Iff.rfl
   apply or_congr Iff.rfl
   constructor
   · rintro ⟨reference, present, answer, stored, selected, status, offered⟩
@@ -70,7 +89,6 @@ theorem delivery_answer_exact (state : Fvapi.Store.State)
            ∃ entry, entryAt (toState state) identity = some entry ∧
              (match verification with
               | .certificate ref =>
-                  field payload "answer" = refValue (model (.answer expected.caller expected.id)) ∧
                   field payload "offered" = .arr [field entry.payload "archive", blobValue ref]
               | _ => field payload "offered" = .arr [field entry.payload "archive"])) := by
   have answerAt (caller id : String) : model (.answer caller id) =
@@ -141,6 +159,32 @@ theorem bool_if_true_exact (guard : Prop) [Decidable guard] (value : Bool) :
 @[simp] theorem answer_id_exact (answer : Fvapi.Store.Answer) :
     (toAnswer answer).id = answer.id := rfl
 
+theorem answer_rooted_exact (event : Fvapi.Store.Event) (receipt : Value) :
+    Fvapi.Store.answerRooted event.roots receipt = true ↔ AnswerRooted (toEvent event) receipt := by
+  unfold Fvapi.Store.answerRooted AnswerRooted
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, List.any_eq_true]
+  constructor
+  · rintro ((other | named) | ⟨root, inside, answers⟩) two absent
+    · exact absurd two other
+    · change (member receipt "answer").isSome = true at named
+      rw [absent] at named
+      cases named
+    · cases root with
+      | answer caller id => exact ⟨caller, id, (logical_mem_expected _ _).mpr inside⟩
+      | _ => cases answers
+  · intro rule
+    by_cases two : (arrayAt receipt "offered").length = 2
+    · cases found : member receipt "answer" with
+      | some value =>
+        refine .inl (.inr ?_)
+        change (member receipt "answer").isSome = true
+        rw [found]
+        rfl
+      | none =>
+        obtain ⟨caller, id, inside⟩ := rule two found
+        exact .inr ⟨.answer caller id, (logical_mem_expected _ _).mp inside, rfl⟩
+    · exact .inl (.inl two)
+
 theorem delivery_events_exact (state : Fvapi.Store.State)
     (production : Fvapi.Store.AddressMap) (model : AddressMap)
     (mapping : ∀ logical, model (toLogicalRef logical) = Convert.record (production logical)) :
@@ -156,16 +200,16 @@ theorem delivery_events_exact (state : Fvapi.Store.State)
     Bool.and_eq_true, bool_if_true_exact, decide_eq_true_eq, chron_eq, toState,
     forall_mem_map_exact, toEvent,
     logical_mem_expected, fromLogicalRef, audit_ordinal_exact, answer_caller_exact,
-    answer_id_exact, auditAt, ref_value_exact, field_equal]
+    answer_id_exact, auditAt, ref_value_exact, field_equal, answer_rooted_exact, and_assoc]
   constructor
   · intro valid event eventAt delivery deliveryAt active
-    obtain ⟨audits, paired⟩ := valid event eventAt delivery deliveryAt active
-    refine ⟨audits, ?_⟩
+    obtain ⟨rooted, audits, paired⟩ := valid event eventAt delivery deliveryAt active
+    refine ⟨rooted, audits, ?_⟩
     intro answer found selected
     exact (answers delivery.2 answer).mp (paired answer found selected)
   · intro valid event eventAt delivery deliveryAt active
-    obtain ⟨audits, paired⟩ := valid event eventAt delivery deliveryAt active
-    refine ⟨audits, ?_⟩
+    obtain ⟨rooted, audits, paired⟩ := valid event eventAt delivery deliveryAt active
+    refine ⟨rooted, audits, ?_⟩
     intro answer found selected
     exact (answers delivery.2 answer).mpr (paired answer found selected)
 

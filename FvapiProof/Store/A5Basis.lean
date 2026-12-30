@@ -2,10 +2,9 @@ import FvapiProof.Store.A2Points
 import FvapiProof.Store.HistModel
 import Fvapi.Store.BasisIndex
 
-open private Fvapi.Store.typedProposal Fvapi.Store.preparedLoop Fvapi.Store.finalizeOutcomes
-  from Fvapi.Store.Apply
-open private Fvapi.Store.finishLive from Fvapi.Store.Seal
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+open private Fvapi.Store.typedProposal Fvapi.Store.preparedLoop from FvapiRef.Store.Apply
+
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 /-! Store walks SW-A5 (`docs/contracts/U4A-storewalk.md` `| SW-A5 |`): the basis guard's live twin
 `basisInvalidA5` = the frozen `basisInvalid` on every serial prestate of an exact root.
@@ -19,6 +18,8 @@ over a batch (`SealShape`: the base itself, or one NEW nonempty group at base ge
 namespace FvapiProof.Store.A5Basis
 
 open Fvapi.Store FvapiProof.Store.N6Index FvapiProof.Store.N6Loop FvapiProof.Store.K7Step
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### Lists -/
 
@@ -977,7 +978,7 @@ theorem finishLive_basis {founder : String} {hash : Hash} {state : State}
 
 /-- Genesis: no authority, generation 0, the empty index. -/
 theorem genesis_basis {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) :
     BasisExact root.basisIdx root.state := by
   have empty : root.basisIdx = {} := by
     unfold sealGenesisLive at sealed

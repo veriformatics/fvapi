@@ -1,11 +1,11 @@
 import FvapiProof.Store.CostRegion
 import FvapiProof.Store.CostRoots
 import FvapiProof.Store.CostCarry
-import Fvapi.Store.CostFrame
+import FvapiRef.Store.CostFrame
 
-/-! E-A40 v2.1 C8a-1 (`Fvapi/Store/CostFrame.lean`): frame bounds over C4's run model (arithmetic,
-no native claim). (T1) `exit_le`: an early exit + its response ≤ the full path + the largest
-response; (T2) `frame_le` + `frame_stop_le`: every point of a frame run — entry, run points,
+/-! E-A40 v2.1 C8a-1 (`FvapiRef/Store/CostFrame.lean`): frame bounds over C4's run model
+(arithmetic, no native claim). (T1) `exit_le`: an early exit + its response ≤ the full path + the
+largest response; (T2) `frame_le` + `frame_stop_le`: every point of a frame run — entry, run points,
 exit — along a prefix of a full path + one response, a full path, or a stop inside a phase ≤
 `frameBound`; (T3) closed forms with C1's r values: a max over phases exactly where a C1 row
 releases, sums where retention stays; (T4) `loop_le`: the model drain's loop under the hypothesis
@@ -497,7 +497,7 @@ def drainHeader (commands : List Value) : Value :=
 /-- T7: μ's queue form (`drain_carry_le_queue`) at the drain's own synthesized header. -/
 theorem drain_carry (selected : List ObjectKey) (D : ObjectObservations)
     (tickets : List (Bool × List ObjectKey × ObjectObservations × Value × Value × Nat))
-    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes (DevBudget.admissionResident t.1 t.2.1)
+    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes sha256 (DevBudget.admissionResident t.1 t.2.1)
       t.2.2.1 ⟨t.2.2.2.1, []⟩ t.2.2.2.2.1 = some t.2.2.2.2.2)
     (hagree : ∀ t ∈ tickets, Agree D t.2.2.1)
     (hhead : ∀ t ∈ tickets, t.1 = false → t.2.1 = selected)

@@ -1,5 +1,5 @@
 import Fvapi.Store.Views
-import Fvapi.Store.Objects
+import Fvapi.Store.NodeText
 
 /-! P18–P20: bounded append directory, independent summaries + selected subtree sharing. -/
 namespace Fvapi.Store
@@ -10,11 +10,6 @@ inductive Stream where
   | evidence (entry : EntryId)
   | checkpoint (index : IndexKind)
   deriving Repr, DecidableEq
-
-def Stream.Valid : Stream → Prop
-  | .attempts caller row => ScalarDenotes .token (.str caller) ∧ Hex 32 row
-  | .evidence entry => entryIdValid entry
-  | _ => True
 
 structure Range where
   first : Nat
@@ -28,13 +23,6 @@ def Range.Valid (r : Range) : Prop := 0 < r.first ∧ r.first ≤ r.last ∧
 instance historyRangeValidDecidable (range : Range) : Decidable range.Valid := by
   unfold Range.Valid
   infer_instance
-
-structure Segment where
-  stream : Stream
-  range : Range
-  items : List AnyRecordRef
-  ref : AnyRecordRef
-  deriving Repr, DecidableEq
 
 /-- Authority items are effects; its physical descriptor uses the same range/count interface. -/
 structure Block where
@@ -78,36 +66,7 @@ def RangesExact (parent : Range) (children : List Range) : Prop :=
   (children.getLast?.map Range.last) = some parent.last ∧
   (children.map Range.count).sum = parent.count ∧ AdjacentRanges children
 
-def blockCapacity (level : Nat) : Nat := 1024 ^ (level + 1)
-
-/-- Every non-rightmost child is full; rightmost shape is checked recursively. -/
-def PackedChildren (children : List Directory) : Prop :=
-  ∀ child ∈ children.dropLast, child.blocks = blockCapacity child.level
-
-inductive Directory.Valid : Directory → Prop
-  | leaf {ref : RecordRef .historyNode} {stream : Stream} {summary : Range} {blocks : List Block} :
-      ref.erase.Valid → 0 < blocks.length → blocks.length ≤ 1024 →
-      RangesExact summary (blocks.map Block.range) →
-      (∀ block ∈ blocks, block.stream = stream ∧ block.ref.Valid ∧
-        (match stream with
-         | .checkpoint _ => block.ref.kind = .indexChunk
-         | _ => block.ref.kind = .segment)) →
-      Directory.Valid (.leaf ref stream summary blocks)
-  | branch {ref : RecordRef .historyNode} {stream : Stream} {summary : Range}
-      {level blocks : Nat} {children : List Directory} :
-      ref.erase.Valid → 0 < level → level ≤ 5 →
-      0 < children.length → children.length ≤ 1024 →
-      (∀ child ∈ children, Directory.Valid child) →
-      (∀ child ∈ children, child.stream = stream ∧ child.level + 1 = level) →
-      RangesExact summary (children.map Directory.range) →
-      blocks = (children.map Directory.blocks).sum → PackedChildren children →
-      blocks ≤ blockCapacity level →
-      Directory.Valid (.branch ref stream summary level blocks children)
-
-def Directory.RootValid (d : Directory) : Prop := d.Valid ∧
-  d.range.first = 1 ∧ d.blocks ≤ maxNumber ∧
-  (d.level = 0 ∨ 1024 ^ d.level < d.blocks) ∧
-  (match d with | .branch _ _ _ _ _ children => 2 ≤ children.length | _ => True)
+def blockCapacity (level : Nat) : Nat := 128 ^ (level + 1)
 
 structure Head where
   stream : Stream
@@ -116,121 +75,71 @@ structure Head where
   root : Option Directory
   deriving Repr
 
-def Head.Valid (h : Head) : Prop := h.stream.Valid ∧
-  ((h.root = none ∧ h.count = 0 ∧ h.blocks = 0) ∨
-    ∃ d, h.root = some d ∧ d.RootValid ∧ d.stream = h.stream ∧
-      h.count = d.range.count ∧ h.blocks = d.blocks)
+def entryValue (r : EntryId) : Fvapi.Json.Value :=
+  jsonObject [("id", .str r.id), ("revision", .int r.revision)]
 
-/-- Block-ordinal ranges of selected directory objects, separate from item ranges. -/
-def directoryObjects (offset : Nat) : Directory → List (Nat × Nat × RecordRef .historyNode)
-  | .leaf ref _ _ blocks => [(offset, offset + blocks.length, ref)]
-  | .branch ref _ _ _ blocks children =>
-      (offset, offset + blocks, ref) ::
-        (children.foldl (fun (acc : Nat × List (Nat × Nat × RecordRef .historyNode)) child =>
-          (acc.1 + child.blocks, acc.2 ++ directoryObjects acc.1 child)) (offset, [])).2
+def indexName : IndexKind → String
+  | .entries => "entries" | .entryHeads => "entry-heads" | .spec => "spec"
+  | .digest => "digest" | .subject => "subject" | .rows => "rows"
+  | .openMiss => "open-miss" | .idempotency => "idempotency"
 
-def SpineShared (old new : Directory) : Prop :=
-  ∀ object ∈ directoryObjects 0 old, object.2.1 < old.blocks →
-    object ∈ directoryObjects 0 new
-
-/-- Append affects the last path; full left subtrees keep their exact references. -/
-def AppendDirectory (old new : Head) (added : List Block) : Prop :=
-  old.Valid ∧ new.Valid ∧ old.stream = new.stream ∧
-  (old.root.toList.flatMap Directory.flatten) ++ added =
-    new.root.toList.flatMap Directory.flatten ∧
-  (∀ a ∈ added, a.stream = old.stream) ∧
-  (∀ before ∈ old.root, ∀ after ∈ new.root, SpineShared before after)
-
-inductive Seek (position : Nat) : Directory → List (RecordRef .historyNode) → Block → Prop
-  | leaf {ref : RecordRef .historyNode} {stream : Stream} {summary : Range}
-      {blocks : List Block} {block : Block} : block ∈ blocks →
-      block.range.first ≤ position → position ≤ block.range.last →
-      Seek position (.leaf ref stream summary blocks) [ref] block
-  | branch {ref : RecordRef .historyNode} {stream : Stream} {summary : Range}
-      {level blocks : Nat} {children : List Directory} {child : Directory}
-      {path : List (RecordRef .historyNode)} {block : Block} :
-      child ∈ children → child.range.first ≤ position → position ≤ child.range.last →
-      Seek position child path block →
-      Seek position (.branch ref stream summary level blocks children) (ref :: path) block
-
-/-- Exact requested ordinal intersection, then emitted-record/byte costs remain separate. -/
-def RangeBlocks (d : Directory) (first last : Nat) (blocks : List Block) : Prop :=
-  blocks = d.flatten.filter (fun b => decide (b.range.first ≤ last ∧ first ≤ b.range.last))
-
-private def seekNode : Nat → Directory → Nat →
-    Option (List (RecordRef .historyNode) × Block)
-  | 0, _, _ => none
-  | _ + 1, .leaf ref _ _ blocks, position =>
-    (blocks.find? fun block => block.range.first ≤ position && position ≤ block.range.last).map
-      (fun block => ([ref], block))
-  | fuel + 1, .branch ref _ _ _ _ children, position =>
-    (children.find? fun child =>
-      child.range.first ≤ position && position ≤ child.range.last).bind fun child =>
-        (seekNode fuel child position).map fun (path, block) => (ref :: path, block)
-
-def seek (directory : Directory) (position : Nat) :
-    Option (List (RecordRef .historyNode) × Block) :=
-  seekNode (directory.level + 1) directory position
-
-def rangeValue (range : Range) (blocks : Nat) (ref : AnyRecordRef) : Fvapi.Json.Value :=
-  jsonObject [("first", .int range.first), ("last", .int range.last),
-    ("count", .int range.count), ("blocks", .int blocks), ("object", refValue ref)]
-
-private def streamValue : Stream → Fvapi.Json.Value
+def streamValue : Stream → Fvapi.Json.Value
   | .authority => jsonObject [("name", .str "authority")]
   | .requests => jsonObject [("name", .str "requests")]
   | .answers => jsonObject [("name", .str "answers")]
   | .changes => jsonObject [("name", .str "changes")]
   | .attempts caller row => jsonObject [("name", .str "attempts"),
       ("caller_id", .str caller), ("row", .str row)]
-  | .evidence entry => jsonObject [("name", .str "evidence"),
-      ("entry", jsonObject [("id", .str entry.id), ("revision", .int entry.revision)])]
-  | .checkpoint kind => jsonObject [("name", .str "checkpoint"), ("index", .str (match kind with
-      | .entries => "entries" | .entryHeads => "entry-heads" | .spec => "spec"
-      | .digest => "digest" | .subject => "subject" | .rows => "rows"
-      | .openMiss => "open-miss" | .idempotency => "idempotency"))]
+  | .evidence entry => jsonObject [("name", .str "evidence"), ("entry", entryValue entry)]
+  | .checkpoint index => jsonObject [("name", .str "checkpoint"), ("index", .str (indexName index))]
 
 private def summary (ranges : List Range) : Range :=
   ⟨(ranges.head?.map Range.first).getD 0, (ranges.getLast?.map Range.last).getD 0,
     (ranges.map Range.count).sum⟩
 
-private def nodeRef (caller : String) (stream : Stream) (range : Range)
-    (level blocks : Nat) (children : List Fvapi.Json.Value) : RecordRef .historyNode :=
-  let bytes := encodeRecord .historyNode (jsonObject [("caller_id", .str caller),
-    ("stream", streamValue stream), ("level", .int level), ("first", .int range.first),
-    ("last", .int range.last), ("count", .int range.count), ("blocks", .int blocks),
-    ("children", .arr children)])
-  ⟨sha256 bytes, bytes.size⟩
+private def rangeEdge (range : Range) (blocks : Nat) (ref : AnyRecordRef) : NodeEdge :=
+  ⟨range.first, range.last, range.count, blocks, ref⟩
 
-private def leaf (caller : String) (stream : Stream) (blocks : List Block) : Directory :=
+private def rangeText (caller : String) (stream : Stream) (range : Range) (level blocks : Nat)
+    (edges : List NodeEdge) : Bytes :=
+  nodeText caller (streamValue stream) level range.first range.last range.count blocks edges
+
+private def nodeRef (caller : String) (hash : Hash) (stream : Stream) (range : Range)
+    (level blocks : Nat) (edges : List NodeEdge) : RecordRef .historyNode :=
+  let bytes := rangeText caller stream range level blocks edges
+  ⟨hash bytes, bytes.size⟩
+
+private def leaf (caller : String) (hash : Hash) (stream : Stream) (blocks : List Block) :
+    Directory :=
   let range := summary (blocks.map Block.range)
-  .leaf (nodeRef caller stream range 0 blocks.length
-    (blocks.map fun block => rangeValue block.range 1 block.ref)) stream range blocks
+  .leaf (nodeRef caller hash stream range 0 blocks.length
+    (blocks.map fun block => rangeEdge block.range 1 block.ref)) stream range blocks
 
-private def branch (caller : String) (stream : Stream) (level : Nat)
+private def branch (caller : String) (hash : Hash) (stream : Stream) (level : Nat)
     (children : List Directory) : Directory :=
   let range := summary (children.map Directory.range)
   let blocks := (children.map Directory.blocks).sum
-  .branch (nodeRef caller stream range level blocks (children.map fun child =>
-    rangeValue child.range child.blocks child.ref.erase)) stream range level blocks children
+  .branch (nodeRef caller hash stream range level blocks (children.map fun child =>
+    rangeEdge child.range child.blocks child.ref.erase)) stream range level blocks children
 
-private def appendNode (caller : String) : Nat → Directory → Block →
+private def appendNode (caller : String) (hash : Hash) : Nat → Directory → Block →
     Except Error (Directory × Option Directory)
   | 0, _, _ => .error .invalid
   | _ + 1, old@(.leaf _ stream _ blocks), block =>
-    if blocks.length < 1024 then .ok (leaf caller stream (blocks ++ [block]), none)
-    else .ok (old, some (leaf caller stream [block]))
+    if blocks.length < 128 then .ok (leaf caller hash stream (blocks ++ [block]), none)
+    else .ok (old, some (leaf caller hash stream [block]))
   | fuel + 1, old@(.branch _ stream _ level _ children), block => do
     let last ← require children.getLast?
-    let (last, sibling) ← appendNode caller fuel last block
+    let (last, sibling) ← appendNode caller hash fuel last block
     match sibling with
-    | none => return (branch caller stream level (children.dropLast ++ [last]), none)
+    | none => return (branch caller hash stream level (children.dropLast ++ [last]), none)
     | some sibling =>
-      if children.length < 1024 then
-        return (branch caller stream level (children.dropLast ++ [last, sibling]), none)
-      else return (old, some (branch caller stream level [sibling]))
+      if children.length < 128 then
+        return (branch caller hash stream level (children.dropLast ++ [last, sibling]), none)
+      else return (old, some (branch caller hash stream level [sibling]))
 
-private def appendBlock (caller : String) (head : Head) (block : Block) : Except Error Head := do
+private def appendBlock (caller : String) (hash : Hash) (head : Head) (block : Block) :
+    Except Error Head := do
   if block.stream ≠ head.stream ∨ block.range.first ≠ head.count + 1 ∨
       ¬ block.range.Valid ∨ ¬ block.ref.Valid ∨
       block.ref.kind ≠ (match head.stream with
@@ -238,35 +147,125 @@ private def appendBlock (caller : String) (head : Head) (block : Block) : Except
       maxNumber < head.blocks + 1 ∨ maxNumber < head.count + block.range.count then
     throw .invalid
   let root ← match head.root with
-    | none => pure (leaf caller head.stream [block])
+    | none => pure (leaf caller hash head.stream [block])
     | some old => do
-      let (next, sibling) ← appendNode caller 6 old block
+      let (next, sibling) ← appendNode caller hash 8 old block
       match sibling with
       | none => pure next
       | some sibling =>
-        if 5 ≤ old.level then throw .invalid
-        pure (branch caller head.stream (old.level + 1) [next, sibling])
+        if 7 ≤ old.level then throw .invalid
+        pure (branch caller hash head.stream (old.level + 1) [next, sibling])
   return ⟨head.stream, head.count + block.range.count, head.blocks + 1, some root⟩
 
 /-- The unchanged left subtrees keep their exact old references; only the right spine is rebuilt. -/
-def appendDirectory (caller : String) (old : Head) (added : List Block) : Except Error Head :=
-  added.foldlM (appendBlock caller) old
+def appendDirectory (caller : String) (hash : Hash) (old : Head) (added : List Block) :
+    Except Error Head :=
+  added.foldlM (appendBlock caller hash) old
 
-/-- Consecutive groups of 1,024 (the last may be shorter); `fuel` = the list length suffices. -/
-private def groups1024 {α : Type} : Nat → List α → List (List α)
+/-! The same append with each new node's text beside it, so that the writer neither prints nor
+hashes the node again and the live set takes its references from here. -/
+
+/-- A node that an append has made: its reference, its text, its children's references + the old
+node whose place it takes (none = a new sibling or a new root). -/
+structure NodeWrite where
+  ref : AnyRecordRef
+  bytes : Bytes
+  edges : List ObjectRef
+  old : Option AnyRecordRef
+
+/-- `leaf` + its text. -/
+private def leafWrite (caller : String) (hash : Hash) (stream : Stream) (blocks : List Block)
+    (old : Option AnyRecordRef) : Directory × NodeWrite :=
+  let range := summary (blocks.map Block.range)
+  let bytes := rangeText caller stream range 0 blocks.length
+    (blocks.map fun block => rangeEdge block.range 1 block.ref)
+  let ref : RecordRef .historyNode := ⟨hash bytes, bytes.size⟩
+  (.leaf ref stream range blocks,
+    ⟨ref.erase, bytes, blocks.map fun block => .record block.ref, old⟩)
+
+/-- `branch` + its text, over the children `kept` of an old node, then those that the append `made`.
+A kept child is full (`PackedChildren`): the level tells how many blocks it holds. A leaf counts its
+own list, which would walk every block of the stream at each commit. -/
+private def branchWrite (caller : String) (hash : Hash) (stream : Stream) (level : Nat)
+    (kept made : List Directory) (old : Option AnyRecordRef) : Directory × NodeWrite :=
+  let children := kept ++ made
+  let range := summary (children.map Directory.range)
+  let full := blockCapacity (level - 1)
+  let blocks := kept.length * full + (made.map Directory.blocks).sum
+  let bytes := rangeText caller stream range level blocks
+    (kept.map (fun child => rangeEdge child.range full child.ref.erase) ++
+      made.map fun child => rangeEdge child.range child.blocks child.ref.erase)
+  let ref : RecordRef .historyNode := ⟨hash bytes, bytes.size⟩
+  (.branch ref stream range level blocks children,
+    ⟨ref.erase, bytes, children.map fun child => .record child.ref.erase, old⟩)
+
+/-- `appendNode` + the nodes it made, children before parents. -/
+private def renewNode (caller : String) (hash : Hash) : Nat → Directory → Block →
+    Except Error (Directory × Option Directory × List NodeWrite)
+  | 0, _, _ => .error .invalid
+  | _ + 1, old@(.leaf ref stream _ blocks), block =>
+    if blocks.length < 128 then
+      let (next, write) := leafWrite caller hash stream (blocks ++ [block]) (some ref.erase)
+      .ok (next, none, [write])
+    else
+      let (next, write) := leafWrite caller hash stream [block] none
+      .ok (old, some next, [write])
+  | fuel + 1, old@(.branch ref stream _ level _ children), block => do
+    let last ← require children.getLast?
+    let (last, sibling, writes) ← renewNode caller hash fuel last block
+    match sibling with
+    | none =>
+      let (next, write) := branchWrite caller hash stream level children.dropLast [last]
+        (some ref.erase)
+      return (next, none, writes ++ [write])
+    | some sibling =>
+      if children.length < 128 then
+        let (next, write) := branchWrite caller hash stream level children.dropLast
+          [last, sibling] (some ref.erase)
+        return (next, none, writes ++ [write])
+      else
+        let (next, write) := branchWrite caller hash stream level [] [sibling] none
+        return (old, some next, writes ++ [write])
+
+/-- `appendDirectory` of one block + the nodes it made, children before parents. -/
+def renewDirectory (caller : String) (hash : Hash) (head : Head) (block : Block) :
+    Except Error (Head × List NodeWrite) := do
+  if block.stream ≠ head.stream ∨ block.range.first ≠ head.count + 1 ∨
+      ¬ block.range.Valid ∨ ¬ block.ref.Valid ∨
+      block.ref.kind ≠ (match head.stream with
+        | .checkpoint _ => .indexChunk | _ => .segment) ∨
+      maxNumber < head.blocks + 1 ∨ maxNumber < head.count + block.range.count then
+    throw .invalid
+  let (root, writes) ← match head.root with
+    | none =>
+      let (next, write) := leafWrite caller hash head.stream [block] none
+      pure (next, [write])
+    | some old => do
+      let (next, sibling, writes) ← renewNode caller hash 8 old block
+      match sibling with
+      | none => pure (next, writes)
+      | some sibling =>
+        if 7 ≤ old.level then throw .invalid
+        let (next, write) := branchWrite caller hash head.stream (old.level + 1) []
+          [next, sibling] none
+        pure (next, writes ++ [write])
+  return (⟨head.stream, head.count + block.range.count, head.blocks + 1, some root⟩, writes)
+
+/-- Consecutive groups of 128 (the last may be shorter); `fuel` = the list length suffices. -/
+private def nodeGroups {α : Type} : Nat → List α → List (List α)
   | 0, _ => []
   | _ + 1, [] => []
-  | fuel + 1, values => values.take 1024 :: groups1024 fuel (values.drop 1024)
+  | fuel + 1, values => values.take 128 :: nodeGroups fuel (values.drop 128)
 
-/-- One branch level per pass over the nodes of `level` until a single root remains (six levels
+/-- One branch level per pass over the nodes of `level` until a single root remains (eight levels
 cover every head within `maxNumber` blocks). -/
-private def buildLevels (caller : String) (stream : Stream) :
+private def buildLevels (caller : String) (hash : Hash) (stream : Stream) :
     Nat → Nat → List Directory → Option Directory
   | _, _, [] => none
   | _, _, [node] => some node
   | 0, _, _ => none
-  | fuel + 1, level, nodes => buildLevels caller stream fuel (level + 1)
-      ((groups1024 nodes.length nodes).map (branch caller stream (level + 1)))
+  | fuel + 1, level, nodes => buildLevels caller hash stream fuel (level + 1)
+      ((nodeGroups nodes.length nodes).map (branch caller hash stream (level + 1)))
 
 /-- `appendBlock`'s guard for `block` after `count` items in `total` blocks. -/
 private def blockFits (stream : Stream) (count total : Nat) (block : Block) : Prop :=
@@ -289,16 +288,16 @@ private def guardBlocks (stream : Stream) : Nat → Nat → List Block → Excep
       guardBlocks stream (count + block.range.count) (total + 1) rest
     else .error .invalid
 
-/-- Store walks SW-K2: the packed directory over `blocks` built once, bottom-up (leaves of 1,024
-blocks, then 1,024 children per branch), each node constructed once = `appendDirectory caller
+/-- Store walks SW-K2: the packed directory over `blocks` built once, bottom-up (leaves of 128
+blocks, then 128 children per branch), each node constructed once = `appendDirectory caller hash
 ⟨stream, 0, 0, none⟩ blocks` (`FvapiProof.Store.K2Directory`), incl. `appendBlock`'s guards over
 the running counts. -/
-def buildDirectory (caller : String) (stream : Stream) (blocks : List Block) :
+def buildDirectory (caller : String) (hash : Hash) (stream : Stream) (blocks : List Block) :
     Except Error Head := do
   let (count, total) ← guardBlocks stream 0 0 blocks
-  match buildLevels caller stream 6 0
-      ((groups1024 blocks.length blocks).map (leaf caller stream)) with
+  match buildLevels caller hash stream 8 0
+      ((nodeGroups blocks.length blocks).map (leaf caller hash stream)) with
   | none => return ⟨stream, 0, 0, none⟩
-  | some root => if 5 < root.level then throw .invalid else return ⟨stream, count, total, some root⟩
+  | some root => if 7 < root.level then throw .invalid else return ⟨stream, count, total, some root⟩
 
 end Fvapi.Store

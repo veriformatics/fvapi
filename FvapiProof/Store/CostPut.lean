@@ -1,4 +1,4 @@
-import Fvapi.Store.CostPut
+import FvapiRef.Store.CostPut
 import FvapiProof.Store.CostTree
 import FvapiProof.Store.CostRead
 import FvapiProof.Store.CostDecode
@@ -157,25 +157,37 @@ theorem putRecord_le_bound (nodes : Nat) (data : CandidateData) (kind : Kind) (p
 /-! ### The actual object map -/
 
 open private Fvapi.Store.CandidateData.objects Fvapi.Store.objectAddress
-  Fvapi.Store.objectCompare from Fvapi.Store.Candidates
+  from Fvapi.Store.Candidates
 
-/-- The insert path of `ref` on the actual object map (the TreeMap slice's twin). -/
-def insertNodes (data : CandidateData) (ref : ObjectRef) (bytes : ByteArray) : Nat :=
-  (@insertTwin _ (fun _ => ByteArray) ⟨Fvapi.Store.objectCompare⟩
-    (Fvapi.Store.objectAddress (objectKey ref)) bytes
-    (Fvapi.Store.CandidateData.objects data).inner.inner).2
+/-- A tree the program can hold as `data`'s object map (the map = the tree up to its shape). -/
+abbrev ObjectTree := Std.TreeMap (Bool × String) ByteArray Fvapi.Store.addressCompare
 
-theorem insertNodes_le (data : CandidateData) (ref : ObjectRef) (bytes : ByteArray) :
-    times (insertNodes data ref bytes) treeNode ≤ insertBound data.objectCount :=
-  (treeMap_insert (Fvapi.Store.CandidateData.objects data) _ bytes).2
+def Holds (tree : ObjectTree) (data : CandidateData) : Prop :=
+  Fvapi.Store.CandidateData.objects data = ⟨Std.ExtDTreeMap.mk tree.inner⟩
+
+/-- The insert path of `ref` on the tree held (the TreeMap slice's twin). -/
+def insertNodes (tree : ObjectTree) (ref : ObjectRef) (bytes : ByteArray) : Nat :=
+  (@insertTwin _ (fun _ => ByteArray) ⟨Fvapi.Store.addressCompare⟩
+    (Fvapi.Store.objectAddress (objectKey ref)) bytes tree.inner.inner).2
+
+theorem insertNodes_le {tree : ObjectTree} {data : CandidateData} (held : Holds tree data)
+    (ref : ObjectRef) (bytes : ByteArray) :
+    times (insertNodes tree ref bytes) treeNode ≤ insertBound data.objectCount := by
+  have count : data.objectCount = tree.size := by
+    unfold CandidateData.objectCount
+    rw [held]
+    rfl
+  rw [count]
+  exact (treeMap_insert tree _ bytes).2
 
 /-- E-A40 putRecord region: the compiled charge on the actual object map fits the bound of the
 encoded size + the map's entry count alone. -/
-theorem putRecord_bound (data : CandidateData) (kind : Kind) (p : Value) :
-    putRecordCharge (insertNodes data (.record ⟨kind, sha256 (encodeRecord kind p),
+theorem putRecord_bound {tree : ObjectTree} {data : CandidateData} (held : Holds tree data)
+    (kind : Kind) (p : Value) :
+    putRecordCharge (insertNodes tree (.record ⟨kind, sha256 (encodeRecord kind p),
         (encodeRecord kind p).size⟩) (encodeRecord kind p)) data kind p ≤
       putRecordBound kind (encodeRecord kind p).size data.objectCount :=
-  putRecord_le_bound _ data kind p (insertNodes_le _ _ _)
+  putRecord_le_bound _ data kind p (insertNodes_le held _ _)
 
 /-! ### Monotonicity in the encoded size + the map's entry count
 
@@ -211,7 +223,7 @@ theorem targetsBound_mono {n m : Nat} (h : n ≤ m) : targetsBound n ≤ targets
 theorem localBound_mono (kind : Kind) {n m : Nat} (h : n ≤ m) :
     localBound kind n ≤ localBound kind m := by
   have hk := minDiv_mono 1024 (minValid segmentItem + 1) h
-  have hc := minDiv_mono 1024 (minValid edgeSchema + 1) h
+  have hc := minDiv_mono 128 (minValid edgeSchema + 1) h
   have ht := targetsBound_mono h
   cases kind <;> simp only [localBound] <;> charge_mono
 

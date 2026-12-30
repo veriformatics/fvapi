@@ -4,7 +4,7 @@ paths:
   - "Fvapi/Store/DevBudget.lean"
   - "Fvapi/Store/DevRuntime.lean"
   - "Fvapi/Store/DevCommand.lean"
-  - "Fvapi/Store/TraversalAdm.lean"
+  - "FvapiRef/Store/TraversalAdm.lean"
 ---
 
 # Enqueue-source check (E-A40 C3b, erratum E-A54)

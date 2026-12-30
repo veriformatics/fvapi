@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from TestsU4.transport import DriverCrash, Failure, SetupError, check, equal
-from TestsU4N import faults, engine, crash, files, cursors, owner, boundary, link_targets, drain
+from TestsU4N import faults, engine, crash, files, cursors, owner, boundary, link_targets, drain, certificates
 from TestsU4N.binding import Case, J, Trial
 
 HERE = Path(__file__).resolve().parent
@@ -43,11 +43,12 @@ CONTROLS = {
     "wrong_result": ("fault/open/S04/EIO", "change actual entropy count in recorder", "native attempt result"),
     **link_targets.controls(),
     **drain.controls(),
+    **certificates.controls(),
 }
 
 
 def inventory() -> dict[str, Case]:
-    items = faults.cases() + engine.cases() + crash.cases() + files.cases() + cursors.cases() + owner.cases() + boundary.cases() + link_targets.cases() + drain.cases()
+    items = faults.cases() + engine.cases() + crash.cases() + files.cases() + cursors.cases() + owner.cases() + boundary.cases() + link_targets.cases() + drain.cases() + certificates.cases()
     by_name = {case.ident: case for case in items}
     equal(len(by_name), len(items), "unique case ids")
     for ident, _, _ in CONTROLS.values():

@@ -3,9 +3,11 @@ import Fvapi.Store.Views
 import Fvapi.Store.Seal
 import FvapiProof.Store.Hist
 import FvapiProof.Store.SurfacePrivate
+import FvapiRef.Store.GraphChecks
+import FvapiRef.Store.Seal
 
 open private Fvapi.Store.refreshKind Fvapi.Store.refreshViews Fvapi.Store.finish
-  from Fvapi.Store.Seal
+  from FvapiRef.Store.Seal
 
 /-! Tier B C1: each order-sensitive or scalar history reader over `Hist` = its frozen chronological
 `List` meaning (the lane-base body with every history read through `toList`), unconditional: no

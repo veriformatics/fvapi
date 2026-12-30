@@ -1,16 +1,20 @@
 import FvapiProof.Store.SurfaceStreams
 import FvapiProof.Store.Formats.Bounds
+import FvapiProof.Store.NodeText
 import FvapiProof.Hash
 import FvapiProof.Store.SurfacePrivate
 
-open private Fvapi.Store.nodeRef Fvapi.Store.leaf Fvapi.Store.branch Fvapi.Store.summary
-  Fvapi.Store.appendNode Fvapi.Store.appendBlock Fvapi.Store.streamValue from Fvapi.Store.History
+open private Fvapi.Store.nodeRef Fvapi.Store.rangeText Fvapi.Store.rangeEdge Fvapi.Store.leaf
+  Fvapi.Store.branch Fvapi.Store.summary Fvapi.Store.appendNode Fvapi.Store.appendBlock
+  from Fvapi.Store.History
 
 open private FvapiSpec.Store.req from FvapiSpec.Store.Payloads
 
 namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats FvapiProof.Store.Formats Fvapi.Json
+
+variable {hash : Fvapi.Store.Hash}
 
 set_option maxRecDepth 4096 in
 private theorem hexByteFactsFin : ∀ index : Fin 256,
@@ -36,26 +40,28 @@ private theorem hexListFacts (bytes : List UInt8) :
       List.length_cons, Nat.add_zero, and_true] at head ih ⊢
     exact ⟨by omega, head.2, ih.2⟩
 
-theorem sha256Shape (shape : Sha256Output32) (bytes : Fvapi.Store.Bytes)
-    (bounded : bytes.size ≤ Fvapi.Store.maxNumber) :
-    Fvapi.Store.Hex 64 (Fvapi.Store.sha256 bytes).hex := by
-  let output := Fvapi.Hash.sha256 bytes
-  have size : output.size = 32 := shape bytes bounded
-  have chars := FvapiProof.Hash.hex_exact output
-  have facts := hexListFacts output.data.toList
-  have encoded := congrArg ByteArray.size (String.utf8Encode_toList (b := Fvapi.Hash.hex output))
-  have length : ((Fvapi.Hash.hex output).toList.flatMap String.utf8EncodeChar).length =
-      (Fvapi.Hash.hex output).utf8ByteSize := by simpa [List.utf8Encode] using encoded
+/-- Two digits a byte. -/
+theorem hexShape (bytes : Fvapi.Store.Bytes) :
+    Fvapi.Store.Hex (2 * bytes.size) (Fvapi.Hash.hex bytes) := by
+  have chars := FvapiProof.Hash.hex_exact bytes
+  have facts := hexListFacts bytes.data.toList
+  have encoded := congrArg ByteArray.size (String.utf8Encode_toList (b := Fvapi.Hash.hex bytes))
+  have length : ((Fvapi.Hash.hex bytes).toList.flatMap String.utf8EncodeChar).length =
+      (Fvapi.Hash.hex bytes).utf8ByteSize := by simpa [List.utf8Encode] using encoded
   rw [chars, facts.1] at length
   refine ⟨?_, ?_⟩
-  · change (Fvapi.Hash.hex output).utf8ByteSize = 64
-    rw [← length]
-    simp only [Array.length_toList]
-    change 2 * output.size = 64
-    rw [size]
-  · change (Fvapi.Hash.hex output).toList.all Fvapi.Store.lowerHex = true
-    rw [chars]
+  · rw [← length]
+    rfl
+  · rw [chars]
     exact facts.2
+
+theorem sha256Shape (shape : Sha256Output32) : HashShape Fvapi.Store.sha256 := by
+  intro bytes bounded
+  change Fvapi.Store.Hex 64 (Fvapi.Store.sha256 bytes).hex
+  have size : (Fvapi.Hash.sha256 bytes).size = 32 := shape bytes bounded
+  have hex := hexShape (Fvapi.Hash.sha256 bytes)
+  rw [size] at hex
+  exact hex
 
 theorem serializedHistoryBound (payload : Value)
     (schema : FvapiSpec.Store.Denotes
@@ -101,9 +107,9 @@ theorem streamSchemaDenotes (stream : FvapiSpec.Store.Stream) (valid : stream.Va
 theorem historyEnvelopeSchema (caller : String) (stream : Fvapi.Store.Stream)
     (range : Fvapi.Store.Range) (level blocks : Nat) (children : List Value)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
-    (streamValid : stream.Valid) (rangeValid : range.Valid) (levelBound : level ≤ 5)
+    (streamValid : stream.Valid) (rangeValid : range.Valid) (levelBound : level ≤ 7)
     (blocksPositive : 0 < blocks) (blocksBound : blocks ≤ Fvapi.Store.maxNumber)
-    (childrenPositive : 0 < children.length) (childrenBound : children.length ≤ 1024)
+    (childrenPositive : 0 < children.length) (childrenBound : children.length ≤ 128)
     (childrenValid : ∀ child ∈ children, FvapiSpec.Store.Denotes FvapiSpec.Store.edgeSchema child) :
     FvapiSpec.Store.Denotes
       (FvapiSpec.Store.envelopeSchema (FvapiSpec.Store.payloadSchema .historyNode))
@@ -126,28 +132,29 @@ theorem historyEnvelopeSchema (caller : String) (stream : Fvapi.Store.Stream)
   refine ⟨by decide, by decide, callerValid, streamShape, ?_, ?_, ?_, ?_, ?_,
     by omega, childrenBound, childrenValid⟩ <;> omega
 
-theorem nodeReferenceValid (shape : Sha256Output32) (caller : String)
+theorem nodeReferenceValid (shape : HashShape hash) (caller : String)
     (stream : Fvapi.Store.Stream) (range : Fvapi.Store.Range) (level blocks : Nat)
-    (children : List Value)
+    (edges : List Fvapi.Store.NodeEdge)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
-    (streamValid : stream.Valid) (rangeValid : range.Valid) (levelBound : level ≤ 5)
+    (streamValid : stream.Valid) (rangeValid : range.Valid) (levelBound : level ≤ 7)
     (blocksPositive : 0 < blocks) (blocksBound : blocks ≤ Fvapi.Store.maxNumber)
-    (childrenPositive : 0 < children.length) (childrenBound : children.length ≤ 1024)
-    (childrenValid : ∀ child ∈ children, FvapiSpec.Store.Denotes FvapiSpec.Store.edgeSchema child) :
-    (Fvapi.Store.nodeRef caller stream range level blocks children).erase.Valid := by
-  let payload := FvapiSpec.Store.jsonObject [
-    ("caller_id", Value.str caller), ("stream", Fvapi.Store.streamValue stream),
-    ("level", .int level), ("first", .int range.first), ("last", .int range.last),
-    ("count", .int range.count), ("blocks", .int blocks), ("children", .arr children)]
-  have schema := historyEnvelopeSchema caller stream range level blocks children callerValid
-    streamValid rangeValid levelBound blocksPositive blocksBound childrenPositive childrenBound
-    childrenValid
+    (childrenPositive : 0 < edges.length) (childrenBound : edges.length ≤ 128)
+    (childrenValid : ∀ edge ∈ edges,
+      FvapiSpec.Store.Denotes FvapiSpec.Store.edgeSchema (NodeText.value edge)) :
+    (Fvapi.Store.nodeRef caller hash stream range level blocks edges).erase.Valid := by
+  let payload := NodeText.payload caller (Fvapi.Store.streamValue stream) level range.first
+    range.last range.count blocks edges
+  have schema := historyEnvelopeSchema caller stream range level blocks (edges.map NodeText.value)
+    callerValid streamValid rangeValid levelBound blocksPositive blocksBound
+    (by simpa using childrenPositive) (by simpa using childrenBound)
+    (by simpa using childrenValid)
   have bounded := serializedHistoryBound payload schema
   change Fvapi.Store.Hex 64
-    (Fvapi.Store.sha256 (Fvapi.Store.encodeRecord .historyNode payload)).hex ∧
-    1 ≤ (Fvapi.Store.encodeRecord .historyNode payload).size ∧
-    (Fvapi.Store.encodeRecord .historyNode payload).size ≤ Fvapi.Store.maxNumber
-  exact ⟨sha256Shape shape _ bounded, serializedHistoryPositive payload, bounded⟩
+    (hash (Fvapi.Store.rangeText caller stream range level blocks edges)).hex ∧
+    1 ≤ (Fvapi.Store.rangeText caller stream range level blocks edges).size ∧
+    (Fvapi.Store.rangeText caller stream range level blocks edges).size ≤ Fvapi.Store.maxNumber
+  rw [Fvapi.Store.rangeText, NodeText.nodeText_exact]
+  exact ⟨shape _ bounded, serializedHistoryPositive payload, bounded⟩
 
 theorem edgeSchemaDenotes (range : Fvapi.Store.Range) (blocks : Nat)
     (reference : Fvapi.Store.AnyRecordRef) (rangeValid : range.Valid)
@@ -155,7 +162,7 @@ theorem edgeSchemaDenotes (range : Fvapi.Store.Range) (blocks : Nat)
     (referenceValid : reference.Valid)
     (kind : reference.kind ∈ [.segment, .historyNode, .indexChunk]) :
     FvapiSpec.Store.Denotes FvapiSpec.Store.edgeSchema
-      (Fvapi.Store.rangeValue range blocks reference) := by
+      (Fvapi.Store.edgeValue range blocks reference) := by
   obtain ⟨firstPositive, firstLast, lastBound, countPositive, countBound, endpoints⟩ := rangeValid
   obtain ⟨hex, bytesPositive, bytesBound⟩ := referenceValid
   simp only [List.mem_cons, List.not_mem_nil, or_false] at kind
@@ -163,7 +170,7 @@ theorem edgeSchemaDenotes (range : Fvapi.Store.Range) (blocks : Nat)
     simp [FvapiSpec.Store.edgeSchema, FvapiSpec.Store.refsSchema, FvapiSpec.Store.refSchema,
       FvapiSpec.Store.req, FvapiSpec.Store.required, FvapiSpec.Store.atom, FvapiSpec.Store.literal,
       FvapiSpec.Store.Denotes, FvapiSpec.Store.FieldsDenote, FvapiSpec.Store.BranchDenotes,
-      FvapiSpec.Store.ScalarDenotes, Fvapi.Store.rangeValue, Fvapi.Store.refValue,
+      FvapiSpec.Store.ScalarDenotes, Fvapi.Store.edgeValue, Fvapi.Store.refValue,
       Fvapi.Store.jsonObject, Value.object, Value.sortMembers,
       List.mergeSort, FvapiSpec.Store.member,
       kind, Fvapi.Store.kindName, FvapiSpec.Store.kindName]
@@ -176,22 +183,22 @@ theorem summaryExact (parent : Fvapi.Store.Range) (ranges : List Fvapi.Store.Ran
   simp only [Fvapi.Store.summary, exactness.2.2.2.1, exactness.2.2.2.2.1,
     exactness.2.2.2.2.2.1, Option.getD_some]
 
-theorem leafValid (shape : Sha256Output32) (caller : String)
+theorem leafValid (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (stream : Fvapi.Store.Stream) (streamValid : stream.Valid)
     (parent : Fvapi.Store.Range) (blocks : List Fvapi.Store.Block)
-    (positive : 0 < blocks.length) (cap : blocks.length ≤ 1024)
+    (positive : 0 < blocks.length) (cap : blocks.length ≤ 128)
     (ranges : Fvapi.Store.RangesExact parent (blocks.map Fvapi.Store.Block.range))
     (elements : ∀ block ∈ blocks, block.stream = stream ∧ block.ref.Valid ∧
       (match stream with
       | .checkpoint _ => block.ref.kind = .indexChunk | _ => block.ref.kind = .segment)) :
-    (Fvapi.Store.leaf caller stream blocks).Valid := by
+    (Fvapi.Store.leaf caller hash stream blocks).Valid := by
   rw [Fvapi.Store.leaf, summaryExact parent _ ranges]
   apply Fvapi.Store.Directory.Valid.leaf
   · apply nodeReferenceValid shape caller stream parent 0 blocks.length
-      (blocks.map fun block => Fvapi.Store.rangeValue block.range 1 block.ref)
+      (blocks.map fun block => Fvapi.Store.rangeEdge block.range 1 block.ref)
       callerValid streamValid ranges.2.1 (by decide) positive
-    · have maximum : 1024 ≤ Fvapi.Store.maxNumber := by decide
+    · have maximum : 128 ≤ Fvapi.Store.maxNumber := by decide
       exact Nat.le_trans cap maximum
     · simpa only [List.length_map] using positive
     · simpa only [List.length_map] using cap

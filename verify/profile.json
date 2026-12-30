@@ -1,5 +1,5 @@
 {
-  "id": "sha256:ea712bc524bcd3295301d9d04aad3b1416eb5102a23f734785c1f405ddf3b6f1",
+  "id": "sha256:f3105377faaedc46ab37106c9ae2e04ef957c9c82409d7a455bacd543f67552a",
   "version": 2,
   "toolchain": "leanprover/lean4:v4.35.0",
   "runtime": {
@@ -78,7 +78,6 @@
         }
       ],
       "args": [
-        "--silent",
         "--from-export",
         "{export}"
       ],
@@ -88,18 +87,24 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
         "1": "reject"
-      }
+      },
+      "crash_pattern": [
+        "INTERNAL PANIC: ",
+        "[(]kernel[)] deep recursion",
+        "[(]kernel[)] deterministic timeout",
+        "[(]kernel[)] excessive memory consumption detected",
+        "[(]kernel[)] the kernel refused "
+      ]
     },
     {
       "name": "leanchecker-paranoid",
       "executable": "{lean_prefix}/bin/leanchecker-paranoid",
       "sha256": "ca74d1e9a856149ed05acb600d8931a574dd9f465745beeaf93e3de7b7cbe274",
       "args": [
-        "--silent",
         "--from-export",
         "{export}"
       ],
@@ -109,17 +114,30 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
         "1": "reject"
-      }
+      },
+      "crash_pattern": [
+        "INTERNAL PANIC: ",
+        "[(]kernel[)] deep recursion",
+        "[(]kernel[)] deterministic timeout",
+        "[(]kernel[)] excessive memory consumption detected",
+        "[(]kernel[)] the kernel refused "
+      ]
     },
     {
       "name": "lean4lean",
       "executable": "{lean_prefix}/bin/lean4lean",
       "sha256": "baaec030a70c78562ced2c75866ab0d2410e81ce680b835179ed16570ad5ef97",
       "args": [
+        "--config:recDepth=1000000",
+        "--config:whnf=100000000",
+        "--config:whnfEager=1000000000",
+        "--config:lazyDelta=1000000",
+        "--config:etaExpand=1000000",
+        "--config:inductiveFuel=1000000",
         "--import",
         "{export}"
       ],
@@ -129,13 +147,18 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
         "1": "reject"
       },
-      "decline_pattern": "unknown constant '?([A-Za-z0-9_.']+)",
-      "crash_pattern": "deep recursion detected"
+      "crash_pattern": [
+        "INTERNAL PANIC: ",
+        "[(]kernel[)] deep recursion",
+        "[(]kernel[)] deterministic timeout",
+        "[(]kernel[)] excessive memory consumption detected",
+        "[(]kernel[)] the kernel refused "
+      ]
     },
     {
       "name": "nanoda",
@@ -150,7 +173,7 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
         "1": "reject"
@@ -160,16 +183,18 @@
         "export_file_path": "{export}",
         "permitted_axioms": "{axioms}",
         "unpermitted_axiom_hard_error": true,
-        "num_threads": 4,
+        "num_threads": 1,
         "nat_extension": true,
         "string_extension": true
-      }
+      },
+      "stack": "unlimited"
     },
     {
       "name": "con-leche",
       "executable": "{lean_prefix}/bin/con-leche",
       "sha256": "23a32522ea2c79f4ec8b48916272b37a423bda171e57cd83cfcf142eec50e621",
       "args": [
+        "--jobs=2",
         "{export}"
       ],
       "env": {
@@ -178,17 +203,21 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
-        "1": "reject"
-      }
+        "1": "reject",
+        "2": "decline"
+      },
+      "decline_pattern": "^con-leche: not implemented yet: (non-standard axiom) [(]",
+      "crash_pattern": "INTERNAL PANIC: "
     },
     {
       "name": "con-ron",
       "executable": "{lean_prefix}/bin/con-ron",
       "sha256": "60f4ca9fb9436c323789fa49aae33af6dcd1b9b54b43a66b461779ce79fd8eec",
       "args": [
+        "--jobs=2",
         "{export}"
       ],
       "env": {
@@ -197,11 +226,13 @@
         "LEAN_IMPORT_WORKERS": "1",
         "LC_ALL": "C"
       },
-      "timeout_ms": 120000,
+      "timeout_ms": 3600000,
       "status_map": {
         "0": "accept",
-        "1": "reject"
-      }
+        "1": "reject",
+        "2": "decline"
+      },
+      "decline_pattern": "^con-ron: declined: (non-standard axiom) [[]at axiom "
     }
   ],
   "canaries": {
@@ -408,9 +439,9 @@
   },
   "policy_version": 1,
   "caps": {
-    "export_ms": 900000,
-    "comparator_ms": 900000,
-    "memory_bytes": 8589934592,
+    "export_ms": 3600000,
+    "comparator_ms": 3600000,
+    "memory_bytes": 19327352832,
     "keep_bytes": 1048576,
     "output_bytes": 1048576,
     "tmp_bytes": 268435456

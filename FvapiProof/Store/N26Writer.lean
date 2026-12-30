@@ -44,9 +44,9 @@ theorem step_size (fs : List Frame) (b : ByteArray) (fs' : List Frame)
       have l : (pushChar ByteArray.empty c).size = (escapeChar c).length := by
         rw [← ByteArray.size_data, ← Array.length_toList, e]
         simp
-      rw [l, ← FvapiProof.Json.Size.charSize_eq]
+      rw [l]
       have u := Char.utf8Size_le_four c
-      unfold charSize
+      unfold escapeChar
       repeat' (first | split | simp | omega)
   | .elems [] :: fs, h | .members [] :: fs, h =>
     simp only [step, Option.some.injEq, Prod.mk.injEq] at h

@@ -1,5 +1,8 @@
 import Fvapi.Store.GraphChecks
 import Fvapi.Store.Graph
+import Fvapi.Store.OpeningKeys
+import FvapiRef.Store.Graph
+import FvapiRef.Store.GraphChecks
 
 namespace StoreGraphSmoke
 
@@ -257,6 +260,35 @@ private def deliveryBindingChecks : IO Unit := do
   let wrong := { paired with
     deliveries := Hist.ofList [(1, receipt [archive, blobValue (blobRef ⟨#[23]⟩)] true)] }
   expect "wrong paired authority" (!(deliveryEventsExact wrong address))
+  -- E-A87: receipts that name no answer, in the event that holds them: the reference's check, one
+  -- step's, an opening's.
+  expect "unnamed certificate" (deliveryBinding state world (receipt [archive, certificate] false))
+  expect "unnamed, archive first"
+    (!(deliveryBinding state world (receipt [certificate, archive] false)))
+  expect "unnamed certificate alone" (!(deliveryBinding state world (receipt [certificate] false)))
+  let compiled := { typed with
+    result := .check identity "synthetic.spec" (blobRef ⟨#[24]⟩) (blobRef ⟨#[25]⟩) true true
+      .compiled }
+  let other := blobValue (blobRef ⟨#[23]⟩)
+  let events : List (String × Option Answer × List Value × Bool) := [
+    ("certified", some typed, [archive, certificate], true),
+    ("certified, archive alone", some typed, [archive], false),
+    ("certified, another certificate", some typed, [archive, other], false),
+    ("lookup", some hit, [archive], true), ("lookup, two", some hit, [archive, certificate], false),
+    ("compiled", some compiled, [archive], true),
+    ("compiled, two", some compiled, [archive, certificate], false),
+    ("issued", none, [archive], true), ("issued, two", none, [archive, certificate], false)]
+  for (name, told, offered, want) in events do
+    let named := told.map fun answer => LogicalRef.answer answer.caller answer.id
+    let roots := named.toList ++ [.delivery 1]
+    let next := { state with
+      answers := Hist.ofList [told.getD typed]
+      authority := Hist.ofList [⟨1, 1, "event", "founder", roots⟩]
+      deliveries := Hist.ofList [(1, receipt offered false)] }
+    expect s!"unnamed receipt, {name}" (deliveryEventsExact next address == want)
+    expect s!"unnamed receipt, {name}: step" (deliveryEventsStep state next address == want)
+    expect s!"unnamed receipt, {name}: opening"
+      ((Opening.StateKeys.of next).deliveriesExact next address == want)
 
 def run : IO Unit := do
   historyChecks

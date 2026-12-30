@@ -109,8 +109,10 @@ def drainLength (limit used : Nat) (tickets : List (Value × Nat))
       drainLength limit used rest (count + 1) items reserved
         (if used + ceiling ≤ limit + reserved then count + 1 else best)
 
+/-- The bytes that a reply without attachments takes (E-A14b H): its complete canonical header; one
+that cannot be framed counts past the 16 MiB cap. -/
 def headerBytes (value : Value) : Nat :=
-  match DevProtocol.completeHeader value with
+  match DevProtocol.headed value with
   | .ok value => (Fvapi.Json.print value).size
   | .error _ => 16777217
 

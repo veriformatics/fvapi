@@ -1,4 +1,6 @@
 import Fvapi.Store.DevModel
+import FvapiRef.Store.DevProtocol
+import FvapiRef.Store.ObservePage
 
 /-! SW-N26s checkpoint 2 (contract v2.4 Writer): the streamed writers into a recording sink.
 `DevProtocol.writeFrameStreamed` (values) against `DevProtocol.writeFrame` (the frozen writer),

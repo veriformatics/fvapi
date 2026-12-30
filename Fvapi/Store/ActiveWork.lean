@@ -1,28 +1,42 @@
 import Fvapi.Json.Size
 import Fvapi.Store.A3Overlay
-import Fvapi.Store.CostTree
 import Fvapi.Store.DevBudget
 import Fvapi.Store.DevCommand
 import Std.Data.HashMap
 
 /-! E-A40 active-work envelope (contract `docs/contracts/U4A-ea40.md`): an upper bound on the
 native bytes one writer frame allocates, computed before the writer runs. Unit = requested bytes in
-the 64-bit Lean 4.35.0 layout (a list cell or pair 24, a map node 48; a stored byte = one list
-cell). No coefficient reads a limit. The bound follows the writer's own work: per command its input,
+the 64-bit Lean 4.35.0 layout (a list cell or pair 24, a map node 48, a stored byte 1). No
+coefficient reads a limit. The bound follows the writer's own work: per command its input,
 its new records, map paths, index edits and closure walk; per frame the rewritten directory nodes,
 the generation, the live set's copied paths and the index checkpoints that become due. Every
 `none` = parts of the bound already exceed what is left of the limit, or a ticket names a record
 that has no bytes. -/
+namespace Fvapi.Store.Cost
+
+/-- Height bound of a balanced tree of `n` nodes (δ = 3: `4^(h−1) ≤ 3^(h−1)·n`,
+`FvapiProof/Store/TreeHeight.lean`). -/
+def heightBound (n : Nat) : Nat := 5 * (Nat.log2 n / 2 + 1)
+
+end Fvapi.Store.Cost
+
 namespace Fvapi.Store.ActiveWork
 
 open Fvapi.Json
 
 /-! ## Coefficients -/
 
-/-- One byte of a stored, encoded or input object. -/
-def perByte : Nat := 24
+/-- One byte of a stored, written or staged object: packed, in an array of its own size. -/
+def perByte : Nat := 1
+/-- One byte of the longest text while the program builds it: the value that it prints (a list cell
+and a number over two bytes at the most), its buffer (three times the text while it grows). -/
+def perBuilt : Nat := 24
+/-- One list cell: an index item; a character of a text that a check takes apart. -/
+def perCell : Nat := 24
 /-- One map node. -/
 def perNode : Nat := 48
+/-- One written object besides its text: array, address, cache entry, live entry, file job, path. -/
+def perObject : Nat := 2048
 /-- One reference in a written directory node: decoded, listed as a live edge, counted again. -/
 def perReference : Nat := 384
 /-- One key of a closure: once while the walks run (key, cache entry, shade, read lists), once to
@@ -34,26 +48,27 @@ def perEdge : Nat := 256
 /-- Printed bytes of the shortest canonical reference: bounds the references of a record that does
 not decode. -/
 def shortestReference : Nat := 84
-/-- One byte of the largest record handled at once: encoded, hashed, decoded, compared. -/
+/-- One byte of the largest record or document handled at once: decoded (a number, a list cell and a
+slot of a growing array over two bytes; members out of order: sorted), printed again to compare. -/
 def perScratch : Nat := 48
 /-- One byte of an object whose text is mostly long strings (a reply, a decoded payload). -/
 def perPlainByte : Nat := 16
-/-- One byte of the largest blob while it is hashed. -/
-def perBlobByte : Nat := 4
+/-- One byte of the largest blob: a file found in its place is read, the blob's rest kept. -/
+def perBlobByte : Nat := 2
 /-- The longest text field, in bytes: a field's check takes it apart, one list cell a character. -/
 def longestText : Nat := 65536
 /-- One command besides its counted work: decision, outcome, state suffix cells. -/
 def perCommand : Nat := 8192
-/-- One frame: dispatch, configuration, summary, publication scalars, one own-audit encoding (the
-analysis may build it before any closure is charged). -/
-def perFrame : Nat := 16384 + 196608
+/-- One frame: dispatch, configuration, summary, publication scalars, one own audit of 8,192 bytes
+while it is built (the analysis may do so before any closure is charged). -/
+def perFrame : Nat := 16384 + 8192 * perBuilt
 /-- Map insertions of one command: objects + logical bindings, generations, rows, positions,
 points, basis, in both overlays and the seal. -/
 def commandInserts : Nat := 64
 /-- The maps a frame copies paths in, twice each. -/
 def frameMaps : Nat := 24
 /-- Directory nodes one operation can add for good: one a level of each of the four streams. -/
-def newNodes : Nat := 4 * 6
+def newNodes : Nat := 4 * 8
 /-- Printed bytes, at full number widths, of a record without its caller's text; an answer's whole
 basis lies here: its command may leave its position to the store (E-A80b). -/
 def skeleton : Nat := 640
@@ -89,10 +104,11 @@ def Reach.max (a b : Reach) : Reach :=
     Nat.max a.blob b.blob, Nat.max a.document b.document, Nat.max a.owned b.owned,
     a.absent || b.absent⟩
 
-/-- Charged while one command runs: the walks' own state + their largest objects. -/
+/-- Charged while one command runs: the walks' own state + their largest objects. The check of a
+document splits a text at its colons: a cell + an empty string of 33 bytes for each. -/
 def Reach.cost (r : Reach) : Nat :=
   perKey * r.keys + perEdge * r.edges + perScratch * (r.record + r.document) +
-    perBlobByte * r.blob
+    perCell * Nat.min r.document longestText + perBlobByte * r.blob
 
 /-- Charged to the end of the frame for a command's own closure: its input bytes, keys, edges. -/
 def Reach.kept (r : Reach) : Nat := perByte * r.owned + perKey * r.keys + perEdge * r.edges
@@ -108,6 +124,11 @@ def documentBytes (kind : Kind) (payload : Value) : Nat :=
 /-- Each key's charged length; 0 = counted without a usable object (a later reference to it may
 find one). -/
 abbrev Seen := Std.HashMap ObjectKey Nat
+
+/-- A key met, nothing charged for it yet. Asked only where the walk goes on with it: made beside a
+`seen` that is still in use, it copies the whole table. -/
+def Seen.met (seen : Seen) (key : ObjectKey) (charged : Option Nat) : Seen :=
+  if charged.isSome then seen else seen.insert key 0
 
 /-- One root's closure, every key once. An absent object does not end the root: another command of
 the batch can supply it, whatever kind the reference claims. `future` = a later stage can as well: a
@@ -131,7 +152,6 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
       | 0 => none
       | fuel + 1 =>
         let reach := if charged.isSome then reach else { reach with keys := reach.keys + 1 }
-        let failed := if charged.isSome then seen else seen.insert key 0
         let owned (length : Nat) := if resident key then 0 else length - charged.getD 0
         match reference with
         | .blob _ =>
@@ -140,7 +160,7 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
             | .missing => some (if future then size else 0)
             | _ => none
           match length with
-          | none => some (failed, reach)
+          | none => some (seen.met key charged, reach)
           | some length =>
             let reach := { reach with
               blob := Nat.max reach.blob length
@@ -151,7 +171,8 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
           match view key with
           | .missing =>
             if future then none
-            else walk cost room future resident view fuel rest failed { reach with absent := true }
+            else walk cost room future resident view fuel rest (seen.met key charged)
+              { reach with absent := true }
           | .bytes bytes =>
             let length := bytes.size
             let reach := { reach with
@@ -159,9 +180,9 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
               owned := reach.owned + owned length }
             let ended := { reach with edges := reach.edges + length / shortestReference + 1 }
             if room < cost reach then none
-            else if length ≠ size then some (failed, ended)
+            else if length ≠ size then some (seen.met key charged, ended)
             else match decodeRecord record.kind bytes with
-            | .error _ => some (failed, ended)
+            | .error _ => some (seen.met key charged, ended)
             | .ok payload =>
               let edges := payloadEdges record.kind payload
               let reach := { reach with
@@ -170,7 +191,7 @@ def walk (cost : Reach → Nat) (room : Nat) (future : Bool) (resident : ObjectK
               if room < cost reach then none
               else walk cost room future resident view fuel (edges ++ rest) (seen.insert key size)
                 reach
-          | _ => some (failed, reach)
+          | _ => some (seen.met key charged, reach)
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
 
@@ -277,24 +298,25 @@ def childBytes (digits : Nat) : Nat := 168 + 4 * digits
 
 /-- `children` directory children in `nodes` written nodes. -/
 def nodeCost (nodes children digits : Nat) : Nat :=
-  children * (perByte * childBytes digits + perReference) + nodes * (perByte * skeleton)
+  children * (perByte * childBytes digits + perReference) +
+    nodes * (perByte * skeleton + perObject)
 
 /-- The children counts of the nodes one append rewrites: `leaf` in the last leaf, above it at most
 every node of the level below. -/
-def spine (leaf blocks : Nat) : List Nat := leaf :: above 5 ((blocks + 1023) / 1024)
+def spine (leaf blocks : Nat) : List Nat := leaf :: above 7 ((blocks + 127) / 128)
 where
   above : Nat → Nat → List Nat
     | 0, _ => []
     | fuel + 1, nodes => if nodes ≤ 1 then [] else
-        Nat.min 1024 nodes :: above fuel ((nodes + 1023) / 1024)
+        Nat.min 128 nodes :: above fuel ((nodes + 127) / 128)
 
 /-- A whole directory over `blocks` blocks: its nodes, their children. -/
-def tree (blocks : Nat) : Nat × Nat := go 6 blocks
+def tree (blocks : Nat) : Nat × Nat := go 8 blocks
 where
   go : Nat → Nat → Nat × Nat
     | 0, _ => (0, 0)
     | fuel + 1, children =>
-      let nodes := (children + 1023) / 1024
+      let nodes := (children + 127) / 128
       if nodes ≤ 1 then (nodes, children) else
         let (upper, links) := go fuel nodes
         (nodes + upper, children + links)
@@ -341,7 +363,7 @@ def rowUse (command : Value) (row : Option Row) : RowUse :=
 /-- What encoding the audit a command names as its own takes. -/
 def auditCost (command : Value) : Nat :=
   if (DevCommand.claimedAudit command).isNone then 0 else
-    perByte * (skeleton + printSize (field (field command "context") "actor"))
+    perBuilt * (skeleton + printSize (field (field command "context") "actor"))
 
 /-- One command's load over the state it is analyzed at; `ahead` = the sum of the commands before it
 in its batch or queue, `future` = more objects can be staged before it runs, `room` = the bytes
@@ -392,9 +414,9 @@ def loadOf (room audits : Nat) (root : SealedRoot) (resident : ObjectKey → Boo
     | .coalesces => row.bytes | .revises => statement + text + plain + skeleton | _ => 0
   let attempt := flag (present command "attempt")
   let children := attempt * (row.attempts + 1)
-  let leaf := Nat.min 1024 children
+  let leaf := Nat.min 128 children
   -- An attempt event's fact, segment and directory nodes.
-  let trail := 3 * attempt + children / 1000
+  let trail := 3 * attempt + children / 125
   let nodes := if attempt = 0 then [] else spine leaf children
   let created : Reach := {
     keys := 8 + trail
@@ -417,7 +439,7 @@ def loadOf (room audits : Nat) (root : SealedRoot) (resident : ObjectKey → Boo
       -- The new records' text is written, then decoded + checked.
       ((own.add row.reach).add { created with record := plain }).cost +
         perPlainByte * (text + revised + leaf * childBytes 16) +
-        perByte * Nat.min (text + revised) longestText
+        perCell * Nat.min (text + revised) longestText
     inserts := commandInserts + trail
     -- The seal applies every edit once; the two overlays the open-miss, key and entry-head ones.
     rebuilds := edits + 2 * (opened + keyed + admits)
@@ -478,11 +500,14 @@ def streamCost (basis : Basis) (head : Head) (cold : Bool) (before own : Nat) :
     | none => digitsOf count
     | some _ => Nat.max 8 (digitsOf count + 1)
   let leaf := match basis.ahead with
-    | none => if cold ∧ 1024 < blocks then 1024 else (blocks - 1) % 1024 + 1
-    | some _ => 1024
+    | none => if cold ∧ 128 < blocks then 128 else (blocks - 1) % 128 + 1
+    | some _ => 128
   let nodes := spine leaf blocks
-  (nodeCost nodes.length nodes.sum digits + perByte * skeleton,
-    nodes.foldl Nat.max 0 * childBytes digits, nodes.sum)
+  (nodeCost nodes.length nodes.sum digits + perByte * skeleton + perObject,
+    nodes.foldl Nat.max 0 * childBytes digits + skeleton, nodes.sum)
+
+/-- `bytes` printed bytes of index items in written chunks: their text + the references in it. -/
+def partCost (bytes : Nat) : Nat := perByte * bytes + perReference * (bytes / shortestReference)
 
 /-- One kind's stored parts as printed chunks: bytes of the changed ones, of the unchanged ones, the
 longest unchanged one, the longest of all, their number. -/
@@ -505,7 +530,7 @@ def partsOf (room header : Nat) (address : AddressMap) (chunks : IndexChunks) : 
     | none =>
       let size := part.items.foldl (fun total item =>
         total + printSize (indexItemValue address item) + 1) header
-      if room < perByte * (parts.dirty + size) then none
+      if room < partCost (parts.dirty + size) then none
       else some { parts with
         dirty := parts.dirty + size, wide := Nat.max parts.wide size, count := parts.count + 1 })
     {}
@@ -548,9 +573,9 @@ def dueOf (basis : Basis) (room : Nat) (own : Load) (kind : IndexKind) : Option 
     let changed := parts.dirty + Nat.min parts.clean (2 * edits * wide) +
       (count - parts.count) * header
     let (nodes, children) := tree count
-    { cost := (perByte + 4) * changed + nodeCost nodes children 16 + perByte * (2 * skeleton)
+    { cost := partCost changed + nodeCost nodes children 16 + 2 * (perByte * skeleton + perObject)
       widest := Nat.max (Nat.min (changed + bytes) (recordBound .indexChunk))
-        (Nat.min 1024 count * childBytes 16)
+        (Nat.min 128 count * childBytes 16 + skeleton)
       references := changed / shortestReference + 2 * children + 2
       objects := count + nodes + 1 }
 
@@ -562,7 +587,7 @@ def crossing (basis : Basis) (room : Nat) (own : Load) : Option Due :=
       references := total.references + due.references
       objects := total.objects + due.objects }) ({} : Due)).map fun total =>
     if total.cost = 0 then total else { total with
-      cost := total.cost + (perByte + 4) * bytes
+      cost := total.cost + partCost bytes
       references := total.references + bytes / shortestReference }
 
 /-- The envelope by what it pays for: the frame with its commands' loads, the generation and a
@@ -591,8 +616,8 @@ def pathNodes (size : Nat) : Nat := 2 * Cost.heightBound size + 1
 of the parts' map; never more than every item + part in the six versions of a frame. -/
 def rebuildCost (items rebuilds : Nat) : Nat :=
   let parts := items / 512 + 8
-  Nat.min (rebuilds * (perByte * (2 * 1025) + 4 * perNode * pathNodes parts))
-    (6 * (perByte * items + perNode * parts))
+  Nat.min (rebuilds * (perCell * (2 * 1025) + 4 * perNode * pathNodes parts))
+    (6 * (perCell * items + perNode * parts))
 
 /-- The envelope E of `own` (one command, a batch or a prefix) at `basis`, term by term. -/
 def terms (basis : Basis) (own : Load) : Option Terms := do
@@ -605,7 +630,7 @@ def terms (basis : Basis) (own : Load) : Option Terms := do
     stream layout.requests (!written.requests) before.requests own.requests,
     stream layout.answers (!written.answers) before.answers own.answers,
     stream layout.changes (!written.changes) before.changes own.changes]
-  let generation := if own.events = 0 then 0 else perByte * 4608 + 16 * perReference
+  let generation := if own.events = 0 then 0 else perBuilt * 4608 + 16 * perReference + perObject
   -- An enqueue copies the waiting list's cells; a drain reads them alone.
   let waiting := match basis.ahead with
     | none => 0
@@ -635,7 +660,7 @@ def terms (basis : Basis) (own : Load) : Option Terms := do
   let widest := streams.foldl (fun widest stream => Nat.max widest stream.2.1)
     (Nat.max due.widest (own.events * eventBytes))
   return {
-    load, nodes, due := due.cost, widest := perByte * widest
+    load, nodes, due := due.cost, widest := perBuilt * widest
     paths := perNode * inserted, live := perNode * linked
     rebuilt := rebuildCost counted own.rebuilds, objects := live, items }
 
@@ -646,7 +671,8 @@ def envelope (basis : Basis) (own : Load) : Option Nat := (terms basis own).map 
 /-- E-A54's admission view, `DevBudget.viewOver` the commands' own audits
 (`FvapiProof.Store.ActiveSites.auditView_eq`), each encoded only when a walk looks up the key its
 command claims: the audits of a whole queue together outweigh one analysis. -/
-def auditView (staged : CandidateData) (commands : List Value) : ObjectObservations :=
+def auditView (hash : Hash) (staged : CandidateData) (commands : List Value) :
+    ObjectObservations :=
   fun key => match staged.observe key with
     | .missing => match commands.findSome? (auditAt key) with
       | some bytes => .bytes bytes
@@ -655,7 +681,7 @@ def auditView (staged : CandidateData) (commands : List Value) : ObjectObservati
 where
   auditAt (key : ObjectKey) (command : Value) : Option Bytes :=
     if DevCommand.claimedAudit command == some key then
-      (DevCommand.ownAudit command).map Prod.snd else none
+      (DevCommand.ownAudit hash command).map Prod.snd else none
 
 /-- One ticket behind `waiting` tickets whose loads sum to `ahead`: its load, once its envelope
 over every state they can leave fits the active bound. -/

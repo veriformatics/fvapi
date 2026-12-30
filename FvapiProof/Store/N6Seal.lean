@@ -2,10 +2,8 @@ import FvapiProof.Store.N6Loop
 import FvapiProof.Store.LiveSeal
 import FvapiProof.Store.LiveStartup
 
-open private Fvapi.Store.finishLive Fvapi.Store.appendItems Fvapi.Store.refreshViews
-  from Fvapi.Store.Seal
-open private Fvapi.Store.preparedLoop Fvapi.Store.preparedDemandLoop Fvapi.Store.finalizeOutcomes
-  from Fvapi.Store.Apply
+open private Fvapi.Store.appendItems Fvapi.Store.refreshViews from FvapiRef.Store.Seal
+open private Fvapi.Store.preparedLoop Fvapi.Store.preparedDemandLoop from FvapiRef.Store.Apply
 
 /-! Store walks SW-N6a: the sidecars stay exact through a batch. A batch's final state extends its
 base (pure + demand loops, finalize included); the indexed seal extends the base's exact sidecars

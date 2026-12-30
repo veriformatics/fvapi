@@ -1,5 +1,5 @@
 import FvapiProof.Store.CostTyped
-import Fvapi.Store.CostCompose
+import FvapiRef.Store.CostCompose
 
 /-! E-A40 slice 2b: every outcome sequence of a request-ticket prefix stays within the folded
 prefix envelope (`runTwin_le`): each ticket's twin is bounded at its actual predecessor state, and

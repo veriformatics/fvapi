@@ -1,7 +1,7 @@
 import FvapiProof.Store.SurfaceStreams
 import FvapiProof.Store.SurfaceIndex
 
-open private Fvapi.Store.seekNode from Fvapi.Store.History
+open private Fvapi.Store.seekNode from FvapiRef.Store.History
 open private FvapiProof.Store.Model.findUnique from FvapiProof.Store.SurfaceIndex
 
 namespace FvapiProof.Store.History

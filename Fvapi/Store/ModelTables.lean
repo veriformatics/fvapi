@@ -169,16 +169,6 @@ def step (t : Core) (op : PersistenceOp) : Except Error Core := do
         !t.sealed t.root then throw .invalid
     return { t with selector := ⟨true, some selected, none, false, true⟩ }
 
-/-- `files.length + directories.length` of the frozen value: every entry counts (the reference
-the SW-N24 caches equal; `Tables.windowCount` reads the caches). -/
-def windowCount (t : Core) : Nat :=
-  keyedTotal (fun _ (l : List (FileSlot × Nat)) => l.length) t.files +
-    keyedTotal (fun _ (l : List (DirSlot × Nat)) => l.length) t.directories
-
-/-- `(live.inodes.map (·.bytes.size)).sum` of the frozen value (the reference the SW-N24 cache
-equals; `Tables.liveBytes` reads the cache). -/
-def liveBytes (t : Core) : Nat := keyedTotal (fun _ l => bucketBytes l) t.inodes
-
 /-- One version of `directory`: its bindings in stamp order. -/
 def version (directory : Nat) (m : NameMap) : List Binding :=
   (sortE (entries m)).map fun x => ⟨directory, x.1.1, x.1.2⟩
@@ -337,18 +327,6 @@ theorem VersionWF.edit {m : NameMap} (h : VersionWF m) {c : Nat} (below : ∀ x 
         subst found
         exact List.pairwise_singleton _ _
     · exact h.ascending n' l found
-
-theorem edit_below {m : NameMap} {c : Nat} (below : ∀ x ∈ entries m, x.2 < c) (n : String)
-    (inode : Option Nat) : ∀ x ∈ entries (m.edit n inode c), x.2 < c + 1 := by
-  intro x inside
-  rcases List.mem_append.mp ((entries_edit m n inode c).mem_iff.mp inside) with old | new
-  · exact Nat.lt_succ_of_lt (below x (List.mem_filter.mp old).1)
-  · cases inode with
-    | none => simp at new
-    | some id =>
-      simp only [Option.toList_some, List.map_cons, List.map_nil, List.mem_singleton] at new
-      subst new
-      exact Nat.lt_succ_self c
 
 theorem edit_none_sub (m : NameMap) (n : String) (c : Nat) :
     ∀ x ∈ entries (m.edit n none c), x ∈ entries m := by
@@ -1013,8 +991,6 @@ structure Tables where
   sizes : Sizes
   exact : sizes.Exact core
 
-instance : Repr Tables := ⟨fun t n => reprPrec t.core n⟩
-
 namespace Tables
 
 @[inline] def inode (t : Tables) (id : Nat) : Option Inode := t.core.inode id
@@ -1031,8 +1007,6 @@ def step (t : Tables) (op : PersistenceOp) : Except Error Tables :=
 @[inline] def windowCount (t : Tables) : Nat := t.sizes.files + t.sizes.directories
 @[inline] def liveBytes (t : Tables) : Nat := t.sizes.bytes
 @[inline] def root (t : Tables) : Nat := t.core.root
-@[inline] def parent (t : Tables) : Nat := t.core.parent
-@[inline] def lock (t : Tables) : Nat := t.core.lock
 @[inline] def selector (t : Tables) : SelectorWindow := t.core.selector
 
 def withLock (t : Tables) (lock : Nat) : Tables :=

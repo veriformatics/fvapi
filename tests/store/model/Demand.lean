@@ -1,4 +1,5 @@
-import Fvapi.Store.EntropyDemand
+import FvapiRef.Store.Allocation
+import FvapiRef.Store.EntropyDemand
 
 open Fvapi.Store
 

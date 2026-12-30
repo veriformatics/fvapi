@@ -1,5 +1,5 @@
 import FvapiProof.Store.CostGuard
-import Fvapi.Store.TraversalAdm
+import FvapiRef.Store.TraversalAdm
 
 /-! E-A40 C3b / erratum E-A54: the guard charge F (`DevBudget.chargedBytes`) and the enqueue
 analysis charge A (`DevBudget.admissionBytes`). (1) `chargedBytes_le`: F ≤ the legacy counter
@@ -8,8 +8,8 @@ whenever F's resident set holds the selected keys (so C2's `legacy_le` bounds F 
 `corrupt length` error and no cache (E-A54 (2): no loan; native evidence = the compiled
 `readObject` mismatch branch + the W observer frames). -/
 
-open private Fvapi.Store.DevBudget.valueBytes Fvapi.Store.DevBudget.observedKeys
-  Fvapi.Store.DevBudget.sourceBytes Fvapi.Store.DevBudget.decodedBytes from Fvapi.Store.DevBudget
+open private Fvapi.Store.DevBudget.observedKeys Fvapi.Store.DevBudget.sourceBytes
+  Fvapi.Store.DevBudget.decodedBytes from FvapiRef.Store.DevBudget
 
 namespace FvapiProof.Store.CostAdmission
 
@@ -67,14 +67,15 @@ resident in both). -/
 theorem chargedBytes_le (resident : Std.HashSet ObjectKey) (selected : List ObjectKey)
     (hres : ∀ k, (Std.HashSet.ofList selected).contains k = true → resident.contains k = true)
     (data : CandidateData) (header : Value) (commands : List Value) :
-    DevBudget.chargedBytes resident data.observe ⟨header, []⟩ commands ≤
-      DevBudget.retainedBytes selected data ⟨header, []⟩ commands := by
+    DevBudget.chargedBytes sha256 resident data.observe ⟨header, []⟩ commands ≤
+      DevBudget.retainedBytes sha256 selected data ⟨header, []⟩ commands := by
   rw [retainedBytes_eq]
-  have hk : (commands.map (DevBudget.commandCharge data.observe)).map (fun x => x.1) =
-      commands.map (Fvapi.Store.DevBudget.observedKeys data) := by
+  have hk : (commands.map (DevBudget.commandCharge sha256 data.observe)).map (fun x => x.1) =
+      commands.map (Fvapi.Store.DevBudget.observedKeys sha256 data) := by
     rw [List.map_map]
     rfl
-  have hd : ((commands.map (DevBudget.commandCharge data.observe)).map (fun x => x.2.1)).sum =
+  have hd : ((commands.map (DevBudget.commandCharge sha256 data.observe)).map
+    (fun x => x.2.1)).sum =
       legacyDecoded data commands := by
     rw [List.map_map, legacyDecoded, List.map_map]
     congr 1
@@ -86,7 +87,7 @@ theorem chargedBytes_le (resident : Std.HashSet ObjectKey) (selected : List Obje
     intro k _
     exact recordView_fst data k
   have hsrc := sources_le resident selected hres data
-    (Std.HashSet.ofList ((commands.map (DevBudget.commandCharge data.observe)).flatMap
+    (Std.HashSet.ofList ((commands.map (DevBudget.commandCharge sha256 data.observe)).flatMap
       (fun x => x.2.2))) (inputKeys data commands)
   unfold DevBudget.chargedBytes
   simp only [hk, hd, List.map_nil, List.sum_nil, Nat.add_zero]

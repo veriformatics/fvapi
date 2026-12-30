@@ -8,8 +8,9 @@ import FvapiProof.Store.A5Basis
 import FvapiProof.Store.A8Descriptors
 import FvapiProof.Store.Model.GuardBridge
 import Fvapi.Store.A3Overlay
+import FvapiRef.Store.A3Overlay
 
-open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand from Fvapi.Store.Apply
+open private Fvapi.Store.typedProposal Fvapi.Store.proposalDemand from FvapiRef.Store.Apply
 
 /-! Store walks section A (SW-A3, SW-A2, SW-A4): the overlay oracle `a3Oracle` agrees with the
 frozen chain on the exact serial prefix. `overlayOf root base s` = the root's committed `RowIndex`,

@@ -1,4 +1,5 @@
 import Fvapi.Store.Apply
+import Fvapi.Store.Texts
 
 namespace Fvapi.Store.DevCommand
 
@@ -133,18 +134,21 @@ private def placed (state : State) (command : Value) : Basis :=
 def actor (value : Value) : Actor := ⟨textAt value "caller_id", textAt value "principal",
   textAt value "credential_id", blob (field value "scope"), blob (field value "policy")⟩
 
-private def load (data : CandidateData) (kind : Kind) (value : Value)
-    (hash : Hash := sha256) : Except DecodeError Value :=
+/-- Its texts = the copies that `data`, the program or `own` holds (cost close C5): what a command
+loads stays in the state. -/
+private def load (data : CandidateData) (kind : Kind) (value : Value) (hash : Hash)
+    (own : Option String := none) : Except DecodeError Value :=
   let reference := ObjectRef.record (record kind value)
   match readObject hash reference (data.observe (objectKey reference)) with
   | .error error => .error (.decision (.object error))
-  | .ok (.record _ payload) => .ok payload
+  | .ok (.record _ payload) => .ok (mapTexts (data.texts own).share payload)
   | .ok (.blob _) => .error (.decision (.object (.corrupt .graph)))
 
-private def context (data : CandidateData) (value : Value) (hash : Hash) :
+private def context (state : State) (data : CandidateData) (value : Value) (hash : Hash) :
     Except DecodeError Context := do
-  let payload ← load data .requestContent (field value "content") hash
-  return ⟨actor (field value "actor"), numberAt value "received_ms", payload⟩
+  let actor := state.heldActor (data.texts.shareActor (actor (field value "actor")))
+  let payload ← load data .requestContent (field value "content") hash actor.caller
+  return ⟨actor, numberAt value "received_ms", payload⟩
 
 def rowState : String → Option RowState
   | "queued" => some .queued | "being_proved" => some .beingProved
@@ -216,7 +220,7 @@ private def resolved (state : State) (data : CandidateData) (ctx : Context) (val
 (V04a) + its exact record bytes = `expectedAudit`'s encoding at ordinal 0 with a `.null` context
 payload: `auditValue` reads neither (the ordinal is its only state input) ⇒ the command alone
 fixes the audit, wherever it waits. -/
-def ownAudit (value : Value) : Option (ObjectKey × Bytes) :=
+def ownAudit (hash : Hash) (value : Value) : Option (ObjectKey × Bytes) :=
   if textAt value "type" ≠ "row-update" then none else
   match member value "resolved" with
   | none => none
@@ -227,8 +231,8 @@ def ownAudit (value : Value) : Option (ObjectKey × Bytes) :=
         200, "row_updated"⟩
     let bytes := encodeRecord .requestRecord payload
     if record .requestRecord (field supplied "request") =
-        ⟨.requestRecord, sha256 bytes, bytes.size⟩ then
-      some (⟨.record, sha256 bytes⟩, bytes)
+        ⟨.requestRecord, hash bytes, bytes.size⟩ then
+      some (⟨.record, hash bytes⟩, bytes)
     else none
 
 /-- The key `ownAudit` answers under when it answers: the one the command claims, read without
@@ -255,7 +259,7 @@ def answerAudit (value : Value) : Option Bytes := do
 row lookup `resolved` reads (SW-A3: the driver passes the serial overlay's, = `latestRow state`
 on the exact prefix). -/
 def decode (state : State) (data : CandidateData) (value : Value)
-    (hash : Hash := sha256) (latest : String → String → Option Row := latestRow state) :
+    (hash : Hash) (latest : String → String → Option Row := latestRow state) :
     Except DecodeError Command := do
   let tag := textAt value "type"
   let some shape := schema tag | throw .usage
@@ -263,11 +267,11 @@ def decode (state : State) (data : CandidateData) (value : Value)
   if ¬ Denotes shape value then throw (.decision (.semantic .invalid))
   match tag with
   | "request" =>
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     return .request ctx ⟨textAt value "statement", optionalString value "artifact_sha256",
       optionalString value "note"⟩ (optionalString value "idempotency_key")
   | "lookup-hit" | "lookup-miss" =>
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     let selected := if tag = "lookup-hit" then some (entry (field value "entry")) else none
     let issuance ← if tag = "lookup-hit" then do
         let receipt ← load data .deliveryReceipt (field value "issuance") hash
@@ -278,7 +282,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
   | "check-answer" =>
     if ¬ TypedFormat (field value "output") "fvapi.check-output.v1" then
       throw (.decision (.semantic .invalid))
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     let issued ← load data .deliveryReceipt (field value "issuance") hash
     let verified ← verification (field value "verification")
     return .check ⟨ctx, placed state value, numberAt value "expected_catalog_revision",
@@ -286,7 +290,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
       blob (field (field value "output") "blob"), textAt value "verdict" == "accept",
       textAt value "coverage" == "full", verified, issued⟩
   | "row-update" =>
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     let some status := rowState (textAt value "state") | throw .usage
     let resolved ← resolved state data ctx value hash latest
     let attempted ← optionalAttempt data ctx.actor.caller (some (textAt value "row")) value hash
@@ -294,7 +298,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
       textAt value "action", status, resolved,
       (member value "entry").map entry, optionalString value "reason", attempted⟩
   | "admit" =>
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     let payload ← load data .entryRevision (field value "entry") hash
     let receipt ← load data .admissionReceipt (field value "receipt") hash
     let row := (member value "row").map fun row =>
@@ -306,7 +310,7 @@ def decode (state : State) (data : CandidateData) (value : Value)
     return .issue (textAt value "caller_id")
       (← load data .deliveryReceipt (field value "receipt") hash)
   | "semantic-failure" =>
-    let ctx ← context data (field value "context") hash
+    let ctx ← context state data (field value "context") hash
     return .semanticFailure ⟨ctx, textAt value "route", numberAt value "status",
       textAt value "outcome", placed state value⟩
   | "provision" =>

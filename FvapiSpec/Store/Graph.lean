@@ -376,6 +376,8 @@ def CrossRecord (hash : Hash) (s : State) (w : World) (kind : Kind) (p : Value) 
           ∀ answerRef ∈ member p "answer", ∀ answer,
             w.recordAt answerRef = some answer →
             textAt (field (field answer "result") "verification") "status" ≠ "kernel_certificate") ∨
+         (member p "answer" = none ∧
+          ∃ certificate, field p "offered" = .arr [field e.payload "archive", certificate]) ∨
          ∃ answerRef answer,
           member p "answer" = some answerRef ∧ w.recordAt answerRef = some answer ∧
           field (field answer "result") "entry" = field p "entry" ∧
@@ -409,9 +411,14 @@ def Meaning (s : State) (address : AddressMap) (w : World) (logical : LogicalRef
   | .descriptor original => ref = original ∧ ref ∈ s.descriptors ∧
       textAt p "caller_id" = s.founder
 
+/-- E-A87: where a receipt offers a certificate and names no answer, its event names one. -/
+def AnswerRooted (event : Event) (receipt : Value) : Prop :=
+  (arrayAt receipt "offered").length = 2 → member receipt "answer" = none →
+    ∃ caller id, LogicalRef.answer caller id ∈ event.roots
+
 def DeliveryEventExact (s : State) (address : AddressMap) : Prop :=
   ∀ event ∈ s.authority, ∀ delivery ∈ s.deliveries,
-    LogicalRef.delivery delivery.1 ∈ event.roots →
+    LogicalRef.delivery delivery.1 ∈ event.roots → AnswerRooted event delivery.2 ∧
       (∀ audit ∈ s.audits, LogicalRef.audit audit.ordinal ∈ event.roots →
         field delivery.2 "request" = refValue (address (.audit audit.ordinal))) ∧
       (∀ answer ∈ s.answers, LogicalRef.answer answer.caller answer.id ∈ event.roots →
@@ -428,7 +435,6 @@ def DeliveryEventExact (s : State) (address : AddressMap) : Prop :=
             ∃ entry, entryAt s identity = some entry ∧
               match verification with
               | .certificate ref =>
-                  field delivery.2 "answer" = refValue (address (.answer answer.caller answer.id)) ∧
                   field delivery.2 "offered" = .arr [field entry.payload "archive", blobValue ref]
               | _ => field delivery.2 "offered" = .arr [field entry.payload "archive"])
 

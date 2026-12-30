@@ -1,4 +1,4 @@
-"""E-A25b full model1025 writer/capture witness; separate retained pure witness."""
+"""E-A83 + E-A25b complete model writer/capture witnesses; separate pure witness."""
 
 from __future__ import annotations
 
@@ -8,12 +8,13 @@ from typing import Any
 
 from TestsU4.cases_diagnostic import paused_reply, profile
 from TestsU4.cases_epochs import acknowledgment, capture, with_ack
+from TestsU4.cases_history_local import cases as local_cases
 from TestsU4.cases_resources import batch_header
 from TestsU4.crash_oracle import choose
 from TestsU4.diagnostic import Transfer, export
 from TestsU4.image import Image
 from TestsU4.model import World, summary
-from TestsU4.oracle import MAX, configure, id128, reference
+from TestsU4.oracle import HISTORY_WIDTH, MAX, configure, id128, reference
 from TestsU4.transport import Case, Harness, Reply, check, equal
 
 
@@ -28,7 +29,7 @@ def deep_pure(h: Harness) -> None:
             result = w.batch([command])[0]["result"]
             equal(result["tag"], "created" if ordinal == 1 else "replay", "one creation +1024 exact-key replays")
             equal(result["row"]["payload"]["id"], id128(1), "deep append consumes only one generated row id")
-            if ordinal in (1, 1023, 1024, 1025):
+            if ordinal in (1, 127, 128, 129, 1023, 1024, 1025):
                 pin = w.pin()
                 for position in sorted({0, max(0, ordinal - 2), ordinal - 1, ordinal}):
                     page = w.page(pin, "requests", position=position, limit=2)
@@ -88,24 +89,34 @@ def record_epoch(w: World, view: Transfer, observed: Reply, ordinal: int, acknow
     w.session.measurements["cumulative_window_high_water"] = max(w.session.measurements.get("cumulative_window_high_water", 0), windows)
 
 
-def boundary(image: Image, previous: Image) -> None:
+def boundary(image: Image, previous: Image, before: int) -> None:
     g = image.selected()[1]
     old = previous.selected()[1]
+    after = before + 1
+    full = before // HISTORY_WIDTH
     for name in ("authority", "requests"):
-        head = g[name]
-        equal((head["count"], head["blocks"], head["level"]), (1025, 1025, 1), "1025 real batches require minimal level1 directory")
-        root = image.record(head["root"])
-        equal(len(root["children"]), 2, "minimal root has exactly full left + one-descriptor right")
-        left, right = root["children"]
-        equal((left["first"], left["last"], left["count"], left["blocks"], left["object"]),
-              (1, 1024, 1024, 1024, old[name]["root"]), "1024-descriptor left root retained byte-for-byte")
-        equal(image.read(left["object"]), previous.read(old[name]["root"]), "old pinned history directory remains immutable")
-        equal((right["first"], right["last"], right["count"], right["blocks"]), (1025, 1025, 1, 1), "minimal right child has one real segment descriptor")
+        prior, head = old[name], g[name]
+        equal((prior["count"], prior["blocks"], prior["level"]), (before, before, int(full > 1)), "pre-append minimal height")
+        equal((head["count"], head["blocks"], head["level"]), (after, after, 1), "one block per batch; minimal level1 directory")
+        # At 128 the old root becomes a child. At 1024 keep all eight children of the old root.
+        kept = ([prior["root"]] if full == 1 else
+                [edge["object"] for edge in previous.record(prior["root"])["children"]])
+        equal(len(kept), full, "pre-append full leaves")
+        children = image.record(head["root"])["children"]
+        equal(len(children), full + 1, "full prefix plus one right leaf")
+        for i, ref in enumerate(kept):
+            first = i * HISTORY_WIDTH + 1
+            equal(children[i], {"first": first, "last": first + HISTORY_WIDTH - 1, "count": HISTORY_WIDTH,
+                                "blocks": HISTORY_WIDTH, "object": ref}, "retained full leaf, same reference and range")
+            equal(image.read(ref), previous.read(ref), "old pinned history directory remains immutable")
+        right = children[-1]
+        equal((right["first"], right["last"], right["count"], right["blocks"]), (after, after, 1, 1), "one real segment descriptor")
         node = image.record(right["object"])
         equal((node["level"], len(node["children"]), node["blocks"], node["count"]), (0, 1, 1, 1), "one-descriptor right nonroot unary node")
 
 
-def deep_model(h: Harness) -> None:
+def deep_model(h: Harness, before: int) -> None:
+    after = before + 1
     with h.session() as session:
         config = profile(tail_operations=4096)
         config["capture_mode"] = "epoch-paged"
@@ -116,8 +127,8 @@ def deep_model(h: Harness) -> None:
         previous_sequence = 0
         last_call_id = 0
         final_image = None
-        for ordinal in range(1, 1026):
-            pin = w.pin() if ordinal == 1025 else None
+        for ordinal in range(1, after + 1):
+            pin = w.pin() if ordinal == after else None
             session.send({"op": "clock", "clock_ms": ordinal, "monotonic_ms": ordinal}).ok()
             command: dict[str, Any] = {**original, "context": {**original["context"], "received_ms": ordinal}}
             ticket = id128(2001026 - ordinal)
@@ -131,7 +142,7 @@ def deep_model(h: Harness) -> None:
             session.send({"op": "release-completion", "ticket": ticket}).ok()
             session.send({"op": "completion", "ticket": ticket}).err("invalid")
             result = settled["result"]["result"]
-            equal(result["tag"], "created" if ordinal == 1 else "replay", "model one creation +1024 equal-intent replays")
+            equal(result["tag"], "created" if ordinal == 1 else "replay", "model one creation followed by equal-intent replays")
             row = result["row"]
             equal((row["payload"]["id"], row["payload"]["revision"], row["payload"]["count"]), (id128(1), 1, 1), "one original row/id/rev/count through every replay")
             w.oracle = trial
@@ -142,21 +153,25 @@ def deep_model(h: Harness) -> None:
             equal(summary(w.state), {"store_id": w.state.store_id, "generation": ordinal, "last_operation": ordinal,
                                      "last_request": ordinal, "last_answer": 0, "last_change_seq": 1, "catalog_revision": 0}, "full model counter witness")
             if pin is not None:
-                page = w.page(pin, "requests", position=1023, limit=2)
-                equal(page["items"], w.actual_audits[1023:1024], "pre-boundary pin retains generation1024 after generation1025 installs")
-                equal((page["snapshot"]["generation"], page["total"]), (1024, 1024), "old pin never substitutes the new root")
+                page = w.page(pin, "requests", position=before - 1, limit=2)
+                equal(page["items"], w.actual_audits[before - 1:before], "pre-append pin returns the old last request alone")
+                equal((page["snapshot"]["generation"], page["total"]), (before, before), "old pin never substitutes the new root")
                 session.send({"op": "release", "pin": pin}).ok()
-            if ordinal in (1024, 1025):
+                fresh = w.pin()
+                page = w.page(fresh, "requests", position=before - 1, limit=2)
+                equal(page["items"], w.actual_audits[before - 1:after], "new pin seeks across the leaf boundary")
+                session.send({"op": "release", "pin": fresh}).ok()
+            if ordinal in (before, after):
                 image, snapshot = export(session)
                 equal(snapshot, summary(w.state), "complete paged selected export at both history boundaries")
                 equal(image.validate()["effects"], w.effect_records, "boundary bytes encode every independently submitted serial effect")
-                if ordinal == 1024:
+                if ordinal == before:
                     previous = image
                 else:
                     assert previous is not None
-                    boundary(image, previous)
+                    boundary(image, previous, before)
                     final_image = image
-            if ordinal == 1025:
+            if ordinal == after:
                 break
             w.close()
             view, captured = capture(w)
@@ -164,7 +179,7 @@ def deep_model(h: Harness) -> None:
             equal(view.start["after_sequence"], previous_sequence, "closed capture begins exactly after prior externally acknowledged prefix")
             events = captured.ok()["events"]
             calls = [event["call_id"] for event in events if "call_id" in event]
-            check(bool(calls) and min(calls) > last_call_id, "call identities never restart across1024 close/configure/open boundaries")
+            check(bool(calls) and min(calls) > last_call_id, "call identities never restart across close/configure/open boundaries")
             last_call_id = max(calls)
             previous_sequence = view.start["sequence"]
             record_epoch(w, view, captured, ordinal, acknowledgments)
@@ -176,27 +191,27 @@ def deep_model(h: Harness) -> None:
             session.send(view.request("events", 0)).err("invalid")
             equal(session.send({"op": "open"}).ok(), summary(w.state), "every reopen verifies the actual growing closure through ordinary startup")
         assert final_image is not None
-        equal(len(acknowledgments), 1025, "1025 true writer-ticket success acknowledgments")
-        session.send({"op": "cut", "hook": "close.quiescent", "occurrence": 1025}).ok()
+        equal(len(acknowledgments), after, "all true writer-ticket success acknowledgments")
+        session.send({"op": "cut", "hook": "close.quiescent", "occurrence": after}).ok()
         original_stop = session.send({"op": "close"})
         equal(original_stop.header["stopped"]["stop_id"], 1, "epoch/configure boundaries never silently allocate/reset stop ids")
         final_view = Transfer.from_reply(original_stop, session)
         final_view.collect()
         expanded = paused_reply(original_stop, final_view)
         rebuilt, _, _ = final_view.observation()
-        record_epoch(w, final_view, rebuilt, 1025, acknowledgments)
+        record_epoch(w, final_view, rebuilt, after, acknowledgments)
         choice = choose(expanded, current="old", names="stable", after_sequence=final_view.start["after_sequence"])
-        equal(choice.image.validate()["generation"]["number"], 1025, "weakest healthy crash cannot lose any acknowledged generation")
+        equal(choice.image.validate()["generation"]["number"], after, "weakest healthy crash cannot lose any acknowledged generation")
         session.send({"op": "crash", "stop_id": 1, "persistence": choice.persistence}, choice.attachments).ok()
         session.send(final_view.request("events", 0)).err("invalid")
         # Externalize the complete final closed epoch before the independent final startup.
         closed, crash_capture = capture(w)
-        equal(closed.observation()[1], acknowledgments, "model crash retains all1025 cumulative success acknowledgments")
+        equal(closed.observation()[1], acknowledgments, "model crash retains all cumulative success acknowledgments")
         equal(crash_capture.ok()["counts"], rebuilt.ok()["counts"], "healthy persistence choice makes no target call")
         final_config = with_ack(w, closed)
         session.send(final_config).ok()
         w.configuration = {key: value for key, value in final_config.items() if key != "capture_ack"}
-        equal(session.send({"op": "recover"}).ok(), summary(w.state), "real final recovery validates all1025 generations' selected operational bytes")
+        equal(session.send({"op": "recover"}).ok(), summary(w.state), "real final recovery validates all generations' selected operational bytes")
         recovered, _ = export(session)
         equal(recovered.closure(), final_image.closure(), "final recovery preserves every exact selected byte/address")
         equal(recovered.acknowledgments, acknowledgments, "final recovery/export never drops released-completion acknowledgments")
@@ -210,7 +225,7 @@ def deep_model(h: Harness) -> None:
         equal((page["items"][0]["payload"]["id"], page["items"][0]["payload"]["revision"], page["items"][0]["payload"]["count"]),
               (id128(1), 1, 1), "real recovery retains original row/rev/count")
         session.send({"op": "release", "pin": pin}).ok()
-        session.measurements["generations"] = 1025
+        session.measurements["generations"] = after
         session.measurements["acknowledgments"] = len(acknowledgments)
         session.measurements["diagnostic_retained_high_water"] = "Driver-v1 exposes no ownership measurement; builder instrumentation required"
         session.measurements["frame_count"] = len(session.response_frames)
@@ -220,5 +235,9 @@ def deep_model(h: Harness) -> None:
 
 
 def cases() -> list[Case]:
-    return [Case("I3-history-1024-to-1025-sealed-blocks-deep-seek", "T3", "P18–P20/I3/C21/V12/E-A25b", deep_model, slow=True),
+    return [*local_cases(),
+            Case("I3-history-128-to-129-sealed-blocks-deep-seek", "T3", "P18–P20/I3/C21/V12/E-A25b/E-A83",
+                 lambda h: deep_model(h, 128), slow=True),
+            Case("I3-history-1024-to-1025-sealed-blocks-deep-seek", "T3", "P18–P20/I3/C21/V12/E-A25b",
+                 lambda h: deep_model(h, 1024), slow=True),
             Case("I3-history-1024-to-1025-pure-sealed-blocks-deep-seek", "T3", "P18–P20/I3/C21/V12/E-A25b", deep_pure, slow=True)]

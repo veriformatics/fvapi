@@ -7,9 +7,6 @@ namespace Fvapi.Store
 
 open Fvapi.Json
 
-def entryValue (r : EntryId) : Value := jsonObject [("id", .str r.id), ("revision", .int
-  r.revision)]
-
 def keysValue (k : Keys) : Value := jsonObject (
   optionalValue "spec_id" Value.str k.spec ++ optionalValue "artifact_sha256" Value.str
     k.artifact ++
@@ -27,21 +24,6 @@ def attemptValue (caller row : String) (a : Attempt) : Value := jsonObject (
    ("version", .int a.version), ("event", .int a.event), ("state", .str (attemptStateName a.state)),
    ("claimed_ms", .int a.claimed), ("expires_ms", .int a.expires)] ++
   optionalValue "ended_ms" (fun n => .int n) a.ended)
-
-def indexName : IndexKind → String
-  | .entries => "entries" | .entryHeads => "entry-heads" | .spec => "spec"
-  | .digest => "digest" | .subject => "subject" | .rows => "rows"
-  | .openMiss => "open-miss" | .idempotency => "idempotency"
-
-def streamValue : Stream → Value
-  | .authority => jsonObject [("name", .str "authority")]
-  | .requests => jsonObject [("name", .str "requests")]
-  | .answers => jsonObject [("name", .str "answers")]
-  | .changes => jsonObject [("name", .str "changes")]
-  | .attempts caller row => jsonObject [("name", .str "attempts"),
-      ("caller_id", .str caller), ("row", .str row)]
-  | .evidence entry => jsonObject [("name", .str "evidence"), ("entry", entryValue entry)]
-  | .checkpoint index => jsonObject [("name", .str "checkpoint"), ("index", .str (indexName index))]
 
 def edgeValue (range : Range) (blocks : Nat) (ref : AnyRecordRef) : Value :=
   jsonObject [("first", .int range.first), ("last", .int range.last),

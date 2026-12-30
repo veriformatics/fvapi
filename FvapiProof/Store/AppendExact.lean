@@ -8,6 +8,8 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats FvapiSpec.StoreModel FvapiProof.Store.Formats
 
+variable {hash : Fvapi.Store.Hash}
+
 /-! History append inputs beside `appendDirectoryFits`: a reviewed relation ⇒ fit + budgets,
 native success ⇒ fit + budgets, native failure = `invalid`, reviewed ↔ native relation map. -/
 
@@ -165,7 +167,7 @@ theorem appendBlockRejects (caller : String) (head : Fvapi.Store.Head)
       block.ref.kind ≠ FvapiProof.Store.History.expectedBlockKind head.stream ∨
       Fvapi.Store.maxNumber < head.blocks + 1 ∨
       Fvapi.Store.maxNumber < head.count + block.range.count) :
-    Fvapi.Store.appendBlock caller head block = .error .invalid := by
+    Fvapi.Store.appendBlock caller hash head block = .error .invalid := by
   rcases head with ⟨stream, count, blocks, root⟩
   cases stream <;>
     simp_all [Fvapi.Store.appendBlock, FvapiProof.Store.History.expectedBlockKind, Bind.bind,
@@ -174,11 +176,11 @@ theorem appendBlockRejects (caller : String) (head : Fvapi.Store.Head)
 /-- Refusal completeness: with no reviewed-shape successor, the first step whose guard fails
 throws `invalid` (every earlier step succeeds by `appendBlockExact`); appendNode's own error
 paths are never reached. -/
-theorem appendDirectoryRefuses (shape : Sha256Output32) (caller : String)
+theorem appendDirectoryRefuses (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) :
     ∀ (added : List Fvapi.Store.Block) (head : Fvapi.Store.Head), head.Valid →
       (∀ next, ¬ Fvapi.Store.AppendDirectory head next added) →
-      Fvapi.Store.appendDirectory caller head added = .error .invalid
+      Fvapi.Store.appendDirectory caller hash head added = .error .invalid
   | [], head, valid, absent => absurd (appendHeadRefl head valid) (absent head)
   | block :: rest, head, valid, absent => by
     by_cases bad : block.stream ≠ head.stream ∨ block.range.first ≠ head.count + 1 ∨

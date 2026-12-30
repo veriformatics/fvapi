@@ -1,8 +1,9 @@
+import FvapiProof.Json.Size
 import FvapiProof.Store.SurfaceIndex
 import FvapiProof.Store.HistModel
 
 open private FvapiProof.Store.Model.decideMapEq from FvapiProof.Store.Model.GuardBridge
-open private Fvapi.Store.chunks from Fvapi.Store.Views
+open private Fvapi.Store.chunks from FvapiRef.Store.Views
 
 namespace FvapiProof.Store.Model
 
@@ -297,7 +298,8 @@ theorem tailBytesExact (encode : Event → Value) (events : List Fvapi.Store.Eve
   apply congrArg List.sum
   apply List.map_congr_left
   intro event _
-  rw [FvapiProof.Json.print_exact]
+  rw [FvapiProof.Json.Size.printSize_eq, ← FvapiProof.Json.print_exact, Array.length_toList]
+  rfl
 
 theorem checkpointRequestExact (encode : Event → Value) (state : Fvapi.Store.State)
     (covered : Nat) (limits : Limits) :

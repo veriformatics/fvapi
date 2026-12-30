@@ -792,12 +792,14 @@ theorem cross_transfer (agree : Agree w₁ w₂ (Reachable w₁ roots))
       eIn, entryAt, termsAt, ?_⟩
     · obtain ⟨answer, answerAt, rest⟩ := answersPart ref inside
       exact ⟨answer, record_at_transfer agree (answerWithin ref inside) answerAt, rest⟩
-    · rcases offered with ⟨offeredAt, uncertified⟩ | ⟨answerRef, answer, located, answerAt, rest⟩
+    · rcases offered with
+        ⟨offeredAt, uncertified⟩ | unnamed | ⟨answerRef, answer, located, answerAt, rest⟩
       · exact .inl ⟨offeredAt, fun answerRef inside answer answerAt =>
           uncertified answerRef inside answer
             (record_at_back agree (answerWithin answerRef inside) answerAt)⟩
-      · exact .inr ⟨answerRef, answer, located,
-          record_at_transfer agree (answerWithin answerRef located) answerAt, rest⟩
+      · exact .inr (.inl unnamed)
+      · exact .inr (.inr ⟨answerRef, answer, located,
+          record_at_transfer agree (answerWithin answerRef located) answerAt, rest⟩)
   | rowAttempt => exact cross
   | requestContent => exact cross
   | challenge => exact cross

@@ -1,5 +1,6 @@
 import FvapiProof.Store.AdmissionWalk
 import Fvapi.Store.DevBudget
+import FvapiRef.Store.TraversalRoom
 
 /-! Store walks SW-N8 (`docs/contracts/U4A-storewalk.md` `| SW-N8 |`): the charges under the cut
 = the frozen charges. `traverseRoom_spec` / `traverseAdmRoom_spec`: a walk under the cut = the
@@ -20,6 +21,8 @@ conditional on their fit / cut equation alone. -/
 namespace FvapiProof.Store.N8Cut
 
 open Fvapi.Store Fvapi.Store.DevBudget
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### The cut fold -/
 
@@ -105,12 +108,12 @@ theorem traverseFast_reads (hash : Hash) (observed : ObjectObservations) (fuel :
               rw [traverseFast_reads hash observed remaining _ _ (objectKey reference :: readsRev),
                 traverseFast_reads hash observed remaining _ _ [objectKey reference]]
               simp
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray]
           · simp only [hr, gray, ↓reduceIte]
-            exact traverseFast_reads hash observed fuel cache rest readsRev
+            exact traverseFast_reads hash observed fuel next rest readsRev
     · simp [valid]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -168,12 +171,12 @@ theorem traverseAdmFast_reads (hash : Hash) (observed : ObjectObservations) (fue
                 (cache.push (objectKey reference) bytes)
                 ((valueEdges value).map VisitTask.enter ++ .finish (objectKey reference) :: rest)
                 [] <;> simp
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray]
           · simp only [hr, gray, ↓reduceIte]
-            exact traverseAdmFast_reads hash observed fuel cache rest readsRev
+            exact traverseAdmFast_reads hash observed fuel next rest readsRev
     · simp [valid]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -250,12 +253,12 @@ theorem traverseRoom_spec (hash : Hash) (observed : ObjectObservations) (fuel : 
                 rw [traverseRoom_spec hash observed remaining _ _
                   (objectKey reference :: readsRev) next, reads]
                 simp [fold_cons, hstep, Except.map]
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr, Room.fold, Except.map]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray, Room.fold, Except.map]
           · simp only [hr, gray, ↓reduceIte]
-            exact traverseRoom_spec hash observed fuel cache rest readsRev room
+            exact traverseRoom_spec hash observed fuel next rest readsRev room
     · simp [valid, Room.fold, Except.map]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -276,9 +279,9 @@ def admWalk (hash : Hash) (observed : ObjectObservations) (fuel : Nat) (cache : 
       let key := objectKey reference
       match cache.find? key with
       | some entry =>
-        match readObject hash reference (.bytes entry.bytes) with
+        match cache.recheck hash reference entry.bytes with
         | .error _ => (true, readsRev.reverse)
-        | .ok _ =>
+        | .ok cache =>
           if entry.shade = .gray then (true, readsRev.reverse)
           else admWalk hash observed fuel cache rest readsRev
       | none =>
@@ -339,12 +342,12 @@ theorem admWalk_frozen (hash : Hash) (observed : ObjectObservations) (fuel : Nat
               exact admWalk_frozen hash observed remaining (cache.push (objectKey reference) bytes)
                 ((valueEdges value).map VisitTask.enter ++ .finish (objectKey reference) :: rest)
                 (objectKey reference :: readsRev)
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray]
           · simp only [hr, gray, ↓reduceIte]
-            exact admWalk_frozen hash observed fuel cache rest readsRev
+            exact admWalk_frozen hash observed fuel next rest readsRev
     · simp [valid]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -400,12 +403,12 @@ theorem admWalk_reads (hash : Hash) (observed : ObjectObservations) (fuel : Nat)
               rw [admWalk_reads hash observed remaining _ _ (objectKey reference :: readsRev),
                 admWalk_reads hash observed remaining _ _ [objectKey reference]]
               simp
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray]
           · simp only [hr, gray, ↓reduceIte]
-            exact admWalk_reads hash observed fuel cache rest readsRev
+            exact admWalk_reads hash observed fuel next rest readsRev
     · simp [valid]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -492,12 +495,12 @@ theorem traverseAdmTrace_exact (hash : Hash) (observed : ObjectObservations) (fu
                 rw [traverseAdmTrace_exact hash observed remaining _ _
                   (objectKey reference :: readsRev) next, reads]
                 simp [fold_cons, hstep]
-      · rcases hr : readObject hash reference (.bytes entry.bytes) with error | value
+      · rcases hr : cache.recheck hash reference entry.bytes with error | next
         · simp [hr, Room.fold]
         · by_cases gray : entry.shade = .gray
           · simp [hr, gray, Room.fold]
           · simp only [hr, gray, ↓reduceIte]
-            exact traverseAdmTrace_exact hash observed fuel cache rest readsRev room
+            exact traverseAdmTrace_exact hash observed fuel next rest readsRev room
     · simp [valid, Room.fold]
 termination_by (fuel, tasks.length)
 decreasing_by all_goals simp_wf; omega
@@ -580,11 +583,12 @@ theorem dedup_eraseDups (keys : List ObjectKey) :
 /-! ### F: one command, then the batch -/
 
 /-- A command's raw reads: each root's own walk, in order (`keysOver` = their `eraseDups`). -/
-def reads (observe : ObjectObservations) (command : Fvapi.Json.Value) : List ObjectKey :=
-  (references command).flatMap fun reference => (visitList sha256 observe [] [reference]).2
+def reads (hash : Hash) (observe : ObjectObservations) (command : Fvapi.Json.Value) :
+    List ObjectKey :=
+  (references command).flatMap fun reference => (visitList hash observe [] [reference]).2
 
 theorem keysOver_reads (observe : ObjectObservations) (command : Fvapi.Json.Value) :
-    keysOver observe command = (reads observe command).eraseDups := rfl
+    keysOver hash observe command = (reads hash observe command).eraseDups := rfl
 
 /-- `visitList`'s reads from an empty cache = the indexed walk's. -/
 theorem visitList_reads (hash : Hash) (observed : ObjectObservations) (reference : ObjectRef) :
@@ -595,10 +599,10 @@ theorem visitList_reads (hash : Hash) (observed : ObjectObservations) (reference
 
 theorem keysOverRoom_go (observe : ObjectObservations) : ∀ (roots : List ObjectRef)
     (acc : List ObjectKey × Std.HashSet ObjectKey) (room : Room),
-    keysOverRoom.go observe roots acc room =
+    keysOverRoom.go hash observe roots acc room =
       (room.fold (roots.flatMap fun reference =>
-        (visitList sha256 observe [] [reference]).2)).map fun left =>
-        (((roots.flatMap fun reference => (visitList sha256 observe [] [reference]).2).foldl
+        (visitList hash observe [] [reference]).2)).map fun left =>
+        (((roots.flatMap fun reference => (visitList hash observe [] [reference]).2).foldl
           Cost.dedupStep acc).1.reverse, left)
   | [], acc, room => by simp [keysOverRoom.go, Room.fold]
   | reference :: rest, acc, room => by
@@ -606,15 +610,16 @@ theorem keysOverRoom_go (observe : ObjectObservations) : ∀ (roots : List Objec
     rw [traverseRoom_spec, ← visitList_reads]
     simp only [List.flatMap_cons, fold_append, List.foldl_append, List.reverse_nil,
       List.nil_append]
-    rcases hfold : room.fold (visitList sha256 observe [] [reference]).2 with _ | next
+    rcases hfold : room.fold (visitList hash observe [] [reference]).2 with _ | next
     · simp
     · simp [keysOverRoom_go observe rest _ next]
 
 /-- A command under the cut = its frozen keys, the cut folded over its raw reads. -/
 theorem keysOverRoom_spec (observe : ObjectObservations) (command : Fvapi.Json.Value)
     (room : Room) :
-    keysOverRoom observe command room =
-      (room.fold (reads observe command)).map fun left => (keysOver observe command, left) := by
+    keysOverRoom hash observe command room =
+      (room.fold (reads hash observe command)).map fun left =>
+        (keysOver hash observe command, left) := by
   unfold keysOverRoom
   rw [keysOverRoom_go, keysOver_reads, ← dedup_eraseDups]
   rfl
@@ -622,48 +627,48 @@ theorem keysOverRoom_spec (observe : ObjectObservations) (command : Fvapi.Json.V
 /-- A batch under the cut = its frozen per-command keys, the cut folded over every raw read. -/
 theorem keysCut_spec (observe : ObjectObservations) : ∀ (commands : List Fvapi.Json.Value)
     (room : Room),
-    keysCut observe commands room =
-      (room.fold (commands.flatMap (reads observe))).map fun _ =>
-        commands.map fun command => (command, keysOver observe command)
+    keysCut hash observe commands room =
+      (room.fold (commands.flatMap (reads hash observe))).map fun _ =>
+        commands.map fun command => (command, keysOver hash observe command)
   | [], room => by simp [keysCut, Room.fold]
   | command :: rest, room => by
     unfold keysCut
     rw [keysOverRoom_spec]
     simp only [List.flatMap_cons, fold_append]
-    rcases hfold : room.fold (reads observe command) with _ | next
+    rcases hfold : room.fold (reads hash observe command) with _ | next
     · simp
-    · rcases hrest : next.fold (rest.flatMap (reads observe)) with _ | final <;>
+    · rcases hrest : next.fold (rest.flatMap (reads hash observe)) with _ | final <;>
         simp [hrest, keysCut_spec observe rest next]
 
 /-- The frozen F's distinct keys (the batch union in first-occurrence order). -/
-def batchKeys (observe : ObjectObservations) (commands : List Fvapi.Json.Value) :
+def batchKeys (hash : Hash) (observe : ObjectObservations) (commands : List Fvapi.Json.Value) :
     List ObjectKey :=
-  ((((commands.map (commandCharge observe)).map (·.1)).flatten.foldl Cost.dedupStep
+  ((((commands.map (commandCharge hash observe)).map (·.1)).flatten.foldl Cost.dedupStep
     ([], {})).1).reverse
 
 theorem charged_ge (resident : ObjectKey → Bool) (observe : ObjectObservations)
     (frame : DevProtocol.Frame) (commands : List Fvapi.Json.Value) :
-    128 * (batchKeys observe commands).length ≤
-      chargedBytesBy resident observe frame commands :=
+    128 * (batchKeys hash observe commands).length ≤
+      chargedBytesBy hash resident observe frame commands :=
   Nat.le_add_left _ _
 
 theorem mem_batchKeys (observe : ObjectObservations) (commands : List Fvapi.Json.Value)
-    {key : ObjectKey} (member : key ∈ commands.flatMap (reads observe)) :
-    key ∈ batchKeys observe commands := by
+    {key : ObjectKey} (member : key ∈ commands.flatMap (reads hash observe)) :
+    key ∈ batchKeys hash observe commands := by
   obtain ⟨command, inBatch, inReads⟩ := List.mem_flatMap.mp member
   unfold batchKeys
   rw [(FvapiProof.Store.AdmissionWalk.dedup_reverse _).2 key]
-  refine List.mem_flatten.mpr ⟨keysOver observe command, ?_, ?_⟩
-  · exact List.mem_map.mpr ⟨commandCharge observe command, List.mem_map_of_mem inBatch, rfl⟩
+  refine List.mem_flatten.mpr ⟨keysOver hash observe command, ?_, ?_⟩
+  · exact List.mem_map.mpr ⟨commandCharge hash observe command, List.mem_map_of_mem inBatch, rfl⟩
   · rw [keysOver_reads]
     exact List.mem_eraseDups.mpr inReads
 
 theorem chargedOf_frozen (resident : ObjectKey → Bool) (observe : ObjectObservations)
     (frame : DevProtocol.Frame) (commands : List Fvapi.Json.Value) :
     chargedOf resident observe frame ((commands.map fun command =>
-        (command, keysOver observe command)).map fun pair =>
+        (command, keysOver hash observe command)).map fun pair =>
           commandChargeAt observe pair.1 pair.2) =
-      chargedBytesBy resident observe frame commands := by
+      chargedBytesBy hash resident observe frame commands := by
   rw [List.map_map]
   rfl
 
@@ -671,11 +676,11 @@ theorem chargedOf_frozen (resident : ObjectKey → Bool) (observe : ObjectObserv
 theorem chargedBytesCut_some {limit : Nat} {resident : ObjectKey → Bool}
     {observe : ObjectObservations} {frame : DevProtocol.Frame}
     {commands : List Fvapi.Json.Value} {charged : Nat}
-    (fit : chargedBytesCut limit resident observe frame commands = some charged) :
-    charged = chargedBytesBy resident observe frame commands := by
+    (fit : chargedBytesCut hash limit resident observe frame commands = some charged) :
+    charged = chargedBytesBy hash resident observe frame commands := by
   unfold chargedBytesCut at fit
   rw [keysCut_spec] at fit
-  cases hfold : (⟨{}, limit / 128⟩ : Room).fold (commands.flatMap (reads observe)) with
+  cases hfold : (⟨{}, limit / 128⟩ : Room).fold (commands.flatMap (reads hash observe)) with
   | none => simp [hfold] at fit
   | some left =>
     rw [hfold] at fit
@@ -686,18 +691,18 @@ keys, 128 B each). -/
 theorem chargedBytesCut_none {limit : Nat} {resident : ObjectKey → Bool}
     {observe : ObjectObservations} {frame : DevProtocol.Frame}
     {commands : List Fvapi.Json.Value}
-    (cut : chargedBytesCut limit resident observe frame commands = none) :
-    limit < chargedBytesBy resident observe frame commands := by
+    (cut : chargedBytesCut hash limit resident observe frame commands = none) :
+    limit < chargedBytesBy hash resident observe frame commands := by
   unfold chargedBytesCut at cut
   rw [keysCut_spec] at cut
-  cases hfold : (⟨{}, limit / 128⟩ : Room).fold (commands.flatMap (reads observe)) with
+  cases hfold : (⟨{}, limit / 128⟩ : Room).fold (commands.flatMap (reads hash observe)) with
   | some left => simp [hfold] at cut
   | none =>
     obtain ⟨fresh, nodup, length, members⟩ := fold_none _ _ hfold
-    have bound : fresh.length ≤ (batchKeys observe commands).length :=
+    have bound : fresh.length ≤ (batchKeys hash observe commands).length :=
       nodup.length_le_of_subset fun key member =>
         mem_batchKeys observe commands (members key member).1
-    have charge := charged_ge resident observe frame commands
+    have charge := charged_ge (hash := hash) resident observe frame commands
     have size : fresh.length = limit / 128 + 1 := length
     omega
 
@@ -705,10 +710,10 @@ theorem chargedBytesCut_none {limit : Nat} {resident : ObjectKey → Bool}
 theorem chargedExceeds_eq (limit : Nat) (resident : ObjectKey → Bool)
     (observe : ObjectObservations) (frame : DevProtocol.Frame)
     (commands : List Fvapi.Json.Value) :
-    chargedExceeds limit resident observe frame commands =
-      decide (limit < chargedBytesBy resident observe frame commands) := by
+    chargedExceeds hash limit resident observe frame commands =
+      decide (limit < chargedBytesBy hash resident observe frame commands) := by
   unfold chargedExceeds
-  cases hcut : chargedBytesCut limit resident observe frame commands with
+  cases hcut : chargedBytesCut hash limit resident observe frame commands with
   | none => simp [chargedBytesCut_none hcut]
   | some charged => simp [chargedBytesCut_some hcut]
 
@@ -723,12 +728,12 @@ theorem visitAdm_fast (hash : Hash) (observed : ObjectObservations) (reference :
 
 theorem admissionKeysCut_go (view : ObjectObservations) : ∀ (roots : List ObjectRef)
     (acc : List ObjectKey × Std.HashSet ObjectKey) (room : Room),
-    (∀ keys, admissionKeysCut.go view roots acc room = some keys →
-      ∃ lists, roots.mapM (fun reference => visitAdm sha256 view [reference]) = some lists ∧
+    (∀ keys, admissionKeysCut.go hash view roots acc room = some keys →
+      ∃ lists, roots.mapM (fun reference => visitAdm hash view [reference]) = some lists ∧
         keys = (lists.flatten.foldl Cost.dedupStep acc).1.reverse) ∧
-    (admissionKeysCut.go view roots acc room = none →
-      roots.mapM (fun reference => visitAdm sha256 view [reference]) = none ∨
-        ∃ lists, roots.mapM (fun reference => visitAdm sha256 view [reference]) = some lists ∧
+    (admissionKeysCut.go hash view roots acc room = none →
+      roots.mapM (fun reference => visitAdm hash view [reference]) = none ∨
+        ∃ lists, roots.mapM (fun reference => visitAdm hash view [reference]) = some lists ∧
           room.fold lists.flatten = none)
   | [], acc, room => by
     refine ⟨fun keys found => ⟨[], rfl, ?_⟩, fun cut => ?_⟩
@@ -737,11 +742,11 @@ theorem admissionKeysCut_go (view : ObjectObservations) : ∀ (roots : List Obje
     · have absurd : some acc.1.reverse = (none : Option (List ObjectKey)) := cut
       cases absurd
   | reference :: rest, acc, room => by
-    have spec := traverseAdmRoom_spec sha256 view addressKeyBudget {} [.enter reference] [] room
+    have spec := traverseAdmRoom_spec hash view addressKeyBudget {} [.enter reference] [] room
     rw [← visitAdm_fast] at spec
     unfold admissionKeysCut.go
     rw [List.mapM_cons]
-    rcases hroot : visitAdm sha256 view [reference] with _ | news
+    rcases hroot : visitAdm hash view [reference] with _ | news
     · -- uncertified root: the cut or the same verdict, both `none`
       have verdict := spec.2 hroot
       refine ⟨fun keys found => ?_, fun _ => Or.inl (by simp)⟩
@@ -753,15 +758,15 @@ theorem admissionKeysCut_go (view : ObjectObservations) : ∀ (roots : List Obje
       rcases hfold : room.fold news with _ | next
       · -- the cut inside this root
         rw [hfold] at walked
-        have cut : traverseAdmRoom sha256 view addressKeyBudget {} [.enter reference] [] room =
+        have cut : traverseAdmRoom hash view addressKeyBudget {} [.enter reference] [] room =
             none := walked
         refine ⟨fun keys found => by simp [cut] at found, fun _ => ?_⟩
-        rcases hrest : rest.mapM (fun reference => visitAdm sha256 view [reference])
+        rcases hrest : rest.mapM (fun reference => visitAdm hash view [reference])
           with _ | lists
         · exact Or.inl (by simp)
         · exact Or.inr ⟨news :: lists, by simp, by simp [fold_append, hfold]⟩
       · rw [hfold] at walked
-        have stepped : traverseAdmRoom sha256 view addressKeyBudget {} [.enter reference] []
+        have stepped : traverseAdmRoom hash view addressKeyBudget {} [.enter reference] []
             room = some (some news, next) := walked
         have ih := admissionKeysCut_go view rest (news.foldl Cost.dedupStep acc) next
         simp only [stepped]
@@ -773,15 +778,15 @@ theorem admissionKeysCut_go (view : ObjectObservations) : ∀ (roots : List Obje
           · exact Or.inr ⟨news :: lists, by simp [mapped], by simp [fold_append, hfold, folded]⟩
 
 theorem admissionKeys_lists (view : ObjectObservations) (command : Fvapi.Json.Value) :
-    admissionKeys view command =
-      ((references command).mapM fun reference => visitAdm sha256 view [reference]).map
+    admissionKeys hash view command =
+      ((references command).mapM fun reference => visitAdm hash view [reference]).map
         fun lists => lists.flatten.eraseDups := rfl
 
 /-- SW-N8 A keys: a fit = the frozen analysis keys. -/
 theorem admissionKeysCut_some {view : ObjectObservations} {command : Fvapi.Json.Value}
     {room : Room} {keys : List ObjectKey}
-    (fit : admissionKeysCut view command room = some keys) :
-    admissionKeys view command = some keys := by
+    (fit : admissionKeysCut hash view command room = some keys) :
+    admissionKeys hash view command = some keys := by
   obtain ⟨lists, mapped, shape⟩ := (admissionKeysCut_go view _ _ room).1 keys fit
   rw [admissionKeys_lists, mapped, shape, dedup_eraseDups]
   rfl
@@ -789,9 +794,9 @@ theorem admissionKeysCut_some {view : ObjectObservations} {command : Fvapi.Json.
 /-- SW-N8 A keys: a `none` = an uncertified frozen analysis, or one with more than
 `limit / 128` distinct keys. -/
 theorem admissionKeysCut_none {view : ObjectObservations} {command : Fvapi.Json.Value}
-    {limit : Nat} (cut : admissionKeysCut view command ⟨{}, limit / 128⟩ = none) :
-    admissionKeys view command = none ∨
-      ∃ keys, admissionKeys view command = some keys ∧ limit < 128 * keys.length := by
+    {limit : Nat} (cut : admissionKeysCut hash view command ⟨{}, limit / 128⟩ = none) :
+    admissionKeys hash view command = none ∨
+      ∃ keys, admissionKeys hash view command = some keys ∧ limit < 128 * keys.length := by
   rcases (admissionKeysCut_go view _ _ _).2 cut with absent | ⟨lists, mapped, folded⟩
   · exact Or.inl (by rw [admissionKeys_lists, absent]; rfl)
   · refine Or.inr ⟨lists.flatten.eraseDups, by rw [admissionKeys_lists, mapped]; rfl, ?_⟩
@@ -802,12 +807,32 @@ theorem admissionKeysCut_none {view : ObjectObservations} {command : Fvapi.Json.
     have size : fresh.length = limit / 128 + 1 := length
     omega
 
+/-- The one map of claims = the fold that every absent blob made over them. -/
+theorem assertedLengths_get (asserted : List ObjectRef) (key : ObjectKey) :
+    (assertedLengths asserted).getD key 0 = assertedMax asserted key := by
+  suffices ∀ lengths : Std.HashMap ObjectKey Nat,
+      (asserted.foldl (fun lengths reference => lengths.insert (objectKey reference)
+        (max (lengths.getD (objectKey reference) 0) reference.bytes)) lengths).getD key 0 =
+      asserted.foldl (fun longest reference =>
+        if objectKey reference == key then max longest reference.bytes else longest)
+          (lengths.getD key 0) by
+    have whole := this {}
+    rw [Std.HashMap.getD_empty] at whole
+    exact whole
+  induction asserted with
+  | nil => intro lengths; rfl
+  | cons reference rest ih =>
+    intro lengths
+    rw [List.foldl_cons, List.foldl_cons, ih, Std.HashMap.getD_insert]
+    by_cases same : objectKey reference = key <;> simp [same]
+
 theorem admissionBytesBy_of (resident : ObjectKey → Bool) (view : ObjectObservations)
     (frame : DevProtocol.Frame) (command : Fvapi.Json.Value) :
-    admissionBytesBy resident view frame command =
-      (admissionKeys view command).map (admissionOf resident view frame command) := by
-  unfold admissionBytesBy
-  cases admissionKeys view command <;> rfl
+    admissionBytesBy hash resident view frame command =
+      (admissionKeys hash view command).map (admissionOf resident view frame command) := by
+  unfold admissionBytesBy admissionOf
+  simp only [assertedLengths_get]
+  cases admissionKeys hash view command <;> rfl
 
 theorem admissionOf_ge (resident : ObjectKey → Bool) (view : ObjectObservations)
     (frame : DevProtocol.Frame) (command : Fvapi.Json.Value) (keys : List ObjectKey) :
@@ -818,10 +843,10 @@ theorem admissionOf_ge (resident : ObjectKey → Bool) (view : ObjectObservation
 theorem admissionBytesCut_some {limit : Nat} {resident : ObjectKey → Bool}
     {view : ObjectObservations} {frame : DevProtocol.Frame} {command : Fvapi.Json.Value}
     {charged : Nat}
-    (fit : admissionBytesCut limit resident view frame command = some charged) :
-    admissionBytesBy resident view frame command = some charged := by
+    (fit : admissionBytesCut hash limit resident view frame command = some charged) :
+    admissionBytesBy hash resident view frame command = some charged := by
   unfold admissionBytesCut at fit
-  cases hkeys : admissionKeysCut view command ⟨{}, limit / 128⟩ with
+  cases hkeys : admissionKeysCut hash view command ⟨{}, limit / 128⟩ with
   | none => simp [hkeys] at fit
   | some keys =>
     rw [hkeys] at fit
@@ -831,12 +856,12 @@ theorem admissionBytesCut_some {limit : Nat} {resident : ObjectKey → Bool}
 /-- SW-N8 A: a `none` = the frozen charge is uncertified or exceeds the limit. -/
 theorem admissionBytesCut_none {limit : Nat} {resident : ObjectKey → Bool}
     {view : ObjectObservations} {frame : DevProtocol.Frame} {command : Fvapi.Json.Value}
-    (cut : admissionBytesCut limit resident view frame command = none) :
-    admissionBytesBy resident view frame command = none ∨
-      ∃ charged, admissionBytesBy resident view frame command = some charged ∧
+    (cut : admissionBytesCut hash limit resident view frame command = none) :
+    admissionBytesBy hash resident view frame command = none ∨
+      ∃ charged, admissionBytesBy hash resident view frame command = some charged ∧
         limit < charged := by
   unfold admissionBytesCut at cut
-  cases hkeys : admissionKeysCut view command ⟨{}, limit / 128⟩ with
+  cases hkeys : admissionKeysCut hash view command ⟨{}, limit / 128⟩ with
   | some keys => simp [hkeys] at cut
   | none =>
     rcases admissionKeysCut_none hkeys with absent | ⟨keys, found, over⟩
@@ -850,11 +875,11 @@ theorem admissionBytesCut_none {limit : Nat} {resident : ObjectKey → Bool}
 limit (the ticket is refused alike: `enqueueTicket`'s `batch_retained_bytes` test). -/
 theorem admission_retained (limit : Nat) (resident : ObjectKey → Bool)
     (view : ObjectObservations) (frame : DevProtocol.Frame) (command : Fvapi.Json.Value) :
-    (admissionBytesCut limit resident view frame command).getD (limit + 1) =
-        (admissionBytesBy resident view frame command).getD (limit + 1) ∨
-      (limit < (admissionBytesCut limit resident view frame command).getD (limit + 1) ∧
-        limit < (admissionBytesBy resident view frame command).getD (limit + 1)) := by
-  cases hcut : admissionBytesCut limit resident view frame command with
+    (admissionBytesCut hash limit resident view frame command).getD (limit + 1) =
+        (admissionBytesBy hash resident view frame command).getD (limit + 1) ∨
+      (limit < (admissionBytesCut hash limit resident view frame command).getD (limit + 1) ∧
+        limit < (admissionBytesBy hash resident view frame command).getD (limit + 1)) := by
+  cases hcut : admissionBytesCut hash limit resident view frame command with
   | some charged => exact Or.inl (by simp [admissionBytesCut_some hcut])
   | none =>
     rcases admissionBytesCut_none hcut with absent | ⟨charged, found, over⟩
@@ -881,11 +906,12 @@ theorem enqueue_retained (limits : Limits) (queue : QueueState) (ticket : Pendin
     (command : Fvapi.Json.Value) :
     enqueueTicket limits queue
         { ticket with
-          retained := (admissionBytesCut limits.batchRetainedBytes resident view frame command).getD
+          retained := (admissionBytesCut hash limits.batchRetainedBytes resident view
+            frame command).getD
             (limits.batchRetainedBytes + 1) } =
       enqueueTicket limits queue
         { ticket with
-          retained := (admissionBytesBy resident view frame command).getD
+          retained := (admissionBytesBy hash resident view frame command).getD
             (limits.batchRetainedBytes + 1) } := by
   rcases admission_retained limits.batchRetainedBytes resident view frame command with
     same | ⟨cutOver, frozenOver⟩

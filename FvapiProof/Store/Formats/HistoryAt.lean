@@ -97,11 +97,11 @@ theorem history_head_sound (state : Fvapi.Store.State) (world : Fvapi.Store.Worl
     · cases referenceAt : Fvapi.Store.historyRef? (Fvapi.Store.field head "root") with
       | none => simp [Fvapi.Store.historyHead?, headLocal, zero, referenceAt] at accepted
       | some reference =>
-        cases directoryAt : Fvapi.Store.directoryAt? 6 world stream reference with
+        cases directoryAt : Fvapi.Store.directoryAt? 8 world stream reference with
         | none =>
           simp [Fvapi.Store.historyHead?, headLocal, zero, referenceAt, directoryAt] at accepted
         | some directory =>
-          have properties := directory_at_sound 6 world stream reference directory directoryAt
+          have properties := directory_at_sound 8 world stream reference directory directoryAt
           have checks : Fvapi.Store.rootDirectoryValid directory = true ∧
               (Fvapi.Store.field head "root" = Fvapi.Store.refValue directory.ref.erase ∧
                Fvapi.Store.numberAt head "level" = directory.level ∧
@@ -167,9 +167,9 @@ theorem history_head_complete (state : Fvapi.Store.State) (world : Fvapi.Store.W
     exact Nat.ne_of_gt rangeValid.2.2.2.1
   have referenceAt : Fvapi.Store.historyRef? (Fvapi.Store.field head "root") =
       some directory.ref := by rw [rootAt, history_ref_value]
-  have directoryAt : Fvapi.Store.directoryAt? 6 world stream directory.ref = some directory := by
+  have directoryAt : Fvapi.Store.directoryAt? 8 world stream directory.ref = some directory := by
     rw [← streamAt]
-    exact directory_at_complete 6 world locals directory rootValid.1 stored
+    exact directory_at_complete 8 world locals directory rootValid.1 stored
       (by have capped := directory_level_cap directory rootValid.1; omega)
   have root := (root_directory_valid_iff directory).mpr rootValid
   have generation := ((history_generations_exact state world stream directory).mp generations).2

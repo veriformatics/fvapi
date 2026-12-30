@@ -1,7 +1,7 @@
 import FvapiProof.Store.LiveClosure
 import FvapiProof.Store.SurfacePrivate
 
-open private Fvapi.Store.finishLive from Fvapi.Store.Seal
+
 
 /-! Store walks SW-K1 `LiveExact`: a root's live set = exactly its frozen closure (the reads of the
 frozen visit), per key the validated reference + decoded references, count = occurrences among
@@ -128,18 +128,18 @@ theorem traverseLive_found (hash : Hash) (observe : ObjectObservations) (live : 
     | none =>
       cases hc : fast.find? (objectKey reference) with
       | some cachedEntry =>
-        cases hr : readObject hash reference (.bytes cachedEntry.bytes) with
+        cases hr : fast.recheck hash reference cachedEntry.bytes with
         | error e =>
           rw [live_hit_error (valid := valid) (hf := hf) (hc := hc) (he := hr)]
           intro item member
           exact good item (List.mem_reverse.mp member)
-        | ok v =>
+        | ok next =>
           by_cases gray : cachedEntry.shade = .gray
           · rw [live_hit_gray (valid := valid) (hf := hf) (hc := hc) (hv := hr) (hg := gray)]
             intro item member
             exact good item (List.mem_reverse.mp member)
           · rw [live_hit_cont (valid := valid) (hf := hf) (hc := hc) (hv := hr) (hg := gray)]
-            exact traverseLive_found hash observe live fuel fast rest found good
+            exact traverseLive_found hash observe live fuel next rest found good
       | none =>
         cases hr : readObject hash reference (observe (objectKey reference)) with
         | error e =>
@@ -337,30 +337,41 @@ theorem advance_eq_none (live : LiveSet) (found : List LiveNew) (newRoot : Objec
 def startOf (live : LiveSet) (found : List LiveNew) (newRoot : ObjectKey) : LiveSet :=
   (countAll found (found.foldl LiveSet.add live)).bump newRoot
 
-theorem find_startOf (live : LiveSet) (found : List LiveNew) (newRoot key : ObjectKey) :
-    (startOf live found newRoot).find? key =
-      ((found.foldl LiveSet.add live).find? key).map fun entry =>
-        { entry with count := entry.count + (found.map fun item => hits item.edges key).sum +
-          if key = newRoot then 1 else 0 } := by
-  unfold startOf
+theorem find_rooted (added : LiveSet) (counts : List LiveNew) (newRoot key : ObjectKey) :
+    ((countAll counts added).bump newRoot).find? key = (added.find? key).map fun entry =>
+      { entry with count := entry.count + (counts.map fun item => hits item.edges key).sum +
+        if key = newRoot then 1 else 0 } := by
   rw [find_bump]
   by_cases same : newRoot = key
   · subst same
     simp only [↓reduceIte, find_countAll, Option.map_map]
-    cases (found.foldl LiveSet.add live).find? newRoot <;> simp
+    cases added.find? newRoot <;> simp
   · simp only [same, ↓reduceIte, find_countAll]
     have : ¬ key = newRoot := fun h => same h.symm
-    cases (found.foldl LiveSet.add live).find? key <;> simp [this]
+    cases added.find? key <;> simp [this]
+
+theorem same_rooted (added : LiveSet) (counts : List LiveNew) (newRoot : ObjectKey) :
+    ((countAll counts added).bump newRoot).backing = added.backing ∧
+      ((countAll counts added).bump newRoot).bytes = added.bytes ∧
+      ((countAll counts added).bump newRoot).objects = added.objects ∧
+      ((countAll counts added).bump newRoot).edges = added.edges := by
+  obtain ⟨a, b, c, d⟩ := bump_same (countAll counts added) newRoot
+  obtain ⟨a', b', c', d'⟩ := same_countAll counts added
+  exact ⟨a.trans a', b.trans b', c.trans c', d.trans d'⟩
+
+theorem find_startOf (live : LiveSet) (found : List LiveNew) (newRoot key : ObjectKey) :
+    (startOf live found newRoot).find? key =
+      ((found.foldl LiveSet.add live).find? key).map fun entry =>
+        { entry with count := entry.count + (found.map fun item => hits item.edges key).sum +
+          if key = newRoot then 1 else 0 } :=
+  find_rooted _ found newRoot key
 
 theorem same_startOf (live : LiveSet) (found : List LiveNew) (newRoot : ObjectKey) :
     (startOf live found newRoot).backing = (found.foldl LiveSet.add live).backing ∧
       (startOf live found newRoot).bytes = (found.foldl LiveSet.add live).bytes ∧
       (startOf live found newRoot).objects = (found.foldl LiveSet.add live).objects ∧
-      (startOf live found newRoot).edges = (found.foldl LiveSet.add live).edges := by
-  unfold startOf
-  obtain ⟨a, b, c, d⟩ := bump_same (countAll found (found.foldl LiveSet.add live)) newRoot
-  obtain ⟨a', b', c', d'⟩ := same_countAll found (found.foldl LiveSet.add live)
-  exact ⟨a.trans a', b.trans b', c.trans c', d.trans d'⟩
+      (startOf live found newRoot).edges = (found.foldl LiveSet.add live).edges :=
+  same_rooted _ found newRoot
 
 theorem sum_map_zero {α : Type} (f : α → Nat) :
     ∀ (values : List α), (∀ value ∈ values, f value = 0) → (values.map f).sum = 0
@@ -374,79 +385,114 @@ theorem occ_append (live : LiveSet) (first second : List ObjectKey) (key : Objec
   unfold occ
   rw [List.map_append, List.sum_append]
 
+/-- What an advance starts from: the previous exact set + the NEW reads, each held by another NEW
+read or the new root. -/
+structure Start (hash : Hash) (observe : ObjectObservations) (live : LiveSet)
+    (found : List LiveNew) (newRoot oldRoot : ObjectKey) (keys : List ObjectKey) : Prop where
+  exact : Exact hash observe live oldRoot keys
+  fresh : ∀ item ∈ found, NewRead hash observe live item
+  unique : (found.map LiveNew.key).Nodup
+  closed : ∀ parent ∈ keys, ∀ ref ∈ edgesOf live parent, objectKey ref ∈ keys
+  oldIn : oldRoot ∈ keys
+  parents : ∀ item ∈ found, item.key ≠ newRoot →
+    ∃ parent ∈ found, 0 < hits parent.edges item.key
+
+variable {hash : Hash} {observe : ObjectObservations} {live : LiveSet} {found : List LiveNew}
+  {newRoot oldRoot : ObjectKey} {keys : List ObjectKey}
+
+theorem Start.held (start : Start hash observe live found newRoot oldRoot keys) (key : ObjectKey) :
+    live.contains key = true ↔ key ∈ keys :=
+  contains_iff.trans (start.exact.support key)
+
+theorem Start.outside (start : Start hash observe live found newRoot oldRoot keys) :
+    ∀ item ∈ found, item.key ∉ keys := by
+  intro item member inside
+  have := (start.fresh item member).2.2.1
+  rw [(start.held item.key).mpr inside] at this
+  cases this
+
+theorem Start.apart (start : Start hash observe live found newRoot oldRoot keys) {key : ObjectKey}
+    (inside : key ∈ keys) : key ∉ found.map LiveNew.key := by
+  intro member
+  obtain ⟨item, itemIn, same⟩ := List.mem_map.mp member
+  exact start.outside item itemIn (same ▸ inside)
+
+theorem Start.base_new (start : Start hash observe live found newRoot oldRoot keys) :
+    ∀ item ∈ found, edgesOf (startOf live found newRoot) item.key = item.edges ∧
+      refBytes (startOf live found newRoot) item.key = item.ref.bytes := by
+  intro item member
+  simp [edgesOf, refBytes, find_startOf, find_foldl_add_mem found live item member start.unique]
+
+theorem find_added_old {key : ObjectKey} (absent : key ∉ found.map LiveNew.key) :
+    (found.foldl LiveSet.add live).find? key = live.find? key := by
+  apply find_foldl_add_out
+  intro item member same
+  exact absent (List.mem_map.mpr ⟨item, member, same⟩)
+
+theorem Start.base_old (start : Start hash observe live found newRoot oldRoot keys) :
+    ∀ key ∈ keys, edgesOf (startOf live found newRoot) key = edgesOf live key ∧
+      refBytes (startOf live found newRoot) key = refBytes live key := by
+  intro key inside
+  unfold edgesOf refBytes
+  rw [find_startOf, find_added_old (start.apart inside)]
+  cases live.find? key <;> simp
+
+theorem Start.occ_old (start : Start hash observe live found newRoot oldRoot keys)
+    {part : List ObjectKey} (within : ∀ key ∈ part, key ∈ keys) (key : ObjectKey) :
+    occ (startOf live found newRoot) part key = occ live part key := by
+  unfold occ
+  congr 1
+  apply List.map_congr_left
+  intro parent inside
+  rw [(start.base_old parent (within parent inside)).1]
+
+theorem Start.occ_new (start : Start hash observe live found newRoot oldRoot keys)
+    (key : ObjectKey) : occ (startOf live found newRoot) (found.map LiveNew.key) key =
+      (found.map fun item => hits item.edges key).sum := by
+  unfold occ
+  rw [List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro item member
+  simp only [Function.comp_apply, (start.base_new item member).1]
+
+/-- No old entry refers to a key outside the old set. -/
+theorem Start.occ_fresh (start : Start hash observe live found newRoot oldRoot keys)
+    {part : List ObjectKey} (within : ∀ key ∈ part, key ∈ keys) :
+    ∀ key ∉ keys, occ live part key = 0 := by
+  intro key absent
+  unfold occ
+  apply sum_map_zero
+  intro parent inside
+  unfold hits
+  apply List.countP_eq_zero.mpr
+  intro ref edge matched
+  have := start.closed parent (within parent inside) ref edge
+  simp only [beq_iff_eq] at matched
+  rw [matched] at this
+  exact absent this
+
 /-- The release's starting state satisfies the cascade invariant: the previous exact set plus the
 NEW entries, counts = occurrences among both + the new root mark + the pending old root mark. -/
-theorem advance_inv {hash : Hash} {observe : ObjectObservations} {live : LiveSet}
-    {keys : List ObjectKey} {oldRoot newRoot : ObjectKey} {found : List LiveNew}
-    (exact : Exact hash observe live oldRoot keys)
-    (fresh : ∀ item ∈ found, NewRead hash observe live item)
-    (unique : (found.map LiveNew.key).Nodup)
-    (closedOld : ∀ parent ∈ keys, ∀ ref ∈ edgesOf live parent, objectKey ref ∈ keys)
-    (oldIn : oldRoot ∈ keys)
-    (parents : ∀ item ∈ found, item.key ≠ newRoot →
-      ∃ parent ∈ found, 0 < hits parent.edges item.key) :
+theorem Start.inv (start : Start hash observe live found newRoot oldRoot keys) :
     Inv (startOf live found newRoot) observe newRoot (startOf live found newRoot)
       (keys ++ found.map LiveNew.key) [oldRoot] := by
-  have liveKey : ∀ key, live.contains key = true ↔ key ∈ keys := fun key =>
-    contains_iff.trans (exact.support key)
-  have outside : ∀ item ∈ found, item.key ∉ keys := by
-    intro item member inside
-    have := (fresh item member).2.2.1
-    rw [(liveKey item.key).mpr inside] at this
-    cases this
-  have foundOut : ∀ key ∈ keys, ∀ item ∈ found, item.key ≠ key := fun key inside item member
-    same => outside item member (same ▸ inside)
+  have exact := start.exact
+  have fresh := start.fresh
+  have unique := start.unique
+  have oldIn := start.oldIn
+  have parents := start.parents
+  have outside := start.outside
   have addedNew : ∀ item ∈ found,
       (found.foldl LiveSet.add live).find? item.key = some ⟨item.ref, item.edges, 0⟩ :=
-    fun item member => find_foldl_add_mem found live item member unique
+    fun item member => find_foldl_add_mem found live item member start.unique
   have addedOld : ∀ key, key ∉ found.map LiveNew.key →
-      (found.foldl LiveSet.add live).find? key = live.find? key := by
-    intro key absent
-    apply find_foldl_add_out
-    intro item member same
-    exact absent (List.mem_map.mpr ⟨item, member, same⟩)
-  have baseNew : ∀ item ∈ found, edgesOf (startOf live found newRoot) item.key = item.edges ∧
-      refBytes (startOf live found newRoot) item.key = item.ref.bytes := by
-    intro item member
-    simp [edgesOf, refBytes, find_startOf, addedNew item member]
-  have baseOld : ∀ key ∈ keys, edgesOf (startOf live found newRoot) key = edgesOf live key ∧
-      refBytes (startOf live found newRoot) key = refBytes live key := by
-    intro key inside
-    have absent : key ∉ found.map LiveNew.key := by
-      intro member
-      obtain ⟨item, itemIn, same⟩ := List.mem_map.mp member
-      exact outside item itemIn (same ▸ inside)
-    unfold edgesOf refBytes
-    rw [find_startOf, addedOld key absent]
-    cases live.find? key <;> simp
-  have occOld : ∀ key, occ (startOf live found newRoot) keys key = occ live keys key := by
-    intro key
-    unfold occ
-    congr 1
-    apply List.map_congr_left
-    intro parent inside
-    rw [(baseOld parent inside).1]
-  have occNew : ∀ key, occ (startOf live found newRoot) (found.map LiveNew.key) key =
-      (found.map fun item => hits item.edges key).sum := by
-    intro key
-    unfold occ
-    rw [List.map_map]
-    congr 1
-    apply List.map_congr_left
-    intro item member
-    simp only [Function.comp_apply, (baseNew item member).1]
-  have occFresh : ∀ key ∉ keys, occ live keys key = 0 := by
-    intro key absent
-    unfold occ
-    apply sum_map_zero
-    intro parent inside
-    unfold hits
-    apply List.countP_eq_zero.mpr
-    intro ref edge matched
-    have := closedOld parent inside ref edge
-    simp only [beq_iff_eq] at matched
-    rw [matched] at this
-    exact absent this
+      (found.foldl LiveSet.add live).find? key = live.find? key := fun _ => find_added_old
+  have baseNew := start.base_new
+  have baseOld := start.base_old
+  have occOld := start.occ_old (fun _ inside => inside)
+  have occNew := start.occ_new
+  have occFresh := start.occ_fresh (fun _ inside => inside)
   have presentIff : ∀ key, (∃ entry, (startOf live found newRoot).find? key = some entry) ↔
       key ∈ keys ++ found.map LiveNew.key := by
     intro key
@@ -709,18 +755,39 @@ theorem store_reach_cases {hash : Hash} {observe : ObjectObservations} {root key
   | edge previous keyOf observed read member =>
     exact .inr ⟨_, _, _, _, _, previous, keyOf, observed, read, member, rfl⟩
 
-/-- `exact_seal`'s core over any seal's walk facts: a root whose data keeps the candidate's bytes
-(which keep the previous root's) and whose live set = the previous one advanced by the root walk is
-exact. -/
-theorem exact_of_walk {hash : Hash} {before root : SealedRoot} {candidate : CandidateData}
+theorem Start.validated {hash : Hash} {observe : ObjectObservations} {live : LiveSet}
+    {found : List LiveNew} {newRoot oldRoot : ObjectKey} {keys : List ObjectKey}
+    (start : Start hash observe live found newRoot oldRoot keys) :
+    Validated hash observe (startOf live found newRoot) := by
+  intro key entry lookup
+  rw [find_startOf] at lookup
+  by_cases inFound : key ∈ found.map LiveNew.key
+  · obtain ⟨item, member, rfl⟩ := List.mem_map.mp inFound
+    rw [find_foldl_add_mem found live item member start.unique] at lookup
+    simp only [Option.map_some, Option.some.injEq] at lookup
+    subst lookup
+    obtain ⟨itemKey, itemObserved, -, value, read, edges⟩ := start.fresh item member
+    exact ⟨itemKey, item.bytes, value, itemObserved, read, edges⟩
+  · rw [find_foldl_add_out found live key (fun item member same =>
+      inFound (List.mem_map.mpr ⟨item, member, same⟩))] at lookup
+    obtain ⟨original, originalAt, rfl⟩ := Option.map_eq_some_iff.mp lookup
+    exact start.exact.entry key original originalAt
+
+/-- A successful pruned walk from the new root: the frozen walk's reads, the advance's start, and
+every finished release from it keeps exactly those reads. -/
+theorem walk_facts {hash : Hash} {before root : SealedRoot} {candidate : CandidateData}
     {fast : FastCache} {found : List LiveNew}
     (exact : LiveExact hash before.data.observe before.live before.reference)
     (keeps : Keeps before.data candidate) (keepsRoot : Keeps candidate root.data)
     (walked : traverseLive hash root.data.observe before.live addressKeyBudget {}
-      [.enter (.record root.reference)] [] = (.ok fast, found))
-    (liveEq : root.live = before.live.advance found (some (objectKey (.record root.reference)))
-      (some (objectKey (.record before.reference)))) :
-    LiveExact hash root.data.observe root.live root.reference := by
+      [.enter (.record root.reference)] [] = (.ok fast, found)) :
+    ∃ final reads keys,
+      visitList hash root.data.observe [] [.record root.reference] = (.ok final, reads) ∧
+      Start hash root.data.observe before.live found (objectKey (.record root.reference))
+        (objectKey (.record before.reference)) keys ∧
+      ∀ out kept, Inv (startOf before.live found (objectKey (.record root.reference)))
+        root.data.observe (objectKey (.record root.reference)) out kept [] →
+        ∀ key, key ∈ kept ↔ key ∈ reads := by
   have keepsAll := keeps_trans keeps keepsRoot
   obtain ⟨final₀, reads₀, keys₀, visited₀, same₀, E₀⟩ := exact
   obtain ⟨rank₀, sound₀⟩ := exact_sound ⟨final₀, reads₀, keys₀, visited₀, same₀, E₀⟩
@@ -807,35 +874,17 @@ theorem exact_of_walk {hash : Hash} {before root : SealedRoot} {candidate : Cand
         rw [read] at otherRead
         cases otherRead
         refine ⟨other, otherIn, hits_of_mem (by rw [← otherEdges]; exact inside) edgeKey⟩
-  have inv := advance_inv E freshItems unique closedOld oldIn parents
-  have validatedStart : Validated hash root.data.observe
-      (startOf before.live found (objectKey (.record root.reference))) := by
-    intro key entry lookup
-    rw [find_startOf] at lookup
-    by_cases inFound : key ∈ found.map LiveNew.key
-    · obtain ⟨item, member, rfl⟩ := List.mem_map.mp inFound
-      rw [find_foldl_add_mem found before.live item member unique] at lookup
-      simp only [Option.map_some, Option.some.injEq] at lookup
-      subst lookup
-      obtain ⟨itemKey, itemObserved, -, value, read, edges⟩ := freshItems item member
-      exact ⟨itemKey, item.bytes, value, itemObserved, read, edges⟩
-    · rw [find_foldl_add_out found before.live key (fun item member same =>
-        inFound (List.mem_map.mpr ⟨item, member, same⟩))] at lookup
-      obtain ⟨original, originalAt, rfl⟩ := Option.map_eq_some_iff.mp lookup
-      exact E.entry key original originalAt
+  have start : Start hash root.data.observe before.live found (objectKey (.record root.reference))
+      (objectKey (.record before.reference)) keys₀ :=
+    ⟨E, freshItems, unique, closedOld, oldIn, parents⟩
+  have inv := start.inv
+  have validatedStart := start.validated
   have startPresent : ∀ key, StoreReach hash root.data.observe
       (objectKey (.record root.reference)) key →
       (startOf before.live found (objectKey (.record root.reference))).contains key = true := by
     intro key reached
     have inReads := complete key reached
     exact inv.sub key (List.mem_append.mpr (readsSplit key inReads))
-  obtain ⟨kept, invFinal⟩ := release_cascade
-    ((startOf before.live found (objectKey (.record root.reference))).edges +
-      (startOf before.live found (objectKey (.record root.reference))).objects + 1)
-    (startOf before.live found (objectKey (.record root.reference))) _ _ inv (by
-      have total := inv.edges
-      simp only [List.length_cons, List.length_nil]
-      omega)
   have descend : ∀ parent,
       (startOf before.live found (objectKey (.record root.reference))).contains parent = true →
       ¬ Reach (startOf before.live found (objectKey (.record root.reference)))
@@ -862,19 +911,46 @@ theorem exact_of_walk {hash : Hash} {before root : SealedRoot} {candidate : Cand
     · exfalso
       have inReads := ((foundKeys parent).mp new).1
       exact far (reach_of_store validatedStart startPresent parent (soundReads parent inReads))
+  refine ⟨final, reads, keys₀, visited, start, fun out kept invFinal => ?_⟩
   have cascade := cascade_exact invFinal rank₀ descend
-  have keptIff : ∀ key, key ∈ kept ↔ key ∈ reads := by
-    intro key
-    rw [cascade key]
-    constructor
-    · rintro ⟨-, reached⟩
-      exact complete key (store_of_reach validatedStart key reached)
-    · intro inside
-      exact ⟨inv.sub key (List.mem_append.mpr (readsSplit key inside)),
-        reach_of_store validatedStart startPresent key (soundReads key inside)⟩
-  refine ⟨final, reads, kept, visited, keptIff, ?_⟩
-  rw [liveEq, advance_eq]
-  exact exact_of_inv invFinal validatedStart
+  intro key
+  rw [cascade key]
+  constructor
+  · rintro ⟨-, reached⟩
+    exact complete key (store_of_reach validatedStart key reached)
+  · intro inside
+    exact ⟨inv.sub key (List.mem_append.mpr (readsSplit key inside)),
+      reach_of_store validatedStart startPresent key (soundReads key inside)⟩
+
+theorem Start.finished {hash : Hash} {observe : ObjectObservations} {live : LiveSet}
+    {found : List LiveNew} {newRoot oldRoot : ObjectKey} {keys : List ObjectKey}
+    (start : Start hash observe live found newRoot oldRoot keys) :
+    ∃ kept, Inv (startOf live found newRoot) observe newRoot
+      (live.advance found (some newRoot) (some oldRoot)) kept [] := by
+  rw [advance_eq]
+  refine release_cascade _ (startOf live found newRoot) _ _ start.inv ?_
+  have total := start.inv.edges
+  simp only [List.length_cons, List.length_nil]
+  show _ ≤ (startOf live found newRoot).edges + (startOf live found newRoot).objects + 1
+  omega
+
+/-- `exact_seal`'s core over any seal's walk facts: a root whose data keeps the candidate's bytes
+(which keep the previous root's) and whose live set = the previous one advanced by the root walk is
+exact. -/
+theorem exact_of_walk {hash : Hash} {before root : SealedRoot} {candidate : CandidateData}
+    {fast : FastCache} {found : List LiveNew}
+    (exact : LiveExact hash before.data.observe before.live before.reference)
+    (keeps : Keeps before.data candidate) (keepsRoot : Keeps candidate root.data)
+    (walked : traverseLive hash root.data.observe before.live addressKeyBudget {}
+      [.enter (.record root.reference)] [] = (.ok fast, found))
+    (liveEq : root.live = before.live.advance found (some (objectKey (.record root.reference)))
+      (some (objectKey (.record before.reference)))) :
+    LiveExact hash root.data.observe root.live root.reference := by
+  obtain ⟨final, reads, keys, visited, start, same⟩ := walk_facts exact keeps keepsRoot walked
+  obtain ⟨kept, inv⟩ := start.finished
+  refine ⟨final, reads, kept, visited, same _ _ inv, ?_⟩
+  rw [liveEq]
+  exact exact_of_inv inv start.validated
 
 /-- SW-K1 `liveExact_seal`: a shipped seal over a candidate that keeps the previous root's bytes
 leaves its root's live set exact. -/

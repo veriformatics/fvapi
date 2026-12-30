@@ -4,10 +4,13 @@ import Fvapi.Store.DevFixture
 import Fvapi.Store.DevReply
 import Fvapi.Store.ModelWriter
 import Fvapi.Store.ModelObserve
-import Fvapi.Store.ObserveBuild
 import Fvapi.Store.DevCapture
 
-namespace Fvapi.Store.DevRuntime.ModelOps
+namespace Fvapi.Store.DevRuntime
+
+export DevReply (headerBytes)
+
+namespace ModelOps
 
 open Fvapi.Json
 open Fvapi.Store.ObserveSize (objSize memberSize arrSize)
@@ -91,17 +94,15 @@ def pausedState (state : StateOf σ) (pending : Deferred) (machine : ModelIO.Mac
     founder := if machine.installed then pending.target.founder else state.founder
     instanceId := if machine.installed then pending.target.instanceId else state.instanceId
     opened := if machine.installed then pending.target.opened else state.opened }
-  { (restoreState saved (some machine)) with pending := some pending }
+  { (restoreState saved (some machine)) with
+    pending := some pending
+    transferNext := state.transferNext
+    replaced := if machine.installed then none else state.replaced }
 
 /-- What the stopped reply says beside its observation. -/
 def stopOf (pending : Deferred) (machine : ModelIO.Machine) (stopId : Nat) (point : PausePoint) :
     ObserveReply.Stop :=
   ⟨textAt pending.request "op", stopId, point, pendingCore pending machine, pending.accepted⟩
-
-/-- The inline stopped header around a complete observation. -/
-def stopHeader (pending : Deferred) (machine : ModelIO.Machine) (stopId : Nat)
-    (point : PausePoint) (observation : Value) : Value :=
-  (stopOf pending machine stopId point).header machine.acknowledged observation
 
 /-- SW-N26a: `printSize (pendingValue pending machine)` from counts (no accepted array built). -/
 def pendingSize (pending : Deferred) (machine : ModelIO.Machine) : Nat :=
@@ -129,20 +130,6 @@ def stopSize (pending : Deferred) (machine : ModelIO.Machine) (stopId : Nat) (po
     memberSize "observation" inner +
     memberSize "acknowledged" (arrSize acknowledged.1 acknowledged.2) +
     memberSize "blobs" (arrSize blobs.1 blobs.2)) 6
-
-/-- The frozen inline stopped frame (proof oracle): the frozen encoder's complete value, wrapped,
-then fitted to one frame (16 MiB). -/
-def inlineStopFrozen (pending : Deferred) (machine : ModelIO.Machine) (stopId : Nat)
-    (point : PausePoint) : Except Trap (Option (Value × List DevProtocol.Attachment)) := do
-  let inline ← match ModelObserve.encode (machine.map ModelTables.Tables.project) with
-    | .error name => throw (.capability name)
-    | .ok result => pure result
-  let some (observation, attachments) := inline | return none
-  let header := stopHeader pending machine stopId point observation
-  let fits : Bool := match DevTransfer.pageCost header attachments with
-    | some (bytes, data) => bytes ≤ DevTransfer.pageBytes && bytes + data ≤ DevTransfer.pageBytes
-    | none => false
-  return if fits then some (header, attachments) else none
 
 /-- SW-N26a + s: the inline stopped reply, decided on counts and written from the frozen machine;
 `none` = the inner observation or the complete frame does not fit ⇒ the paged alternative.
@@ -187,9 +174,8 @@ def pausedFrameWith (inline : Deferred → ModelIO.Machine → Nat → PausePoin
   if let some reply := frame then
     return (reply, current.transfer, current.transferNext)
   let compact := compactStop pending machine stopId point
-  let (current, start) ← startObservation { current with transferNext := state.transferNext }
-    pending.request (some machine) machine.acknowledged pending.accepted machine.byteLimit
-    (some stopId) compact
+  let (current, start) ← startObservation current pending.request (some machine)
+    machine.acknowledged pending.accepted machine.byteLimit (some stopId) compact
   return (.value (compact start) [], current.transfer, current.transferNext)
 
 /-- The shipped stopped frame: N26-H's held check (after the pause-state check) in its route order,
@@ -250,7 +236,9 @@ def failedReply (state : StateOf σ) (pending : Deferred) (machine : ModelIO.Mac
     pending := none
     poisoned := true
     queue
-    opened := state.opened && ["batch", "drain"].contains (textAt pending.header "op") },
+    opened := state.opened && ["batch", "drain"].contains (textAt pending.header "op")
+    replaced := if machine.installed then none
+      else if machine.currentAttempted then pending.target.root else state.replaced },
     .value header []⟩
 
 def advanceEvaluation (pending : Deferred) (machine : ModelIO.MachineOf σ) :
@@ -288,8 +276,6 @@ inductive SegmentOf (σ : Type) where
   | final (response : ResponseOf σ)
   | paused (pending : Deferred) (machine : ModelIO.MachineOf σ)
 
-abbrev Segment := SegmentOf ModelTables.Tables
-
 variable [ModelIO.World σ]
 
 def runSegment : Nat → StateOf σ → Deferred → ModelIO.MachineOf σ → Except Trap (SegmentOf σ)
@@ -314,7 +300,9 @@ def runSegment : Nat → StateOf σ → Deferred → ModelIO.MachineOf σ → Ex
         | .ok (pending, machine, true) => runSegment remaining state pending machine
         | .ok (pending, machine, false) => .ok (.final ⟨{ restoreState
             { pending.target with config := spentConfig pending.target machine } (some machine) with
-            transferNext := state.transferNext }, .value pending.header []⟩)
+            transferNext := state.transferNext
+            replaced := if machine.installed then none else state.replaced },
+            .value pending.header []⟩)
 
 /-- Two eight-candidate allocators per command; page allocation + cleanup/finalization fit
 inside the fixed extra steps. Primitive short/EINTR progress uses ModelIO's inner budget. -/
@@ -359,13 +347,6 @@ def continuedEvaluation (state : StateOf σ) (program : EntropyDemand (Except Tr
     (tickets : List String := []) : Except Trap (Option Value) := do
   let (pending, machine) ← evaluationStart state program purpose request operation tickets false
   continuedRun 2 state pending machine
-
-/-- A normal header's exact reply-arena bytes (E-A14b H): its complete canonical frame header;
-an unframeable header counts past the 16 MiB cap. -/
-def _root_.Fvapi.Store.DevRuntime.headerBytes (header : Value) : Nat :=
-  match DevProtocol.completeHeader header with
-  | .ok header => (Fvapi.Json.print header).size
-  | .error _ => 16777217
 
 /-- E-A41/E-A50 prediction: a normal continued header of exact size, or a driver-diagnostic
 continuation (V06/V09) that has no normal header. -/
@@ -511,9 +492,18 @@ def installCut (state : StateOf σ) (config : DevConfig.Config) (header : Value)
   return ok { state with model := some { machine with cut := some cut } } "cut"
     (.object [("installed", .bool true)])
 
+/-- The reply to `continue`: the resumed operation's own, nested. -/
+def continued (stopId : Nat) (metadata header : Value) : Value :=
+  let nested := match header with
+    | .obj members => Value.object (members.filter fun item => item.1 ∉ ["op", "blobs"])
+    | _ => .null
+  DevRender.ok "continue" (.object [("stop_id", .int stopId), ("pending", metadata),
+    ("response", nested)])
+
+/-- `finish` gets the frame around the resumed operation's reply: what must fit is the whole. -/
 def continueOperation (state : StateOf σ) (header : Value)
-    (finish : Deferred → ResponseOf σ → Except Trap (ResponseOf σ) :=
-      fun _ response => .ok response) : Except Trap (ResponseOf σ) := do
+    (finish : (Value → Value) → Deferred → ResponseOf σ → Except Trap (ResponseOf σ) :=
+      fun _ _ response => .ok response) : Except Trap (ResponseOf σ) := do
   if ¬ DevCommand.transportShape (stopSchema "continue") header then throw .usage
   if ¬ Denotes (stopSchema "continue") header then return invalid state "continue"
   let some pending := state.pending | return invalid state "continue"
@@ -523,14 +513,11 @@ def continueOperation (state : StateOf σ) (header : Value)
   if numberAt header "stop_id" ≠ stopId then return invalid state "continue"
   let metadata := pendingValue pending machine
   let response ← resume state pending { machine with stopped := none }
-  let response ← finish pending response
+  let response ← finish (continued stopId metadata) pending response
   -- A cut fires once and none can be installed while paused, so the resumed run never stops again:
   -- its reply is a built value, never an inline observation.
-  let nested := match response.header with
-    | .obj members => Value.object (members.filter fun item => item.1 ∉ ["op", "blobs"])
-    | _ => .null
-  return ⟨response.state, .value (DevRender.ok "continue" (.object [("stop_id", .int stopId),
-    ("pending", metadata), ("response", nested)])) response.attachments⟩
+  return ⟨response.state, .value (continued stopId metadata response.header)
+    response.attachments⟩
 
 def crashOperation (state : State) (frame : DevProtocol.Frame) : Except Trap Response := do
   if ¬ DevCommand.transportShape DevCrash.schema frame.header then throw .usage
@@ -554,18 +541,19 @@ def crashOperation (state : State) (frame : DevProtocol.Frame) : Except Trap Res
     ("pending", metadata),
     ("acknowledged", .arr (model.acknowledged.map fun ack => .str ack.ticket))])
 
-/-- E-A24b: the inline `{fixture,snapshot}` reply only when it fits one frame and paging was
-not requested; otherwise export_start freezes the transfer (fresh run-local id, no entropy). -/
+/-- E-A24b: the inline `{fixture,snapshot}` reply only when the frame that carries it (`wrap`: the
+reply itself, or `continue`'s around it) fits and paging was not requested; otherwise export_start
+freezes the transfer (fresh run-local id, no entropy). -/
 def exportResponse (state : StateOf σ) (header : Value) (nodes : List FixtureNode)
-    (acknowledgments : Hist Acknowledgment) (snapshot : Value) (stopId : Option Nat) :
-    Except Trap (ResponseOf σ) := do
+    (acknowledgments : Hist Acknowledgment) (snapshot : Value) (stopId : Option Nat)
+    (wrap : Value → Value := id) : Except Trap (ResponseOf σ) := do
   let paged := member header "paged" = some (Value.bool true)
   -- One attachment per regular node: past 1,024 the inline reply cannot fit, so the paged path
   -- skips encoding the whole image (≈262k nodes for a 131k-audit store).
   if !paged && nodes.countP (·.kind == .regular) ≤ 1024 then
     let (fixture, attachments) := DevFixture.encode nodes acknowledgments
     let inline := DevRender.ok "export" (.object [("fixture", fixture), ("snapshot", snapshot)])
-    let fits : Bool := match DevTransfer.pageCost inline attachments with
+    let fits : Bool := match DevTransfer.pageCost (wrap inline) attachments with
       | some (bytes, data) => bytes ≤ DevTransfer.pageBytes && bytes + data ≤ DevTransfer.pageBytes
       | none => false
     if fits then return ⟨state, .value inline attachments⟩
@@ -585,22 +573,28 @@ def exportResponse (state : StateOf σ) (header : Value) (nodes : List FixtureNo
   return ⟨{ state with transfer := some transfer, transferNext := state.transferNext + 1 },
     .value (DevRender.ok "export" start) []⟩
 
+/-- The root that the frozen CURRENT names, of those the run knows: the paused operation's, one that
+a failed publication left there, the installed one. -/
+def selectedRoot (state : State) (pending : Deferred) (machine : ModelIO.Machine) :
+    Option SealedRoot :=
+  let current := ModelTables.Tables.source machine.persistence.root machine.persistence "CURRENT"
+  ([pending.target.root, state.replaced, state.root].filterMap id).find? fun root =>
+    -- By its full name: a plant brings the reference's `decide` into scope.
+    Decidable.decide (current = SourceRead.bytes root.current)
+
+/-- E-A72 while paused: CURRENT's own closure from the frozen image, beside the last installed
+summary; no call is issued. -/
 def pausedExport (state : State) (header : Value) : Except Trap Response := do
   let some pending := state.pending | throw (.capability "model_export_pending")
   let some machine := state.model | throw (.capability "model_export_machine")
-  let candidate := pending.target.root
-  let selected := match candidate with
-    | some target =>
-      if ModelTables.Tables.source machine.persistence.root machine.persistence "CURRENT" =
-          SourceRead.bytes target.current then candidate else state.root
-    | none => state.root
-  let some selected := selected | return error state "export" .unavailable
+  let some installed := state.root | return error state "export" .unavailable
+  let some selected := selectedRoot state pending machine |
+    return error state "export" .unavailable
   let includeUnselected := member header "include_unselected" = some (Value.bool true)
   let expected := DevFixture.rootNodes selected selected.data false
   let nodes := imageFixture machine.persistence.root machine.persistence.project.live
   let nodes := if includeUnselected then nodes else DevFixture.selectedNodes nodes expected
-  let snapshot := (state.root.getD selected).state
-  exportResponse state header nodes machine.acknowledged (DevRender.summary snapshot)
+  exportResponse state header nodes machine.acknowledged (DevRender.summary installed.state)
     (machine.stopped.map (·.1))
 
 end Fvapi.Store.DevRuntime.ModelOps

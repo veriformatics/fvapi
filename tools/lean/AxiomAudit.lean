@@ -3,7 +3,7 @@ open Lean
 
 /-! Axiom audit (gate stage `axioms`; step `audit` of `tests/store/tierb/c2-check.sh`): import
 MODULES (comma list); audit every theorem whose module lies under a PREFIX (default Fvapi,
-FvapiProof, FvapiSpec, FvapiSelf) = the union of axiom closures + each theorem outside
+FvapiRef, FvapiProof, FvapiSpec, FvapiSelf) = the union of axiom closures + each theorem outside
 {propext, Classical.choice, Quot.sound}. Required names, each an audited theorem (axioms
 printed; absent or not a theorem → `missing`): `+Full.Name` args, every `root` + `theorem` line
 of `--m1 FILE` (m1.txt; `theorem` = an acceptance theorem outside the closure manifest) and
@@ -77,7 +77,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   if opts.any (·.1 == "plant-missing") then required := required.push `Fvapi.TierB.plantedMissing
   let given := opts.filterMap fun (k, v) => if k == "prefix" then some v.toName else none
   let prefixes : List Name :=
-    if given.isEmpty then [`Fvapi, `FvapiProof, `FvapiSpec, `FvapiSelf] else given.toList
+    if given.isEmpty then [`Fvapi, `FvapiRef, `FvapiProof, `FvapiSpec, `FvapiSelf] else given.toList
   initSearchPath (← findSysroot)
   -- `loadExts`: without it the imported csimp entries never reach `CSimp.ext` (`csimp theorems=0`).
   enableInitializersExecution

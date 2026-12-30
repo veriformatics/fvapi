@@ -128,6 +128,14 @@ def symbols(binary: str) -> set[str]:
     return found
 
 
+def compiled(exe: str, name: str, inside: str = "") -> str:
+    """The one function that the compiler made of a Lean name: itself or its specialization (`…___at___…`), of several the one whose own name holds INSIDE."""
+    found = [symbol for symbol in symbols(exe) if symbol.split("___at___")[0] == name and inside in symbol and not symbol.endswith("___boxed")]
+    if len(found) != 1:
+        raise SystemExit(f"fresh-observe: {len(found)} functions {name} in {exe}")
+    return found[0]
+
+
 def libc_of(exe: str) -> str:
     out = subprocess.run(["ldd", exe], capture_output=True, text=True, check=True).stdout
     for line in out.splitlines():
@@ -432,13 +440,13 @@ def attach(pid: int, exe: str, regions: list[tuple[str, str]], out: str, mode: s
 
 
 def attach_program(pid: int, program: str, out: str) -> subprocess.Popen[str]:
-    """bpftrace PROGRAM on a running pid; returns once its BEGIN line (READY) is in OUT (<= 60 s)."""
+    """bpftrace PROGRAM on a running pid; returns once its BEGIN line (READY) is in OUT (<= 180 s: a loaded machine took more than 60)."""
     script = Path(out).with_suffix(".bt")
     script.write_text(program)
     clear(out)
     proc = subprocess.Popen(["sudo", "-n", "bpftrace", "-p", str(pid), "-o", out, str(script)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    deadline = time.monotonic() + 60.0
+    deadline = time.monotonic() + 180.0
     while time.monotonic() < deadline:
         if Path(out).exists() and READY in Path(out).read_text():
             return proc
@@ -449,13 +457,13 @@ def attach_program(pid: int, program: str, out: str) -> subprocess.Popen[str]:
         subprocess.run(["sudo", "-n", "kill", "-INT", str(proc.pid)], check=False)
     _, err = proc.communicate(timeout=120)
     sys.stderr.write(err or "")  # e.g. a load error (E2BIG past the region limit)
-    raise SystemExit(f"fresh-observe: not attached within 60 s (rc {proc.returncode})")
+    raise SystemExit(f"fresh-observe: not attached within 180 s (rc {proc.returncode})")
 
 
 def detach(proc: subprocess.Popen[str], out: str, probes: int) -> tuple[str, list[str]]:
-    """SIGINT to an attached bpftrace (prints END); (output text, stderr problems)."""
+    """SIGINT to an attached bpftrace (prints END); (output text, stderr problems). END on a busy machine took over 120 s."""
     subprocess.run(["sudo", "-n", "kill", "-INT", str(proc.pid)], check=False)
-    _, err = proc.communicate(timeout=120)
+    _, err = proc.communicate(timeout=1800)
     sys.stderr.write(err or "")
     text = Path(out).read_text() if Path(out).exists() else ""
     return text, check_stderr(err or "", probes)

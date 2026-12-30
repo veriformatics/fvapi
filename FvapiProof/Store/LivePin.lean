@@ -1,41 +1,25 @@
 import FvapiProof.Store.LiveUse
-import FvapiProof.Store.ModelCursorDemand
+import FvapiProof.Store.ModelDemand
 import Fvapi.Store.Read
 
-open private Fvapi.Store.objectCompare Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
+open private Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
 open private Fvapi.Store.viewCharge Fvapi.Store.emitBoundPage from Fvapi.Store.Read
 
 /-! Store walks SW-K1 pins: the frozen read side (d5e6fa2) restated as reference definitions over
 the frozen closure reads `frozenReads` (a frozen root's `selected`). Under `LiveExact`: the
 installed pin serves every lookup of the frozen pin (`observe`, objects, typed `World`, `holds`,
-totals) and `bindPin` = the frozen bind's decision; every pin + bound collection a `ReadState`
-holds carries the frozen per-page charge of its root (`ChargeExact`), kept by every read
-transition, and under it the shipped page emitter = the frozen one. -/
+totals) and `bindPin` = the frozen bind's decision. What every pin + bound collection of a
+`ReadState` satisfies stays true through every read transition (`Holds`), the frozen per-page charge
+of its root among it (`ChargeExact`). -/
 namespace FvapiProof.Store.LivePin
 
 open Fvapi.Store FvapiProof.Store.LiveUse FvapiProof.Store.LiveExact
   FvapiProof.Store.LiveClosure
+open FvapiProof.Store.ModelDemand (run_bindM run_pure)
 
-private instance : Ord (Bool × String) := lexOrd
-
-private theorem object_compare_pair (first second : Bool × String) :
-    Fvapi.Store.objectCompare first second = compare first second := by
-  obtain ⟨first, a⟩ := first
-  obtain ⟨second, b⟩ := second
-  cases first <;> cases second <;> rfl
-
-private instance : Std.TransCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private instance : Std.LawfulEqCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => object_compare_pair first second
-  rw [same]
-  infer_instance
+theorem bind_pure {α β : Type} (v : α) (k : α → EntropyDemand β) :
+    (pure v >>= k : EntropyDemand β) = k v := rfl
 
 /-! ### Lookups determined by observations -/
 
@@ -59,7 +43,7 @@ theorem holds_of_observe {first second : CandidateData} (same : first.observe = 
     first.holds = second.holds := by
   funext key
   unfold CandidateData.holds
-  simp only [Std.TreeMap.contains_eq_isSome_getElem?, ← Std.TreeMap.get?_eq_getElem?,
+  simp only [Std.ExtTreeMap.contains_eq_isSome_getElem?, ← Std.ExtTreeMap.get?_eq_getElem?,
     get_of_observe same]
 
 theorem foldl_bytes (pairs : List ((Bool × String) × Bytes)) (start : Nat) :
@@ -79,13 +63,14 @@ theorem toList_perm {first second : CandidateData}
       (Fvapi.Store.CandidateData.objects second).toList := by
   have distinct : ∀ data : CandidateData,
       (Fvapi.Store.CandidateData.objects data).toList.Nodup := fun data =>
-    (Std.TreeMap.distinct_keys_toList).imp fun {a b} different equal =>
+    (Std.ExtTreeMap.distinct_keys_toList).imp fun {a b} different equal =>
       different (by rw [equal]; exact Std.LawfulEqCmp.compare_eq_iff_eq.mpr rfl)
   apply (List.perm_ext_iff_of_nodup (distinct first) (distinct second)).mpr
   intro pair
   obtain ⟨address, bytes⟩ := pair
-  rw [Std.TreeMap.mem_toList_iff_getElem?_eq_some, Std.TreeMap.mem_toList_iff_getElem?_eq_some,
-    ← Std.TreeMap.get?_eq_getElem?, ← Std.TreeMap.get?_eq_getElem?, same]
+  rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some,
+    Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some, ← Std.ExtTreeMap.get?_eq_getElem?,
+    ← Std.ExtTreeMap.get?_eq_getElem?, same]
 
 /-- Equal object lookups ⇒ equal byte + object totals (no tree-shape equality needed). -/
 theorem totals_of_get {first second : CandidateData}
@@ -95,16 +80,16 @@ theorem totals_of_get {first second : CandidateData}
   have perm := toList_perm same
   constructor
   · unfold CandidateData.byteCount
-    rw [Std.TreeMap.foldl_eq_foldl_toList, Std.TreeMap.foldl_eq_foldl_toList]
+    rw [Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeMap.foldl_eq_foldl_toList]
     rw [foldl_bytes, foldl_bytes, (perm.map _).sum_nat]
   · unfold CandidateData.objectCount
-    rw [← Std.TreeMap.length_toList, ← Std.TreeMap.length_toList, perm.length_eq]
+    rw [← Std.ExtTreeMap.length_toList, ← Std.ExtTreeMap.length_toList, perm.length_eq]
 
 theorem restrict_holds (data : CandidateData) (selected : List ObjectKey)
     (held : ∀ key ∈ selected, ∃ bytes, data.observe key = .bytes bytes) (key : ObjectKey) :
     (data.restrict selected).holds key = selected.contains key := by
   unfold CandidateData.holds
-  rw [Std.TreeMap.contains_eq_isSome_getElem?, ← Std.TreeMap.get?_eq_getElem?, restrict_get]
+  rw [Std.ExtTreeMap.contains_eq_isSome_getElem?, ← Std.ExtTreeMap.get?_eq_getElem?, restrict_get]
   by_cases inside : key ∈ selected
   · obtain ⟨bytes, observed⟩ := held key inside
     unfold CandidateData.observe at observed
@@ -132,7 +117,6 @@ def pinRoot (root : SealedRoot) : SealedRoot :=
     live := {}
     fresh := []
     gens := {}
-    rows := {}
     written := {}
     chunks := {}
     sizes := {}
@@ -160,47 +144,14 @@ def bindPinFrozen (limits : Limits) (reads : ReadState) (instanceId id : String)
       pins := reads.pins ++ [⟨id, instanceId, frozenPinRoot root selected, bytes⟩] }
 
 /-- d5e6fa2 `readSelectedObject`: list membership in the pin root's selected list. -/
-def readSelectedObjectFrozen (pin : ReadPin) (reference : ObjectRef) :
+def readSelectedObjectFrozen (hash : Hash) (pin : ReadPin) (reference : ObjectRef) :
     Except RuntimeError Bytes := do
   (selectedReadPermission pin.root.frozenSelected reference).mapError RuntimeError.ofDecision
   let source := pin.root.data.observe (objectKey reference)
-  let _ ← (readObject sha256 reference source).mapError RuntimeError.object
+  let _ ← (readObject hash reference source).mapError RuntimeError.object
   match source with
   | .bytes bytes => return bytes
   | _ => throw (.object (.corrupt .node))
-
-/-- d5e6fa2 `emitBoundPage`: the cursor's pinned charge = `retainedViewBytes bound.root`. -/
-def emitBoundPageFrozen (limits : Limits) (reads : ReadState) (bound : BoundCollection)
-    (position limit budget now : Nat) (entropy : List Entropy) :
-    Except PageFailure (ReadState × Fvapi.Json.Value × List Entropy) := do
-  if limit = 0 ∨ 1000 < limit ∨ budget = 0 ∨ maxNumber < budget ∨
-      bound.items.length < position then throw ⟨.semantic .invalid, entropy⟩
-  let selected := page bound.items position limit budget (fun items more =>
-    (Fvapi.Json.print (Fvapi.Store.cursorPageValue bound position items
-      (if more then some (String.ofList (List.replicate 32 '0')) else none))).size)
-  match selected.next with
-  | none => return (reads, Fvapi.Store.cursorPageValue bound position selected.items none, entropy)
-  | some next =>
-    if ¬ bound.context.Valid then throw ⟨.semantic .invalid, entropy⟩
-    if maxNumber < now + limits.cursorLifetime then
-      throw ⟨.semantic (.overflow "cursor_expiry"), entropy⟩
-    let retained := 512 + (Fvapi.Json.print bound.context.filters).size +
-      (Fvapi.Json.print (.arr bound.items)).size
-    let pinned := retainedViewBytesFrozen bound.root
-    let add : Usage := { cursorCount := 1, cursorBytes := retained, pinnedBytes := pinned }
-    match reserve limits reads.usage add with
-    | .error resource => throw ⟨.busy (resourceName resource), entropy⟩
-    | .ok _ => pure ()
-    let (allocation, remaining) := allocateCursorTrace limits reads.cursors now bound.context
-      next retained pinned entropy
-    let cursor ← allocation.mapError fun error => PageFailure.mk (pinError error) remaining
-    let cursors ← (installCursor reads.cursors cursor).mapError fun error =>
-      PageFailure.mk (pinError error) remaining
-    let collections := if reads.collections.any (fun previous =>
-        previous.context.collectionId == bound.context.collectionId) then reads.collections
-      else reads.collections ++ [bound]
-    return ({ reads with cursors, collections },
-      Fvapi.Store.cursorPageValue bound position selected.items (some cursor.handle), remaining)
 
 /-! ### The installed pin = the frozen pin -/
 
@@ -293,8 +244,8 @@ theorem bindPin_frozen {limits : Limits} {reads : ReadState} {instanceId id : St
 
 theorem readSelectedObject_frozen (id instanceId : String) (bytes frozenBytes : Nat)
     (reference : ObjectRef) :
-    readSelectedObject ⟨id, instanceId, pinRoot root, bytes⟩ reference =
-      readSelectedObjectFrozen
+    readSelectedObject hash ⟨id, instanceId, pinRoot root, bytes⟩ reference =
+      readSelectedObjectFrozen hash
         ⟨id, instanceId, frozenPinRoot root (frozenReads hash root), frozenBytes⟩ reference := by
   unfold readSelectedObject readSelectedObjectFrozen pinRoot frozenPinRoot
   dsimp only
@@ -303,93 +254,22 @@ theorem readSelectedObject_frozen (id instanceId : String) (bytes frozenBytes : 
 
 end Pin
 
-/-! ### Cursor charges -/
+/-! ### What a read state holds -/
 
-/-- Every pin + bound collection carries the frozen per-page charge of its root: d5e6fa2
-recomputed `retainedViewBytes bound.root` per page; a shipped bound stores its pin's charge. -/
-def ChargeExact (reads : ReadState) : Prop :=
-  (∀ pin ∈ reads.pins, pin.bytes = retainedViewBytesFrozen pin.root) ∧
-    ∀ bound ∈ reads.collections, bound.pinned = retainedViewBytesFrozen bound.root
+/-- Every pin of a read state is a `P`, every bound collection a `Q`. -/
+structure Holds (P : ReadPin → Prop) (Q : BoundCollection → Prop) (reads : ReadState) : Prop where
+  pins : ∀ pin ∈ reads.pins, P pin
+  collections : ∀ bound ∈ reads.collections, Q bound
 
-theorem chargeExact_empty : ChargeExact {} :=
+section Holds
+
+variable {P : ReadPin → Prop} {Q : BoundCollection → Prop} {limits : Limits}
+  {reads after : ReadState}
+
+theorem holds_empty : Holds P Q {} :=
   ⟨fun _ inside => (by cases inside), fun _ inside => (by cases inside)⟩
 
-/-- Under its charge invariant the shipped emitter = the frozen one. -/
-theorem emitBoundPage_frozen {limits : Limits} {reads : ReadState} {bound : BoundCollection}
-    {position limit budget now : Nat} {entropy : List Entropy}
-    (charge : bound.pinned = retainedViewBytesFrozen bound.root) :
-    Fvapi.Store.emitBoundPage limits reads bound position limit budget now entropy =
-      emitBoundPageFrozen limits reads bound position limit budget now entropy := by
-  unfold Fvapi.Store.emitBoundPage emitBoundPageFrozen
-  rw [charge]
-  all_goals rfl
-
-theorem emitBoundPage_shape {limits : Limits} {reads after : ReadState} {bound : BoundCollection}
-    {position limit budget now : Nat} {entropy rest : List Entropy} {value : Fvapi.Json.Value}
-    (emitted : Fvapi.Store.emitBoundPage limits reads bound position limit budget now entropy =
-      .ok (after, value, rest)) :
-    after.pins = reads.pins ∧ ∀ b ∈ after.collections, b ∈ reads.collections ∨ b = bound := by
-  simp only [Fvapi.Store.emitBoundPage] at emitted
-  by_cases g : limit = 0 ∨ 1000 < limit ∨ budget = 0 ∨ maxNumber < budget ∨
-      bound.items.length < position
-  · simp [g, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at emitted
-  simp only [g, ↓reduceIte] at emitted
-  generalize 512 + (Fvapi.Json.print bound.context.filters).size +
-    (Fvapi.Json.print (Fvapi.Json.Value.arr bound.items)).size = retained at emitted
-  generalize bound.pinned = pinned at emitted
-  split at emitted
-  · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at emitted
-    obtain ⟨rfl, -, -⟩ := emitted
-    exact ⟨rfl, fun b inside => .inl inside⟩
-  rename_i next _
-  by_cases valid : bound.context.Valid
-  case neg =>
-    simp [valid, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at emitted
-  simp only [valid, not_true_eq_false, ↓reduceIte] at emitted
-  by_cases expiry : maxNumber < now + limits.cursorLifetime
-  · simp [expiry, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at emitted
-  simp only [expiry, ↓reduceIte] at emitted
-  cases reserved : reserve limits reads.usage
-      { cursorCount := 1, cursorBytes := retained, pinnedBytes := pinned } with
-  | error resource =>
-    simp [reserved, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at emitted
-  | ok used =>
-    simp only [reserved] at emitted
-    generalize allocateCursorTrace limits reads.cursors now bound.context next retained pinned
-      entropy = out at emitted
-    obtain ⟨allocation, remaining⟩ := out
-    cases allocation with
-    | error failure => simp [Except.mapError, Bind.bind, Except.bind] at emitted
-    | ok cursor =>
-      cases installed : installCursor reads.cursors cursor with
-      | error failure =>
-        simp [installed, Except.mapError, Bind.bind, Except.bind] at emitted
-      | ok cursors =>
-        simp only [installed, Except.mapError, Bind.bind, Except.bind, pure, Except.pure,
-          Except.ok.injEq, Prod.mk.injEq] at emitted
-        obtain ⟨rfl, -, -⟩ := emitted
-        refine ⟨rfl, fun b inside => ?_⟩
-        dsimp only at inside
-        split at inside
-        · exact .inl inside
-        · rcases List.mem_append.mp inside with old | new
-          · exact .inl old
-          · exact .inr (List.mem_singleton.mp new)
-
-theorem chargeExact_emit {limits : Limits} {reads after : ReadState} {bound : BoundCollection}
-    {position limit budget now : Nat} {entropy rest : List Entropy} {value : Fvapi.Json.Value}
-    (charged : ChargeExact reads)
-    (emitted : Fvapi.Store.emitBoundPage limits reads bound position limit budget now entropy =
-      .ok (after, value, rest))
-    (charge : bound.pinned = retainedViewBytesFrozen bound.root) :
-    ChargeExact after := by
-  obtain ⟨pins, collections⟩ := emitBoundPage_shape emitted
-  refine ⟨fun pin inside => charged.1 pin (pins ▸ inside), fun b inside => ?_⟩
-  rcases collections b inside with old | rfl
-  · exact charged.2 b old
-  · exact charge
-
-theorem readPin_mem {reads : ReadState} {id : String} {pin : ReadPin}
+theorem readPin_mem {id : String} {pin : ReadPin}
     (found : readPin reads id = .ok pin) : pin ∈ reads.pins := by
   unfold readPin at found
   by_cases closed : id ∈ reads.released
@@ -402,141 +282,223 @@ theorem readPin_mem {reads : ReadState} {id : String} {pin : ReadPin}
     subst found
     exact List.mem_of_find?_eq_some located
 
-theorem chargeExact_releasePin {reads after : ReadState} {id : String}
-    (charged : ChargeExact reads) (released : releasePin reads id = .ok after) :
-    ChargeExact after := by
+theorem holds_bindPin {root : SealedRoot} {instanceId id : String} (held : Holds P Q reads)
+    (new : P ⟨id, instanceId, pinRoot root,
+      Fvapi.Store.viewCharge root root.live.bytes root.live.objects⟩)
+    (installed : bindPin limits reads instanceId id root = .ok after) : Holds P Q after := by
+  unfold bindPin at installed
+  by_cases guard : ¬ Hex 32 id ∨ id ∈ reads.released ∨ reads.pins.any (fun pin => pin.id == id)
+  · simp only [guard, ↓reduceIte] at installed
+    simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at installed
+  simp only [guard, ↓reduceIte] at installed
+  split at installed
+  · simp [throw, throwThe, MonadExceptOf.throw] at installed
+  · simp only [pure, Except.pure, Except.ok.injEq] at installed
+    subst installed
+    refine ⟨fun pin inside => ?_, held.collections⟩
+    rcases List.mem_append.mp inside with old | last
+    · exact held.pins pin old
+    · rw [List.mem_singleton.mp last]
+      exact new
+
+theorem holds_drop (held : Holds P Q reads) (id : String) : Holds P Q (reads.drop id) :=
+  ⟨fun pin inside => held.pins pin (List.mem_filter.mp inside).1, held.collections⟩
+
+theorem holds_releasePin {id : String} (held : Holds P Q reads)
+    (released : releasePin reads id = .ok after) : Holds P Q after := by
   unfold releasePin at released
   cases located : readPin reads id with
   | error failure => simp [located, bind, Except.bind] at released
   | ok pin =>
     simp only [located, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at released
     subst released
-    exact ⟨fun p inside => charged.1 p (List.mem_filter.mp inside).1, charged.2⟩
+    exact ⟨fun p inside => held.pins p (List.mem_filter.mp inside).1, held.collections⟩
 
-theorem chargeExact_expire {reads : ReadState} (charged : ChargeExact reads) (now : Nat) :
-    ChargeExact (reads.expire now) :=
-  ⟨charged.1, fun b inside => charged.2 b (List.mem_filter.mp inside).1⟩
+theorem holds_expire (held : Holds P Q reads) (now : Nat) : Holds P Q (reads.expire now) :=
+  ⟨held.pins, fun b inside => held.collections b (List.mem_filter.mp inside).1⟩
+
+/-- Expiry keeps the collections that a live cursor reads. -/
+theorem expire_collections (reads : ReadState) (now : Nat) :
+    (reads.expire now).collections = reads.collections.filter fun collection =>
+      (expireCursors now reads.cursors).any fun cursor =>
+        cursor.context.collectionId == collection.context.collectionId := by
+  have general : ∀ (cursors : List Cursor) (named : Std.TreeSet String) (id : String),
+      (cursors.foldl (fun named cursor => named.insert cursor.context.collectionId)
+        named).contains id = (named.contains id ||
+          cursors.any fun cursor => cursor.context.collectionId == id) := by
+    intro cursors
+    induction cursors with
+    | nil => intro named id; simp
+    | cons cursor rest ih =>
+      intro named id
+      rw [List.foldl_cons, ih, Std.TreeSet.contains_insert, List.any_cons]
+      have same : (compare cursor.context.collectionId id == .eq) =
+          (cursor.context.collectionId == id) := by
+        rw [Bool.eq_iff_iff]
+        simp
+      rw [same]
+      cases cursor.context.collectionId == id <;> cases named.contains id <;> simp
+  unfold ReadState.expire
+  dsimp only
+  congr 1
+  funext collection
+  rw [general]
+  simp
+
+theorem holds_install {bound : BoundCollection} {next now : Nat} {handle : String}
+    (held : Holds P Q reads) (new : Q bound)
+    (installed : reads.install limits bound next now handle = .ok after) : Holds P Q after := by
+  unfold ReadState.install at installed
+  split at installed
+  · cases installed
+  · simp only [Except.ok.injEq] at installed
+    subst installed
+    refine ⟨held.pins, fun b inside => ?_⟩
+    dsimp only at inside
+    split at inside
+    · exact held.collections b inside
+    · rcases List.mem_append.mp inside with old | last
+      · exact held.collections b old
+      · rw [List.mem_singleton.mp last]
+        exact new
+
+theorem holds_emit {hash : Hash} {bound : BoundCollection} {position limit budget now : Nat}
+    {tape rest : List Entropy} {value : Fvapi.Json.Value} (held : Holds P Q reads) (new : Q bound)
+    (ran : (Fvapi.Store.emitBoundPage hash limits reads bound position limit budget now).run tape =
+      (.ok (after, value), rest)) : Holds P Q after := by
+  unfold Fvapi.Store.emitBoundPage at ran
+  cases paged : bound.page hash position limit budget with
+  | error failure =>
+    simp only [paged, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+  | ok selected =>
+    simp only [paged] at ran
+    cases more : selected.next with
+    | none =>
+      simp only [more, run_pure, Prod.mk.injEq, Except.ok.injEq] at ran
+      rw [← ran.1.1]
+      exact held
+    | some next =>
+      simp only [more] at ran
+      cases roomy : reads.room limits bound next now with
+      | error failure =>
+        simp only [roomy, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+      | ok _ =>
+        simp only [roomy] at ran
+        rw [run_bindM] at ran
+        generalize (allocateDemand (reads.cursors.map Cursor.handle) 8).run tape = drawn at ran
+        obtain ⟨⟨allocation, _⟩, left⟩ := drawn
+        cases allocation with
+        | error failure =>
+          simp only [run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+        | ok handle =>
+          cases installed : reads.install limits bound next now handle with
+          | error failure =>
+            simp only [bind_pure, installed, Except.map, run_pure, Prod.mk.injEq, reduceCtorEq,
+              false_and] at ran
+          | ok final =>
+            simp only [bind_pure, installed, Except.map, run_pure, Prod.mk.injEq,
+              Except.ok.injEq] at ran
+            rw [← ran.1.1]
+            exact holds_install held new installed
+
+/-- A first page keeps its own collection at most, found over the pin that it reads. -/
+theorem holds_firstPage {hash : Hash} {pin : ReadPin} {data : CandidateData}
+    {caller collection : String} {filter : Fvapi.Json.Value} {owner : Option BlobRef}
+    {position limit budget now : Nat} {tape rest : List Entropy} {value : Fvapi.Json.Value}
+    (held : Holds P Q reads)
+    (new : ∀ purpose members collectionId, purposeOfCollection collection = some purpose →
+      readMembers pin.root data caller collection filter owner hash = .ok members →
+      Q (pin.bound caller purpose filter members collectionId))
+    (ran : (firstPage hash limits reads pin data caller collection filter owner position limit
+      budget now).run tape = (.ok (after, value), rest)) : Holds P Q after := by
+  unfold firstPage at ran
+  cases purposed : purposeOfCollection collection with
+  | none =>
+    simp only [purposed, run_pure, Prod.mk.injEq] at ran
+    cases paged : plainPage hash pin.root data caller collection filter owner position limit
+        budget with
+    | error failure => simp only [paged, Except.map, reduceCtorEq, false_and] at ran
+    | ok answer =>
+      simp only [paged, Except.map, Except.ok.injEq, Prod.mk.injEq] at ran
+      rw [← ran.1.1]
+      exact held
+  | some purpose =>
+    simp only [purposed] at ran
+    cases found : readMembers pin.root data caller collection filter owner hash with
+    | error failure =>
+      simp only [found, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+    | ok members =>
+      simp only [found, bind_pure] at ran
+      by_cases misplaced : position ≠ 0
+      · simp only [misplaced, ↓reduceIte, run_pure, Prod.mk.injEq, reduceCtorEq, false_and,
+          ne_eq, not_false_eq_true] at ran
+      simp only [misplaced, ↓reduceIte] at ran
+      cases counted : counter reads.lastCollection 1 with
+      | error failure =>
+        simp only [counted, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+      | ok collectionId =>
+        simp only [counted] at ran
+        rw [run_bindM] at ran
+        generalize emitted : (Fvapi.Store.emitBoundPage hash limits reads
+          (pin.bound caller purpose filter members collectionId) 0 limit budget now).run tape =
+            result at ran
+        obtain ⟨result, left⟩ := result
+        cases result with
+        | error failure =>
+          simp only [Except.map, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+        | ok pair =>
+          simp only [Except.map, run_pure, Prod.mk.injEq, Except.ok.injEq] at ran
+          have kept := holds_emit held (new purpose members collectionId purposed found) emitted
+          rw [← ran.1.1]
+          exact ⟨kept.pins, kept.collections⟩
+
+/-- A continued page reads a collection that the state holds already. -/
+theorem holds_continuePage {hash : Hash} {instanceId handle caller collection : String}
+    {filter : Fvapi.Json.Value} {pin : Option String} {limit budget now : Nat}
+    {tape rest : List Entropy} {value : Fvapi.Json.Value} (held : Holds P Q reads)
+    (ran : (continuePage hash limits reads instanceId handle caller collection filter pin limit
+      budget now).run tape = (.ok (after, value), rest)) : Holds P Q after := by
+  unfold continuePage at ran
+  cases resumed : reads.resume instanceId handle caller collection filter pin now with
+  | error failure =>
+    simp only [resumed, run_pure, Prod.mk.injEq, reduceCtorEq, false_and] at ran
+  | ok found =>
+    obtain ⟨bound, position⟩ := found
+    simp only [resumed] at ran
+    refine holds_emit held (held.collections bound ?_) ran
+    unfold ReadState.resume at resumed
+    repeat' split at resumed
+    all_goals first
+      | (simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at resumed; done)
+      | (simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at resumed
+         rw [← resumed.1]
+         exact List.mem_of_find?_eq_some ‹_›)
+
+end Holds
+
+/-! ### Cursor charges -/
+
+/-- Every pin + bound collection carries the frozen per-page charge of its root: d5e6fa2
+recomputed `retainedViewBytes bound.root` per page; a shipped bound stores its pin's charge. -/
+def ChargeExact : ReadState → Prop :=
+  Holds (fun pin => pin.bytes = retainedViewBytesFrozen pin.root)
+    fun bound => bound.pinned = retainedViewBytesFrozen bound.root
 
 theorem chargeExact_bindPin {hash : Hash} {root : SealedRoot} {limits : Limits}
     {reads after : ReadState} {instanceId id : String}
     (exact : LiveExact hash root.data.observe root.live root.reference)
     (charged : ChargeExact reads)
-    (installed : bindPin limits reads instanceId id root = .ok after) :
-    ChargeExact after := by
-  rw [bindPin_frozen exact] at installed
-  cases frozen : bindPinFrozen limits reads instanceId id root (frozenReads hash root) with
-  | error failure => simp [frozen, Except.map] at installed
-  | ok state =>
-    simp only [frozen, Except.map, Except.ok.injEq] at installed
-    subst installed
-    refine ⟨fun p inside => ?_, charged.2⟩
-    rcases List.mem_append.mp inside with old | new
-    · exact charged.1 p old
-    · rw [List.mem_singleton.mp new]
+    (installed : bindPin limits reads instanceId id root = .ok after) : ChargeExact after :=
+  holds_bindPin charged (pin_charge exact).1 installed
 
 /-- A first page binds its collection to the pin it reads: the stored charge = the pin's. -/
-theorem chargeExact_firstPageTrace {limits : Limits} {reads after : ReadState} {pin : ReadPin}
-    {data : CandidateData} {caller collection : String} {filter : Fvapi.Json.Value}
-    {owner : Option BlobRef} {position limit budget now : Nat} {entropy rest : List Entropy}
-    {value : Fvapi.Json.Value} (charged : ChargeExact reads)
-    (pinCharge : pin.bytes = retainedViewBytesFrozen pin.root)
-    (paged : firstPageTrace limits reads pin data caller collection filter owner position limit
-      budget now entropy = .ok (after, value, rest)) :
-    ChargeExact after := by
-  simp only [firstPageTrace] at paged
-  obtain ⟨list, -, paged⟩ := FvapiProof.Store.StartupSound.bind_ok.mp paged
-  try dsimp only at paged
-  cases purpose : purposeOfCollection collection with
-  | none =>
-    simp only [purpose] at paged
-    split at paged
-    · simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at paged
-    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at paged
-      obtain ⟨rfl, -, -⟩ := paged
-      exact charged
-  | some kind =>
-    simp only [purpose] at paged
-    split at paged
-    · simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at paged
-    cases counted : counter reads.lastCollection 1 with
-    | error failure =>
-      simp only [counted] at paged
-      cases paged
-    | ok collectionId =>
-      simp only [counted] at paged
-      obtain ⟨_, _, paged⟩ := FvapiProof.Store.StartupSound.bind_ok.mp paged
-      obtain ⟨triple, emitted, paged⟩ := FvapiProof.Store.StartupSound.bind_ok.mp paged
-      obtain ⟨emittedReads, emittedValue, emittedRest⟩ := triple
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at paged
-      obtain ⟨rfl, -, -⟩ := paged
-      have kept := chargeExact_emit charged emitted pinCharge
-      exact ⟨kept.1, kept.2⟩
-
-/-- A continued page reuses a bound collection the state already holds. -/
-theorem chargeExact_continuePageTrace {limits : Limits} {reads after : ReadState}
-    {instanceId handle caller collection : String} {filter : Fvapi.Json.Value}
-    {pin : Option String} {limit budget now : Nat} {entropy rest : List Entropy}
-    {value : Fvapi.Json.Value} (charged : ChargeExact reads)
-    (paged : continuePageTrace limits reads instanceId handle caller collection filter pin limit
-      budget now entropy = .ok (after, value, rest)) :
-    ChargeExact after := by
-  simp only [continuePageTrace] at paged
-  cases purpose : purposeOfCollection collection with
-  | none => simp [purpose, throw, throwThe, MonadExceptOf.throw] at paged
-  | some kind =>
-    simp only [purpose] at paged
-    cases foundAt : reads.cursors.find? (fun cursor => cursor.handle == handle) with
-    | none => simp [foundAt, throw, throwThe, MonadExceptOf.throw] at paged
-    | some found =>
-      simp only [foundAt] at paged
-      cases located : reads.collections.find? (fun bound =>
-          bound.context.collectionId == found.context.collectionId) with
-      | none => simp [located, throw, throwThe, MonadExceptOf.throw] at paged
-      | some bound =>
-        simp only [located] at paged
-        split at paged
-        · simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at paged
-        try dsimp only at paged
-        split at paged
-        · simp [throw, throwThe, MonadExceptOf.throw] at paged
-        exact chargeExact_emit charged paged (charged.2 bound (List.mem_of_find?_eq_some located))
-
-/-- A page trace's outcome, as a demand run reports it, keeps the charge invariant. -/
-theorem chargeExact_ofTrace
-    {trace : Except PageFailure (ReadState × Fvapi.Json.Value × List Entropy)}
-    {after : ReadState} {value : Fvapi.Json.Value} {rest : List Entropy}
-    (kept : ∀ reads value remaining, trace = .ok (reads, value, remaining) → ChargeExact reads)
-    (ran : FvapiProof.Store.ModelCursorDemand.ofTrace trace = (.ok (after, value), rest)) :
-    ChargeExact after := by
-  cases trace with
-  | error failure => cases ran
-  | ok triple =>
-    obtain ⟨reads, result, remaining⟩ := triple
-    simp only [FvapiProof.Store.ModelCursorDemand.ofTrace, Prod.mk.injEq, Except.ok.injEq] at ran
-    obtain ⟨⟨rfl, -⟩, -⟩ := ran
-    exact kept _ _ _ rfl
-
-/-- The demand first page (`DevRuntime`'s model reads) = its trace over the realized tape. -/
-theorem chargeExact_firstPageDemand {limits : Limits} {reads after : ReadState} {pin : ReadPin}
-    {data : CandidateData} {caller collection : String} {filter : Fvapi.Json.Value}
+theorem chargeExact_firstPage {hash : Hash} {limits : Limits} {reads after : ReadState}
+    {pin : ReadPin} {data : CandidateData} {caller collection : String} {filter : Fvapi.Json.Value}
     {owner : Option BlobRef} {position limit budget now : Nat} {tape rest : List Entropy}
     {value : Fvapi.Json.Value} (charged : ChargeExact reads)
     (pinCharge : pin.bytes = retainedViewBytesFrozen pin.root)
-    (ran : (firstPageDemand limits reads pin data caller collection filter owner position limit
-      budget now).run tape = (.ok (after, value), rest)) :
-    ChargeExact after := by
-  rw [FvapiProof.Store.ModelCursorDemand.firstPageDemand_run] at ran
-  exact chargeExact_ofTrace (fun _ _ _ paged => chargeExact_firstPageTrace charged pinCharge paged)
-    ran
-
-theorem chargeExact_continuePageDemand {limits : Limits} {reads after : ReadState}
-    {instanceId handle caller collection : String} {filter : Fvapi.Json.Value}
-    {pin : Option String} {limit budget now : Nat} {tape rest : List Entropy}
-    {value : Fvapi.Json.Value} (charged : ChargeExact reads)
-    (ran : (continuePageDemand limits reads instanceId handle caller collection filter pin limit
-      budget now).run tape = (.ok (after, value), rest)) :
-    ChargeExact after := by
-  rw [FvapiProof.Store.ModelCursorDemand.continuePageDemand_run] at ran
-  exact chargeExact_ofTrace (fun _ _ _ paged => chargeExact_continuePageTrace charged paged) ran
+    (ran : (firstPage hash limits reads pin data caller collection filter owner position limit
+      budget now).run tape = (.ok (after, value), rest)) : ChargeExact after :=
+  holds_firstPage charged (fun _ _ _ _ _ => pinCharge) ran
 
 end FvapiProof.Store.LivePin

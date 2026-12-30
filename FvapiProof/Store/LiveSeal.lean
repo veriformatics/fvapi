@@ -4,8 +4,8 @@ import FvapiProof.Store.StartupCandidates
 import FvapiProof.Store.SurfacePrivate
 
 open private Fvapi.Store.appendItems Fvapi.Store.buildCheckpoint Fvapi.Store.refreshKind
-  Fvapi.Store.refreshViews Fvapi.Store.finish Fvapi.Store.finishLive from Fvapi.Store.Seal
-open private Fvapi.Store.writeDirectory from Fvapi.Store.Prepare
+  Fvapi.Store.refreshViews Fvapi.Store.finish from FvapiRef.Store.Seal
+
 open private Fvapi.Store.insertObject Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
 
@@ -63,6 +63,7 @@ theorem putRecord_keeps {before after : CandidateData} {hash : Hash} {kind : Kin
     Keeps before after := by
   unfold CandidateData.putRecord at stored
   dsimp only at stored
+  rw [BuiltRecord.decodeBuilt_eq] at stored
   split at stored
   next invalid =>
     change (Except.error (.corrupt .reference) : Except ReadError (CandidateData × AnyRecordRef)) =
@@ -165,7 +166,7 @@ theorem writeDirectory_keeps (founder : String) (hash : Hash) :
 theorem prepareDirectory_keeps {founder : String} {hash : Hash} {data after : CandidateData}
     {directory : Directory} (prepared : prepareDirectory founder hash data directory = .ok after) :
     Keeps data after :=
-  writeDirectory_keeps founder hash 6 data directory after prepared
+  writeDirectory_keeps founder hash 8 data directory after prepared
 
 theorem foldlM_keeps_by {α σ : Type} (project : σ → CandidateData)
     (f : σ → α → Except ReadError σ)

@@ -2,7 +2,8 @@ import FvapiProof.Store.G4ModelDriver
 import FvapiProof.Store.ModelDriver
 
 open private Fvapi.Store.DevRuntime.evaluatedBatch Fvapi.Store.DevRuntime.batchEvaluation
-  Fvapi.Store.DevRuntime.commandParser from Fvapi.Store.DevRuntime
+  from Fvapi.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.commandParser from FvapiRef.Store.DevRuntime
 
 /-! G4 forecast, every seal attempt (reviewer-27 r2 R1; reviewer-30 F1 + F2): the facts a forecast
 serves are an index of its trace — each evaluation step appends what it consumed (the machine's
@@ -15,6 +16,9 @@ namespace FvapiProof.Store.G4ForecastSeal
 
 open Fvapi.Store FvapiProof.Store.G4Step FvapiProof.Store.G4Driver FvapiProof.Store.G4Model
   FvapiProof.Store.G4Machine FvapiProof.Store.G4ModelDriver
+
+/-- The hash of the world this file speaks about. -/
+local notation "hash" => ModelIO.World.hash ModelTables.Tables
 
 section Replay
 
@@ -536,7 +540,7 @@ the leaf's result is the demand run on `S` mapped by `evaluatedBatch` at the sam
 arguments; a prepared batch on `S` has the seal premises; and every seal of it under the base
 founder is the shipped seal from the base root: it keeps the writer invariant, grows from the
 base root and keeps its founder. -/
-theorem forecastSeal_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
+theorem forecastSeal_ok (shape : FvapiSpec.Store.Formats.HashShape hash)
     {st s : DevRuntime.State} {config : DevConfig.Config} {root : SealedRoot}
     {commands : List Fvapi.Json.Value} {operation : String} {tickets : List String}
     {request : Fvapi.Json.Value} {pending p q q' : DevRuntime.Deferred}
@@ -568,9 +572,9 @@ theorem forecastSeal_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
       ∀ prepared rest installed,
         (demandRun st config root commands).run (served' ++ consumed q' n') =
           (.ok prepared, rest) →
-        sealBatchPoints st.founder config.limits root prepared.state prepared.data
+        sealBatchRenewed st.founder hash config.limits root prepared.state prepared.data
           config.clock = .ok installed →
-        RootInv installed ∧ DataGrows root.data installed.data ∧
+        WriterInstalled.Installed hash installed ∧ DataGrows root.data installed.data ∧
           installed.state.founder = root.state.founder := by
   have cfg := inv.config config cfgIs
   obtain ⟨pend0, mach0⟩ := evaluationStart_ok inv
@@ -610,14 +614,14 @@ theorem forecastSeal_ok (shape : FvapiSpec.Store.Formats.Sha256Output32)
     rw [doneAt, List.append_nil] at runs
     exact runs
   have rootInv := inv.view.roots root rootIs
-  rw [batchEvaluation_run st config root rootInv ⟨cfg.clock, cfg.ids⟩] at resultIs
+  rw [batchEvaluation_run st config root rootInv.toRootInv ⟨cfg.clock, cfg.ids⟩] at resultIs
   obtain ⟨-, growsView⟩ := inv.view.ready opened root rootIs
   have grows : DataGrows root.data st.staged := growsView
   refine ⟨tapeLeaf, doneAt, resultIs, ?_, ?_⟩
   · intro prepared rest preparedRan
     unfold demandRun at preparedRan
-    rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv grows ⟨cfg.clock, cfg.ids⟩ config.policy
-      (allowPolicy config.allow) (configBridge config)] at preparedRan
+    rw [FvapiProof.Store.K7Demand.demandStep_idx rootInv.toRootInv grows ⟨cfg.clock, cfg.ids⟩
+      config.policy (allowPolicy config.allow) (configBridge config)] at preparedRan
     exact demandBatch_premises config.policy (allowPolicy config.allow) (configBridge config)
       rootInv.gens rootInv.rows rootInv.valid rootInv.roots grows ⟨cfg.clock, cfg.ids⟩
       ⟨cfg.clock, tapeLeaf⟩ preparedRan

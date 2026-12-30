@@ -1,12 +1,15 @@
 """What the tables fix for the storage policy beyond the healthy path (U4-tables E-A65, E-A68, E-A72 ... E-A75; model
 backend): captures read to the size their stat gave, one meaning per errno, an export that stops + fails like any
-operation, a close whose last drain fails, an import inside a run, an init after a lost root.
+operation, a close whose last drain fails, an import inside a run, an init after a lost root, exports + captures as
+transfers (E-A24b, E-A25b, E-A67c, E-A72). The cases of NATIVE run on the native backend (root: $FVAPI_NATIVE_DIR).
 
 usage: python3 -I tests/store/model/policy-cases.py DRIVER BLIND [CASE ...]"""
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,9 +20,10 @@ if len(sys.argv) < 3:
 sys.path.insert(0, str(Path(sys.argv[2]).resolve()))
 
 from TestsU4.crash_oracle import choose, count  # noqa: E402
+from TestsU4.diagnostic import Transfer  # noqa: E402
 from TestsU4.image import Image, genesis_image  # noqa: E402
 from TestsU4.model import World  # noqa: E402
-from TestsU4.oracle import FOUNDER, STORE_ID, configure, id128  # noqa: E402
+from TestsU4.oracle import FOUNDER, STORE_ID, canonical, configure, id128  # noqa: E402
 from TestsU4.transport import Harness, Reply, Session  # noqa: E402
 
 BODY = b"orphan body"
@@ -272,6 +276,134 @@ def import_again(s: Session) -> str:
     return f"{reply}, {'fresh root' if fresh and not fresh & roots(old) else 'old root'}"
 
 
+def lost_draw(s: Session) -> str:
+    """S16: 64 signals, then an error, lose a draw; the next command's draw has 64 of its own."""
+    w = World(s)
+    at = count(seen(s), "entropy", "store") + 1
+    faults(s, ("entropy", "store", at, {"eintr": 64}), ("entropy", "store", at + 64, {"errno": 5}),
+           ("entropy", "store", at + 65, {"eintr": 1}))
+    batch = {"op": "batch", "commands": [w.request(statement=statement) for statement in ("first", "second")]}
+    results = s.send(batch).ok()["results"]
+    return ", ".join(result["error"]["tag"] if "error" in result else result["result"]["tag"] for result in results)
+
+
+PAGED = {"op": "export", "paged": True}
+CAP = 16 * 1024 * 1024
+
+
+def epoch_paged(epoch: int = 1) -> dict[str, Any]:
+    """Each epoch draws from tapes of its own."""
+    def tape(purpose: int, length: int = 1024) -> list[Any]:
+        return [{"bytes": id128((purpose * 1000 + epoch) * 4096 + offset)} for offset in range(length)]
+    return {**configure(ids=tape(1), cursors=tape(2), temporaries=tape(3), instances=tape(4, 32)), "capture_mode": "epoch-paged"}
+
+
+def captured(s: Session) -> dict[str, Any]:
+    """The whole epoch read as a transfer, still live: its acknowledgment."""
+    view = Transfer.from_reply(s.send({"op": "observe", "paged": True}), s)
+    view.collect()
+    return {"transfer_id": view.ident, "epoch": view.start["epoch"], "sequence": view.start["sequence"]}
+
+
+def opened(s: Session, configuration: dict[str, Any]) -> None:
+    s.send(configuration).ok()
+    genesis_image().import_into(s)
+    s.send({"op": "open"}).ok()
+
+
+def export_retry_stopped(s: Session) -> str:
+    """A stopped export's observation transfer is no completed export: the same request again finds a transfer active."""
+    opened(s, epoch_paged())
+    cut(s, "before.read", "lock", 1)
+    first = s.send(PAGED)
+    again = said(s.send(PAGED))
+    Transfer(first.header["observation"], s).release(ack=False)
+    frozen = Transfer.from_reply(s.send(PAGED), s)
+    frozen.release(ack=False)
+    return f"{said(first)}, {again}, {frozen.kind}, {said(resumed(s, first))}"
+
+
+def export_uninstalled(s: Session) -> str:
+    """No root is installed yet: a paused export has no summary to state."""
+    s.send(configure()).ok()
+    cut(s, "init.current_published", None, 1)
+    first = s.send({"op": "init", "store_id": STORE_ID, "founder": FOUNDER})
+    return f"{said(first)}, {said(s.send(EXPORT))}, {said(resumed(s, first))}"
+
+
+def export_failed_publication(s: Session) -> str:
+    """CURRENT was replaced, the publication failed: the frozen files = what CURRENT names, the summary = the last installed one."""
+    w = World(s)
+    faults(s, ("sync_directory", "root", count(seen(s), "sync_directory", "root") + 1, {"errno": 5}))
+    failed = s.send({"op": "batch", "commands": [w.request(statement="first")]}).ok()["results"][0]["error"]["status"]
+    cut(s, "close.quiescent", None, 1)
+    first = s.send({"op": "close"})
+    frozen = s.send({"op": "export"})
+    number = Image.from_export(frozen).validate()["generation"]["number"]
+    return (f"{failed}, {said(first)}, generation {number} beside {frozen.ok()['snapshot']['generation']}, "
+            f"{said(resumed(s, first))}")
+
+
+def export_nested_size(s: Session) -> str:
+    """An export that fills its own frame to the last byte does not fit inside the reply that continues it."""
+    def image(rest: int) -> Image:
+        filled = genesis_image()
+        for index in range(681):
+            escapes, plain = (4096, 0) if index < 680 else divmod(rest, 6)
+            filled.special[f"tmp/.fvapi-tmp-{index:032x}"] = {"kind": "symlink", "target": "\u0001" * escapes + "a" * plain}
+        return filled
+
+    def size(reply: Reply) -> int:
+        return len(canonical(reply.header)) + sum(len(data) for data in reply.bodies.values())
+
+    started(s, image(1))
+    s.send({"op": "open"}).ok()
+    rest = 1 + CAP - size(s.send(EXPORT))
+    with s.harness.session() as t:
+        started(t, image(rest))
+        t.send({"op": "open"}).ok()
+        alone = t.send(EXPORT)
+        cut(t, "before.read", "lock", count(seen(t), "read", "lock") + 1)
+        first = t.send(EXPORT)
+        second = resumed(t, first)
+        nested = second.ok()["response"]["result"]
+        if "fixture" in nested:
+            return f"{said(first)}, a reply {size(second) - CAP} bytes too long"
+        transfer = Transfer(nested, t)
+        transfer.collect()
+        whole = transfer.image().files == image(rest).files
+        transfer.release()
+        return (f"{'inline' if 'fixture' in alone.ok() else 'paged'} {size(alone) - CAP}, {said(first)}, {transfer.kind}, "
+                f"{'whole' if whole else 'torn'}")
+
+
+def capture_fresh(s: Session) -> str:
+    """An epoch that ran nothing is captured + closed like any other."""
+    s.send(epoch_paged()).ok()
+    reply = s.send({**epoch_paged(2), "capture_ack": captured(s)})
+    return f"{said(reply)}, epoch {captured(s)['epoch']}"
+
+
+def export_ids(s: Session) -> str:
+    """No transfer takes the identity of an earlier one."""
+    opened(s, configure())
+    idents = []
+    for _ in range(2):
+        transfer = Transfer.from_reply(s.send(PAGED), s)
+        transfer.release(ack=False)
+        idents.append(int(transfer.ident, 16))
+    return " ".join(map(str, idents))
+
+
+def capture_native(s: Session) -> str:
+    """The native backend has one epoch: nothing there acknowledges a capture."""
+    s.send(configure()).ok()
+    s.send({"op": "init", "store_id": STORE_ID, "founder": FOUNDER}).ok()
+    s.send({"op": "close"}).ok()
+    return said(s.send({**configure(), "capture_ack": captured(s)}))
+
+
+NATIVE = {"export/ids-native", "capture/native-ack"}
 CASES: dict[str, tuple[Callable[[Session], str], str]] = {
     "capture/current": (early_current, "corrupt/current"),
     "capture/object": (early_object, "corrupt/length"),
@@ -291,7 +423,28 @@ CASES: dict[str, tuple[Callable[[Session], str], str]] = {
     "import/cut": (import_cut, "stopped open"),
     "root/init-again": (init_again, "corrupt/node, ok, fresh root, ok, generation 0"),
     "root/import-again": (import_again, "ok, fresh root"),
+    "entropy/lost-draw": (lost_draw, "entropy_unavailable, created"),
+    "export/retry-stopped": (export_retry_stopped, "stopped export, busy/diagnostic_active, export, ok"),
+    "export/uninstalled": (export_uninstalled, "stopped init, unavailable, ok"),
+    "export/failed-publication": (export_failed_publication, "indeterminate, stopped close, generation 1 beside 0, ok"),
+    "export/nested-size": (export_nested_size, "inline 0, stopped export, export, whole"),
+    "export/ids": (export_ids, "1 2"),
+    "export/ids-native": (export_ids, "1 2"),
+    "capture/fresh": (capture_fresh, "ok, epoch 2"),
+    "capture/native-ack": (capture_native, "invalid"),
 }
+
+
+def play_case(driver: Path, name: str, play: Callable[[Session], str]) -> str:
+    if name not in NATIVE:
+        with Harness(driver).session() as s:
+            return play(s)
+    with tempfile.TemporaryDirectory(prefix="fvapi-policy-", dir=os.environ.get("FVAPI_NATIVE_DIR")) as work:
+        script = Path(work) / "driver.sh"
+        script.write_text(f'#!/bin/bash\nexec "{driver}" dev store run --backend native --root "{work}/store"\n')
+        script.chmod(0o755)
+        with Harness(script).session("native") as s:
+            return play(s)
 
 
 def main(driver: Path, names: list[str]) -> int:
@@ -299,8 +452,7 @@ def main(driver: Path, names: list[str]) -> int:
     for name in names or CASES:
         play, want = CASES[name]
         try:
-            with Harness(driver).session() as s:
-                got = play(s)
+            got = play_case(driver, name, play)
         except Exception as problem:
             got = f"{type(problem).__name__}: {problem}"[:300]
         failed += got != want

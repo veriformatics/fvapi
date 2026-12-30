@@ -1,4 +1,5 @@
 import Std
+import Fvapi.Json.Ascii
 import Fvapi.Json.Print
 import Fvapi.Wire.Equality
 import Fvapi.Store.Packed
@@ -226,8 +227,6 @@ def ObjectRef.bytes : ObjectRef → Nat
 /-- Configured digest observation; no functional-spec or collision-resistance axiom. -/
 abbrev Hash := Bytes → Digest
 
-def address (hash : Hash) (bytes : Bytes) : Digest := hash bytes
-
 def blobSchema : Schema := .record [required "sha256" (atom .sha256),
   required "bytes" (atom .number)]
 
@@ -290,9 +289,90 @@ theorem keysKnown_iff (fs : List Field) (ms : List (String × Value)) :
     simp only [keysKnown, Bool.and_eq_true, fieldNamed_iff, ih, List.mem_cons,
       forall_eq_or_imp]
 
+/-! ### Scalars, decided over a text's bytes (cost close C10): a character list per text was most of
+a record's check. -/
+
+def identChar (c : Char) : Bool := lowerDigit c || c == '.' || c == '_' || c == '-'
+
+def printable (c : Char) : Bool := 0x21 ≤ c.toNat && c.toNat ≤ 0x7e
+
+def blank (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
+
+/-- A character test over a range of ASCII characters refuses every other character. -/
+theorem outside_ascii {c : Char} (wide : 0x80 ≤ c.val) :
+    lowerDigit c = false ∧ lowerHex c = false ∧ unreserved c = false ∧ identChar c = false ∧
+      printable c = false ∧ blank c = false := by
+  have high : 128 ≤ c.toNat := UInt32.le_iff_toNat_le.mp wide
+  have above : ∀ d : Char, d.toNat < 128 → ¬ c ≤ d := fun d small below => by
+    have order : c.toNat ≤ d.toNat := UInt32.le_iff_toNat_le.mp below
+    omega
+  have other : ∀ d : Char, d.toNat < 128 → (c == d) = false := fun d small =>
+    beq_eq_false_iff_ne.mpr fun same => by rw [same] at high; omega
+  simp [lowerDigit, lowerHex, unreserved, identChar, printable, blank, above _, other _,
+    show ¬ c.toNat ≤ 0x7e by omega]
+
+def hexFast (n : Nat) (s : String) : Bool := s.utf8ByteSize == n && asciiAll lowerHex s
+
+theorem hexFast_iff (n : Nat) (s : String) : hexFast n s = true ↔ Hex n s := by
+  simp only [hexFast, Hex, Bool.and_eq_true, beq_iff_eq,
+    asciiAll_eq lowerHex fun _ wide => (outside_ascii wide).2.1]
+
+def betweenFast (lo hi : Nat) (s : String) : Bool :=
+  Decidable.decide (lo ≤ s.utf8ByteSize) && Decidable.decide (s.utf8ByteSize ≤ hi)
+
+theorem betweenFast_iff (lo hi : Nat) (s : String) :
+    betweenFast lo hi s = true ↔ Between lo hi s := by
+  simp [betweenFast, Between]
+
+/-- The rule itself, which a proof can compute; a program runs `scalarFast` in its place. -/
 instance scalarDecidable (kind : Scalar) (v : Value) : Decidable (ScalarDenotes kind v) := by
   cases kind <;> cases v <;> simp only [ScalarDenotes, Between, Hex]
   all_goals first | infer_instance | (split <;> infer_instance)
+
+def scalarFast (kind : Scalar) (v : Value) : Bool :=
+  match kind, v with
+  | .ident, .str s => betweenFast 1 128 s && asciiAll identChar s && asciiAt lowerDigit s 0 &&
+      asciiAt lowerDigit s (s.utf8ByteSize - 1)
+  | .token, .str s => betweenFast 1 128 s && asciiAll unreserved s
+  | .id128, .str s => hexFast 32 s
+  | .sha256, .str s => hexFast 64 s
+  | .label, .str s => betweenFast 1 256 s && asciiAll printable s
+  | .source, .str s => betweenFast 1 65536 s && without 0 0 s && !asciiAll blank s
+  | .literal s, .str t => s == t
+  | kind, v => @Decidable.decide _ (scalarDecidable kind v)
+
+theorem scalarFast_iff (kind : Scalar) (v : Value) :
+    scalarFast kind v = true ↔ ScalarDenotes kind v := by
+  unfold scalarFast
+  split
+  · simp only [ScalarDenotes, Bool.and_eq_true, betweenFast_iff, and_assoc,
+      asciiAll_eq identChar fun _ wide => (outside_ascii wide).2.2.2.1,
+      asciiAt_head lowerDigit fun _ wide => (outside_ascii wide).1,
+      asciiAt_last lowerDigit fun _ wide => (outside_ascii wide).1]
+    rfl
+  · simp only [ScalarDenotes, Bool.and_eq_true, betweenFast_iff,
+      asciiAll_eq unreserved fun _ wide => (outside_ascii wide).2.2.1]
+  · exact hexFast_iff 32 _
+  · exact hexFast_iff 64 _
+  · simp only [ScalarDenotes, Bool.and_eq_true, betweenFast_iff,
+      asciiAll_eq printable fun _ wide => (outside_ascii wide).2.2.2.2.1]
+    rfl
+  · rename_i s
+    have zero : without 0 0 s = true ↔ '\x00' ∉ s.toList ∧ '\x00' ∉ s.toList :=
+      without_eq '\x00' '\x00' (by decide) (by decide) s
+    simp only [ScalarDenotes, Bool.and_eq_true, betweenFast_iff, zero, and_self, and_assoc,
+      asciiAll_eq blank fun _ wide => (outside_ascii wide).2.2.2.2.2]
+    refine and_congr_right fun _ => and_congr_right fun _ => ?_
+    simp [blank, not_or, and_assoc]
+  · simp only [ScalarDenotes, beq_iff_eq]
+  · exact @decide_eq_true_iff _ (scalarDecidable _ _)
+
+def scalarBytesDecidable (kind : Scalar) (v : Value) : Decidable (ScalarDenotes kind v) :=
+  decidable_of_iff _ (scalarFast_iff kind v)
+
+@[csimp] theorem scalarDecidable_eq_bytes : @scalarDecidable = @scalarBytesDecidable := by
+  funext kind v
+  exact Subsingleton.elim _ _
 
 mutual
 def denotesDecidable (schema : Schema) (v : Value) : Decidable (Denotes schema v) := by
@@ -346,11 +426,10 @@ instance (r : ObjectRef) : Decidable r.Valid := by
 
 /-- `Hex 64` decided in place: the instances above decide `Hex` through `String.toList`, a 64-char
 list per reference = ≈ 2,140 B per edge occurrence of every closure walk (memo experiment
-residual); `String.all` walks the string without building one (store walks SW-V). -/
-def hex64Fast (s : String) : Bool := s.utf8ByteSize == 64 && s.all lowerHex
+residual; store walks SW-V). -/
+def hex64Fast (s : String) : Bool := hexFast 64 s
 
-theorem hex64Fast_iff (s : String) : hex64Fast s = true ↔ Hex 64 s := by
-  simp [hex64Fast, Hex, String.all_bool_eq]
+theorem hex64Fast_iff (s : String) : hex64Fast s = true ↔ Hex 64 s := hexFast_iff 64 s
 
 def blobRefValidFast (r : BlobRef) : Bool :=
   hex64Fast r.digest.hex && Decidable.decide (r.bytes ≤ maxNumber)

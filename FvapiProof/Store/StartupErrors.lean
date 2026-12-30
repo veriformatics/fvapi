@@ -1,14 +1,8 @@
 import FvapiProof.Store.StartupViews
 
-open private Fvapi.Store.Startup.graph Fvapi.Store.Startup.required Fvapi.Store.Startup.record
-  Fvapi.Store.Startup.historyValues Fvapi.Store.Startup.contextOf
-  Fvapi.Store.Startup.appendedAttempt Fvapi.Store.Startup.attemptAt Fvapi.Store.Startup.witness
-  Fvapi.Store.Startup.bindMember Fvapi.Store.Startup.bindReceipt
-  Fvapi.Store.Startup.bindDescriptor Fvapi.Store.Startup.bindEffect
-  Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.replayGroup
-  Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.history Fvapi.Store.Startup.chunkOccupancy
-  Fvapi.Store.Startup.view Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.retainCache
-  from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.witness Fvapi.Store.Startup.replayEvents
+  Fvapi.Store.Startup.replayGroup Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.history
+  Fvapi.Store.Startup.view Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 /-! S3 E1: after a successful closure visit, every `reconstruct` failure is `corrupt(graph)`
 (the reviewed `Reconstructed.invalid` error). -/

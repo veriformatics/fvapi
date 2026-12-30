@@ -2,10 +2,8 @@ import FvapiProof.Store.StartupVisit
 import FvapiProof.Store.StartupReplay
 import FvapiProof.Store.StartupIdentity
 
-open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.historyValues
-  Fvapi.Store.Startup.retainCache Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.history
-  Fvapi.Store.Startup.view Fvapi.Store.Startup.graph Fvapi.Store.Startup.required
-  from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.replayGroups
+  Fvapi.Store.Startup.history Fvapi.Store.Startup.view from FvapiRef.Store.Startup
 
 /-! S1 (soundness side of ReconstructionExact): every check `reconstruct` passed, read off its
 success, then each converted to its reviewed `Representation` conjunct. -/

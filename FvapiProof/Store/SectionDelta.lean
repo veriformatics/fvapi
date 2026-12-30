@@ -1,8 +1,9 @@
 import FvapiProof.Store.K7Step
 import FvapiProof.Store.N6Seal
+import FvapiRef.Store.PointSidecars
 
 open private Fvapi.Store.propose Fvapi.Store.typedProposal Fvapi.Store.proposalDemand
-  Fvapi.Store.preparedLoop Fvapi.Store.finalizeOutcomes from Fvapi.Store.Apply
+  Fvapi.Store.preparedLoop from FvapiRef.Store.Apply
 
 /-! Store walks section A: `Appends base later` = every history of `later` extends `base`'s
 (chronological prefixes) — the serial step relation the section A overlays read, each consumer

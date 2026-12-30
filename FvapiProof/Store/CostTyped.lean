@@ -1,10 +1,12 @@
 import FvapiProof.Store.Cost
 import FvapiProof.Store.SurfacePrivate
-import Fvapi.Store.CostTyped
+import FvapiRef.Store.CostTyped
 import Fvapi.Store.Apply
+import FvapiRef.Store.Apply
 
 open private Fvapi.Store.typedProposal Fvapi.Store.missing Fvapi.Store.conflicts
-  Fvapi.Store.mismatchedIntent Fvapi.Store.propose Fvapi.Store.overflowing from Fvapi.Store.Apply
+  Fvapi.Store.mismatchedIntent Fvapi.Store.propose Fvapi.Store.overflowing
+  from FvapiRef.Store.Apply
 
 /-! E-A40 slice 1b: the request-arm twin computes `typedProposal`'s result (erasure) and its
 charged objects stay within a closed bound linear in the state lists, the entropy tape and the

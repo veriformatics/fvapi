@@ -1,4 +1,4 @@
-import Fvapi.Store.CostBound
+import FvapiRef.Store.CostBound
 
 /-! E-A40 slice 2a probe (closures): compiled allocation of `visitListFast` as
 `decidePreparedFast` calls it (fresh cache, data shared) over record closures: every record of a
@@ -80,13 +80,13 @@ private def refJson (r : AnyRecordRef) : Value :=
   Value.object [("kind", .str (kindName r.kind)), ("sha256", .str r.digest.hex),
     ("bytes", .int r.bytes)]
 
-/-- `template` (a history node) over one edge to `child`; the edge copies the node's own
-counters, so the sums + adjacency rules of `PayloadLocal .historyNode` hold. -/
+/-- `template` (a leaf) as a node of level 1 over one edge to `child`; the edge copies the node's
+own counters, so `PayloadLocal .historyNode` holds (a last child may be of any size). -/
 private def chainNode (template : Value) (child : AnyRecordRef) : Value :=
   let edge := Value.object [("first", field template "first"), ("last", field template "last"),
     ("count", field template "count"), ("blocks", field template "blocks"),
     ("object", refJson child)]
-  withMember template "children" (.arr [edge])
+  withMember (withMember template "level" (.int 1)) "children" (.arr [edge])
 
 private def put (data : CandidateData) (kind : Kind) (payload : Value) (what : String) :
     IO (CandidateData × AnyRecordRef) :=

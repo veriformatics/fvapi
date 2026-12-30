@@ -1,4 +1,4 @@
-import Fvapi.Store.Cost
+import FvapiRef.Store.Cost
 
 /-! E-A40 slice 1a measurement: the compiled `extend`'s real allocation count (runtime
 heartbeats) against `Cost.extendCost` at histories 1,024 and 8,192 (request-replay shape).

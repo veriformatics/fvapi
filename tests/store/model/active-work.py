@@ -10,7 +10,8 @@ A missing, doubled or foreign line, an unmeasured frame, another number of frame
 Usage: active-work.py PROBE DRIVER BLIND [--told] [--native] [CELL | GROUP ...]   (default: every registered cell)
        active-work.py PROBE DRIVER BLIND --list
 --told = the probe's play alone, its outcomes held to the registered ones, nothing measured (never evidence).
---native = the cells on real directories (below FVAPI_NATIVE_DIR): every kernel call of a run lies inside its frame's peak;
+--native = the cells on real directories (below FVAPI_NATIVE_DIR), without the test driver's event log, as a service runs: every
+kernel call of a run lies inside its frame's peak;
 the cells that ask for a simulated store (cuts, faults on request) are left out, those of `native/` played here alone.
 One JSON line per watched frame; per cell its smallest bound / (input + peak); the last line
 'active-work: cells=.. frames=.. failed=..'. rc 1 = a failure."""
@@ -40,7 +41,6 @@ BUSY = {"tag": "busy", "resource": "batch_retained_bytes"}
 REFUSED = "busy:batch_retained_bytes"
 BOOT = 4096  # what an analysis builds before its first check
 REPLACED = 160  # the state + queue records an enqueue writes anew
-EVENT = 1024  # what one native call leaves in the run's log
 MIB = 1 << 20
 Commands = list[tuple[dict[str, Any], dict[str, Any]]]
 
@@ -84,11 +84,7 @@ def outcome(reply: dict[str, Any]) -> str:
 
 def step(exe: Path, native: bool) -> str:
     """The function that answers one frame of the backend."""
-    stem = SERVE + ("Native_serve" if native else "serve")
-    found = [name for name in observe.symbols(str(exe)) if name.split("___at___")[0] == stem and not name.endswith("___boxed")]
-    if len(found) != 1:
-        raise SystemExit(f"active-work: {len(found)} functions {stem} in {exe}")
-    return found[0]
+    return observe.compiled(str(exe), SERVE + ("Native_serve" if native else "serve"))
 
 
 class Stage:
@@ -102,7 +98,6 @@ class Stage:
         self.problems: list[str] = []
         self.sent: list[dict[str, Any]] = []
         self.medium = self.grown = 0
-        self.calls: list[int] = []
 
     def note(self, header: dict[str, Any], said: str, reply: dict[str, Any]) -> None:
         lines = self.lines(self.session.backend == "model") if self.probe else []
@@ -161,9 +156,9 @@ class Stage:
 class Scene(terms.Fleet):
     """A cell's session: active-terms.py's seeded commands, its replies followed, ids to come read off the tape."""
 
-    def __init__(self, ctx: Any, exe: Path, probe: bool, measured: bool, limits: dict[str, int], backend: str = "pure") -> None:
+    def __init__(self, ctx: Any, exe: Path, probe: bool, measured: bool, limits: dict[str, int], backend: str = "pure", seed: int = 7) -> None:
         self.tickets: list[str] = []
-        super().__init__(ctx, exe, backend, 7, limits)
+        super().__init__(ctx, exe, backend, seed, limits)
         self.exe, self.stage = exe, Stage(self.session, exe, probe, measured)
 
     def config(self) -> dict[str, Any]:
@@ -236,17 +231,6 @@ class Scene(terms.Fleet):
         self.frame(header)
 
     # ---- the model backend
-
-    def calls(self) -> int:
-        """How many calls this process has made; the pure backend makes none."""
-        counts = [] if self.backend == "pure" else self.session.send({"op": "observe"}).ok()["counts"]
-        return sum(item["attempts"] for item in counts)
-
-    def alone(self, play: Callable[[], Any], *want: str) -> None:
-        """A watched drain of a `flat` cell + how many calls it made: each leaves its event in the run's log."""
-        before = self.calls()
-        self.watch(play, *want)
-        self.stage.calls.append(self.calls() - before)
 
     def tried(self, call: str, role: str) -> int:
         """How often this machine has made the call so far: faults + cuts count from the first."""
@@ -356,9 +340,9 @@ class Scene(terms.Fleet):
         command["receipt"] = self.w.stage_record("admission-receipt", receipt)
         return command, {}
 
-    def leaf(self, segments: list[list[dict[str, Any]]]) -> dict[str, Any]:
-        """A directory leaf over evidence segments."""
-        stream, first, children = {"name": "evidence", "entry": {"id": "x", "revision": 1}}, 1, []
+    def leaf(self, segments: list[list[dict[str, Any]]], stream: dict[str, Any] | None = None) -> dict[str, Any]:
+        """A directory leaf over segments, evidence unless another stream is named."""
+        stream, first, children = stream or {"name": "evidence", "entry": {"id": "x", "revision": 1}}, 1, []
         for items in segments:
             span = {"first": first, "last": first + len(items) - 1, "count": len(items)}
             ref = self.w.stage_record("segment", {"caller_id": self.w.founder, "stream": stream, "generation": 1, **span, "items": items})
@@ -535,11 +519,11 @@ def grown_leaf(blocks: int) -> Callable[[Scene], None]:
 
 
 def leaf_full(s: Scene) -> None:
-    """Three streams across 1,024 blocks; then T2: what the default profile admits at a full leaf."""
+    """Three streams across 128 blocks; then T2: what the default profile admits at a full leaf."""
     s.batch([s.make("request")])
     row, s.cheap = s.rows[0], True
     moves = [("claim", "being_proved"), ("release", "queued")]
-    s.singles([s.update(row, *moves[i % 2]) for i in range(1017)])
+    s.singles([s.update(row, *moves[i % 2]) for i in range(121)])
     s.cheap = False
     long, singles = "x" * 65536, [s.update(row, *moves[(i + 1) % 2]) for i in range(5)]
     small = [s.said(f"q{i}") for i in range(64)]
@@ -628,6 +612,30 @@ def closure_profile(s: Scene) -> None:
     s.watch(lambda: s.batch([(command, {})]), "!caller_reference")
 
 
+def closure_documents(s: Scene) -> None:
+    """Profiles whose documents are read to the end, the three of them held at once: the texts dearest to decode, to sort or to check, byte for byte."""
+    w, oracle, long = s.w, s.ctx.oracle, 1 << 18
+    real = copy.deepcopy(w.oracle.objects[("verification-profile", s.catalog().profile_ref["sha256"])])
+    raw, execution, targets = (json.loads(w.oracle.objects[("blob", item["blob"]["sha256"])]) for item in (real["profile"], real["execution"], real["comparator"]["targets"]))
+    names = ["".join(name) for name in itertools.islice(itertools.product("0123456789abcdefghijklmnopqrstuvwxyz", repeat=3), long // 8)]
+
+    def profile(more: Any, execution: Any, targets: Any, sort: bool = True) -> dict[str, Any]:
+        """`more` = a member of the first document, whose id covers it; its text out of order where not `sort`."""
+        body = {**raw, "zz": more}
+        body["id"] = "sha256:" + hashlib.sha256(oracle.canonical({key: value for key, value in body.items() if key != "id"})).hexdigest()
+        text = oracle.canonical(body) if sort else json.dumps(body, separators=(",", ":")).encode()
+        payload: dict[str, Any] = {**copy.deepcopy(real), "profile_id": body["id"]}
+        for item, data in ((payload["profile"], text), (payload["execution"], oracle.canonical(execution)), (payload["comparator"]["targets"], oracle.canonical(targets))):
+            item["blob"] = w.stage_blob(data)
+        return {"type": "provision", "caller_id": w.founder, "record": w.stage_record("verification-profile", payload)}
+
+    commands = [profile([0] * (long // 2), {**execution, "zz": [0] * (long // 2)}, {**targets, "zz": [0] * (long // 2)}),
+                profile(["a"] * (long // 4), {**execution, "zz": [[]] * (long // 3)}, {**targets, "zz": dict.fromkeys(names, 0)}),
+                profile(dict.fromkeys(reversed(names), 0), execution, targets, sort=False),
+                profile(0, {**execution, "profile_id": ":" * 65536}, targets)]
+    s.watch(lambda: s.singles([(command, {}) for command in commands]), *["!caller_reference"] * len(commands))
+
+
 def supplied_rows(s: Scene) -> None:
     """16 admissions name four row revisions (520 keys below them) that commands between them write."""
     s.catalog()
@@ -677,13 +685,18 @@ def queue_resolves(s: Scene) -> None:
 
 
 def queue_completions(s: Scene) -> None:
-    """A drain beside 1,000 answers nobody has taken, then beside none."""
+    """A drain beside 1,000 answers nobody has taken, then beside none; no reopening between them (it forgets the answers), none of the
+    two the first after one (it writes the directories anew)."""
     s.cheap = True
-    s.queued(s.mix(["same"], 1000))
+    s.refilled()
+    s.batch([s.said("warm")])
+    names = s.names
+    s.queued([({"type": "noop", "caller_id": s.w.founder}, {})] * 1000)
     s.drained()
+    s.names = names  # a noop writes no file
     for word in ("one", "two"):
         commands = [s.said(word), s.said(word + word)]
-        s.alone(lambda c=commands: (s.queued(c), s.drained()), "pending", "pending", "created*2")
+        s.watch(lambda c=commands: (s.queued(c), s.drained()), "pending", "pending", "created*2")
         s.every("release-completion")
 
 
@@ -692,7 +705,7 @@ def queue_suffix(s: Scene) -> None:
     s.cheap = True
     for others in (1000, 0):
         s.queued([*s.mix(["request"], 1), *s.mix(["same"], others)])
-        s.alone(s.drain, "created")
+        s.watch(s.drain, "created")
         s.every("cancel")
         s.waiting, s.line = [], s.fresh()
 
@@ -761,9 +774,13 @@ def model_kinds(s: Scene) -> None:
 
 
 def model_cold(s: Scene) -> None:
-    """The first batches after an open: every stream's last leaf, at 200 blocks, is written whole."""
+    """The first batches after an open: every stream's last leaf, at 200 blocks, is written whole. The store = its live objects alone: for each file, a
+    dead one too, the simulation keeps some 800 B more a commit, which is no part of the envelope."""
     s.grow("same", 200, 1)
-    s.refill()
+    fixtures = importlib.import_module("TestsU4.image")
+    image = fixtures.Image.from_export(s.session.send({"op": "export"}))
+    live = {f"{space}s/{digest[:2]}/{digest[2:]}" for space, digest in image.closure()}
+    s.imported(fixtures.Image(files={path: data for path, data in image.files.items() if path in live or "/" not in path}))
     commands = [s.said("one"), s.said("two")]
     s.watch(lambda: s.singles(commands), "created", "created")
 
@@ -871,7 +888,7 @@ class Cell:
     refills: bool = False  # the history outlives one id tape: the probe itself is measured
     tickets: bool = False  # what an enqueue leaves is held to the queue's charge
     exact: bool = False  # the last frame again at a limit of its bound, then at one byte less
-    flat: bool = False  # two drains, beside 1,000 others, then beside none: the first peaks no higher, though the history grew; on native + an EVENT per call it makes more (a new store's first directories)
+    flat: bool = False  # two drains, beside 1,000 others, then beside none: the first peaks no higher, though the history grew
     slow: bool = False  # an hour or more under the observer: played when named
     model: bool = False  # on the model backend, its simulated files + events inside the peak (`medium` = what those files gained)
     only: str = ""  # the one backend that plays it ("pure": `apply`, or a history whose reopening passes a run's observation limits, V15)
@@ -884,11 +901,11 @@ CELLS: dict[str, Cell] = {
     "text/requests": Cell(text_requests, ONE), "text/bodies": Cell(text_bodies, ONE), "text/rows": Cell(text_rows, ONE), "text/reopened": Cell(text_reopened), "text/blobs": Cell(text_blobs, ONE),
     "batches/noops": Cell(batches("noop", 1, 16, 1024)), "batches/requests": Cell(batches("request", 2, 16, 64, 256)),
     "batches/replays": Cell(batches("same", 1, 64, 512)),
-    "leaf/first": Cell(grown_leaf(1), ONE), "leaf/half": Cell(grown_leaf(510), ONE), "leaf/full": Cell(leaf_full, {"batch_retained_bytes": 64 * MIB}, only="pure"),
+    "leaf/first": Cell(grown_leaf(1), ONE), "leaf/half": Cell(grown_leaf(62), ONE), "leaf/full": Cell(leaf_full, {"batch_retained_bytes": 64 * MIB}, only="pure"),
     "due/first": Cell(due_first, {"tail_operations": 1024}), "due/later": Cell(due_later, {"tail_operations": 40}),
     "due/split": Cell(due_split, {"tail_operations": 2, **ONE}), "due/merge": Cell(due_merge, {"tail_operations": 3}, refills=True, only="pure"),
-    "attempts/some": Cell(attempts(0, 63, 510)), "attempts/leaf": Cell(attempts(1022), slow=True),
-    "closure/wide": Cell(closure_wide, ONE), "closure/profile": Cell(closure_profile),
+    "attempts/some": Cell(attempts(0, 63, 510)), "attempts/leaf": Cell(attempts(126)),
+    "closure/wide": Cell(closure_wide, ONE), "closure/profile": Cell(closure_profile), "closure/documents": Cell(closure_documents, ONE),
     "closure/deep": Cell(closure_deep(False), ONE, slow=True), "closure/same": Cell(closure_deep(True), ONE, slow=True),
     "supplied/rows": Cell(supplied_rows), "supplied/answer": Cell(supplied_answer),
     "queue/chase": Cell(queue_chase("x" * 65536), ONE), "queue/chase-escaped": Cell(queue_chase("\x01" * 65536), ONE),
@@ -990,9 +1007,8 @@ def grade(name: str, told: Stage, seen: Stage, limit: int | None, tickets: bool 
         failed += bool(faults)
         print(json.dumps({**row, **({"FAIL": faults} if faults else {})}), flush=True)
     drains = [frame.get("peak", 0) for frame in seen.frames if frame["op"] == "drain"]
-    more = max(0, seen.calls[0] - seen.calls[1]) if len(seen.calls) == 2 else 0
-    if flat and (len(drains) != 2 or drains[0] > drains[1] + EVENT * more):
-        problems.append(f"the queue counts: drains {drains}, calls {seen.calls}")
+    if flat and (len(drains) != 2 or drains[0] > drains[1]):
+        problems.append(f"the queue counts: drains {drains}")
     for problem in problems:
         print(json.dumps({"cell": name, "FAIL": problem[:400]}), flush=True)
     return failed + len(problems), tight
@@ -1042,6 +1058,7 @@ def main(argv: list[str]) -> int:
     ctx, frames, failed = m4.hp.Ctx(str(args.blind)), 0, 0
     if args.native:
         m4.hp.BATCH = m4.STEP = 39  # as many commands with a row as one native batch takes (E-A66)
+        os.environ["FVAPI_STORE_QUIET"] = "1"  # no event log: its pool is another one (E-A59), a service keeps none
     for name in chosen:
         try:
             if args.told:

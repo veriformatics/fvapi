@@ -1,7 +1,7 @@
 import FvapiProof.Store.StartupRetain
 
-open private Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects from Fvapi.Store.Candidates
-open private Fvapi.Store.Startup.retainCache Fvapi.Store.Startup.graph from Fvapi.Store.Startup
+open private Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
+  from Fvapi.Store.Candidates
 
 /-! Retained startup bytes = the startup cache, key for key: `retainCache` over a coherent,
 retainable cache observes exactly what the cache holds, so a sealed root reads its own closure. -/
@@ -67,20 +67,11 @@ theorem fold_observe {f : CandidateData → CacheEntry → Except ReadError Cand
 theorem retain_step (hash : Hash) (cache : ReadCache)
     (retainable : ∀ entry ∈ cache, Retainable hash entry) (before : CandidateData)
     (entry : CacheEntry) (after : CandidateData) (member : entry ∈ cache)
-    (stepped : (match entry.key.space with
-      | .blob => do
-        let (data, ref) ← before.putBlob hash entry.bytes
-        if objectKey (.blob ref) = entry.key then pure data else Fvapi.Store.Startup.graph
-      | .record => do
-        let .ok (.obj members) := Fvapi.Json.decode entry.bytes |
-          Fvapi.Store.Startup.graph
-        let some kind := kindOfName (textAt (.obj members) "kind") | Fvapi.Store.Startup.graph
-        let (data, ref) ← before.putRecord hash kind (field (.obj members) "payload")
-        if objectKey (.record ref) = entry.key then pure data else Fvapi.Store.Startup.graph) =
-      .ok after) (key : ObjectKey) :
+    (stepped : Fvapi.Store.Startup.retainEntry hash before entry = .ok after) (key : ObjectKey) :
     after.observe key = if key = entry.key then .bytes entry.bytes else before.observe key := by
   have checks := retainable entry member
   unfold Retainable at checks
+  unfold Fvapi.Store.Startup.retainEntry at stepped
   cases space : entry.key.space with
   | blob =>
     simp only [space] at stepped
@@ -130,12 +121,12 @@ theorem retain_observe (hash : Hash) (cache : ReadCache)
 theorem observe_world (data : CandidateData) (cache : ReadCache)
     (observed : ∀ key, data.observe key = cacheObserve cache key) :
     data.world = cacheWorld cache := by
-  have getAt : ∀ key, Std.TreeMap.get? (Fvapi.Store.CandidateData.objects data)
+  have getAt : ∀ key, Std.ExtTreeMap.get? (Fvapi.Store.CandidateData.objects data)
       (Fvapi.Store.objectAddress key) = (cached cache key).map CacheEntry.bytes := by
     intro key
     have same := observed key
     unfold CandidateData.observe cacheObserve at same
-    rw [Std.TreeMap.get?_eq_getElem?]
+    rw [Std.ExtTreeMap.get?_eq_getElem?]
     cases found : (Fvapi.Store.CandidateData.objects data)[Fvapi.Store.objectAddress key]? <;>
       cases entry : cached cache key <;> simp_all
   unfold CandidateData.world cacheWorld

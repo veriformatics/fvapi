@@ -3,7 +3,7 @@ import FvapiProof.Store.StartupProject
 import FvapiProof.Store.K2Index
 import Fvapi.Store.GraphBy
 
-open private Fvapi.Store.propose Fvapi.Store.typedProposal from Fvapi.Store.Apply
+open private Fvapi.Store.propose Fvapi.Store.typedProposal from FvapiRef.Store.Apply
 
 /-! Store walks SW-K7: the delivery conjunct over one serial step. A typed proposal = its state or
 one `extend` of it; given the committed invariant `deliveryEventsExact before a`, agreement of the
@@ -20,6 +20,7 @@ open Fvapi.Store
 def body (address : AddressMap) (check : Fvapi.Json.Value → Answer → Bool) (audits : List Audit)
     (answers : List Answer) (event : Event) (delivery : Nat × Fvapi.Json.Value) : Bool :=
   if (LogicalRef.delivery delivery.1) ∈ event.roots then
+    answerRooted event.roots delivery.2 &&
     audits.all (fun audit => if (LogicalRef.audit audit.ordinal) ∈ event.roots then
       decide (field delivery.2 "request" = refValue (address (.audit audit.ordinal)))
       else true) &&
@@ -88,8 +89,8 @@ theorem exact_append {Eo : List Event} {ev : Event} {Do Dn : List (Nat × Fvapi.
       by_cases hmem : LogicalRef.delivery d.1 ∈ e.roots
       case neg => simp only [hmem, ↓reduceIte]
       simp only [hmem, ↓reduceIte, Bool.and_eq_true, List.all_append, List.all_eq_true] at orig ⊢
-      obtain ⟨audOk, ansOk⟩ := orig
-      refine ⟨⟨fun x hx => ?_, fun x hx => ?_⟩, ⟨fun n hn => ?_, fun n hn => ?_⟩⟩
+      obtain ⟨⟨rootedOk, audOk⟩, ansOk⟩ := orig
+      refine ⟨⟨rootedOk, fun x hx => ?_, fun x hx => ?_⟩, ⟨fun n hn => ?_, fun n hn => ?_⟩⟩
       · have h := audOk x hx
         rw [agreeAudit x hx]
         exact h
@@ -352,49 +353,6 @@ theorem entryValue_inj {x y : EntryId} (same : entryValue x = entryValue y) : x 
   simp_all
   omega
 
-open FvapiProof.Store.StartupProject in
-theorem result_field (a : AddressMap) (n : Answer) :
-    field (answerValue a n) "result" = answerResultValue n.result := by
-  simp [answerValue, jsonObject, field, member_object]
-
-open FvapiProof.Store.StartupProject in
-theorem lookup_status (keys : Keys) (entry : Option EntryId) :
-    textAt (field (answerResultValue (.lookup keys entry)) "verification") "status" = "" := by
-  have absent : member (answerResultValue (.lookup keys entry)) "verification" = none := by
-    cases entry <;> simp [answerResultValue, optionalValue, jsonObject, member_object]
-  simp only [field, absent, Option.getD_none]
-  rfl
-
-open FvapiProof.Store.StartupProject in
-theorem check_verification (entry : EntryId) (spec : String) (input output : BlobRef)
-    (accept full : Bool) (verification : CheckVerification) :
-    field (answerResultValue (.check entry spec input output accept full verification))
-      "verification" = verificationValue verification := by
-  simp [answerResultValue, jsonObject, field, member_object]
-
-open FvapiProof.Store.StartupProject in
-theorem check_status (entry : EntryId) (spec : String) (input output : BlobRef)
-    (accept full : Bool) (verification : CheckVerification) :
-    textAt (field (answerResultValue (.check entry spec input output accept full verification))
-      "verification") "status" =
-      match verification with
-      | .certificate _ => "kernel_certificate" | .compiled => "compiled_evaluation"
-      | .failed => "failed" := by
-  rw [check_verification]
-  cases verification <;> simp [verificationValue, jsonObject, textAt, member_object]
-
-open FvapiProof.Store.StartupProject in
-theorem check_certificate (entry : EntryId) (spec : String) (input output : BlobRef)
-    (accept full : Bool) (ref : BlobRef) :
-    field (field (answerResultValue (.check entry spec input output accept full
-      (.certificate ref))) "verification") "certificate" = blobValue ref := by
-  rw [check_verification]
-  simp [verificationValue, jsonObject, field, member_object]
-
-theorem recordAt_ref (world : World) (r : AnyRecordRef) :
-    world.recordAt (refValue r) = world.records r := by
-  simp only [World.recordAt, FvapiProof.Store.Formats.object_ref_value]
-
 /-- With unique identities the oldest entry of an identity is any entry holding it. -/
 theorem entryAt_unique {p : State} {e : Entry}
     (unique : (p.entries.toList.map Entry.identity).Nodup) (member : e ∈ p.entries.toList) :
@@ -412,129 +370,75 @@ theorem entryAt_unique {p : State} {e : Entry}
     have := FvapiProof.Store.K2Index.inj_of_nodup_map unique xMember member xSame
     rw [this]
 
-/-- Inside the shipped check: a NEW delivery `v` whose P17 cross check passed (`deliveryBinding`)
-and a NEW answer `n` whose bound record is its meaning (`answerValue`) — the step answer join = the
-original `deliveryAnswer` (`entryAt` join). -/
+/-- What a receipt offers that is bound to an entry (`deliveryBinding`): the entry's archive, then
+what its second place holds. -/
+theorem offers_of_binding {p : State} {world : World} {v : Fvapi.Json.Value}
+    (binding : deliveryBinding p world v = true) : ∃ e ∈ p.entries.toList,
+      entryValue e.identity = field v "entry" ∧
+        ∀ rest, (arrayAt v "offered").tail = rest ↔
+          field v "offered" = .arr (field e.payload "archive" :: rest) := by
+  unfold deliveryBinding receiptBinds at binding
+  simp only [FvapiProof.Store.Hist.any_eq, List.any_eq_true, Bool.and_eq_true, Bool.or_eq_true,
+    decide_eq_true_eq] at binding
+  obtain ⟨e, eIn, ⟨named, _⟩, offers⟩ := binding
+  refine ⟨e, eIn, named, ?_⟩
+  have shape : ∃ more, field v "offered" = .arr (field e.payload "archive" :: more) := by
+    rcases offers with ⟨alone, _⟩ | unnamed | certified
+    · exact ⟨[], alone⟩
+    · unfold offersUnnamed at unnamed
+      rw [Bool.and_eq_true] at unnamed
+      obtain ⟨_, second⟩ := unnamed
+      split at second
+      · next first more same =>
+        rw [decide_eq_true_eq] at second
+        exact ⟨[more], by rw [same, second]⟩
+      · cases second
+    · simp only [Option.any_eq_true, recordCheck] at certified
+      obtain ⟨reference, _, checked⟩ := certified
+      split at checked
+      · cases checked
+      · rw [decide_eq_true_eq] at checked
+        exact ⟨_, checked.2.2⟩
+  obtain ⟨more, offered⟩ := shape
+  have listed : arrayAt v "offered" = field e.payload "archive" :: more := by
+    unfold field at offered
+    unfold arrayAt
+    cases found : member v "offered" with
+    | none => rw [found] at offered; cases offered
+    | some value =>
+      rw [found, Option.getD_some] at offered
+      rw [offered]
+      rfl
+  intro rest
+  rw [listed, offered]
+  simp
+
+/-- Inside the shipped check: a NEW delivery `v` whose P17 cross check passed (`deliveryBinding`) —
+the step answer join = the original `deliveryAnswer` (`entryAt` join). -/
 theorem deliveryAnswer_step {p : State} {a : AddressMap} {world : World} {v : Fvapi.Json.Value}
     {n : Answer} (binding : deliveryBinding p world v = true)
-    (stored : world.records (a (.answer n.caller n.id)) = some (answerValue a n))
     (unique : (p.entries.toList.map Entry.identity).Nodup) :
     deliveryAnswer p a v n = deliveryAnswerStep a v n := by
-  have declaredAt : ∀ ref, member v "answer" = some ref →
-      ref = refValue (a (.answer n.caller n.id)) → world.recordAt ref = some (answerValue a n) :=
-    fun ref _ same => by rw [same, recordAt_ref, stored]
-  apply Bool.eq_iff_iff.mpr
-  constructor
-  · intro full
-    unfold deliveryAnswer at full
-    unfold deliveryAnswerStep
-    simp only [Bool.and_eq_true] at full ⊢
-    obtain ⟨declared, rest⟩ := full
-    refine ⟨declared, ?_⟩
-    cases hres : n.result with
-    | lookup keys ident =>
-      cases ident with
-      | none => simp [hres] at rest
-      | some identity =>
-        simp only [hres, Bool.and_eq_true] at rest ⊢
-        exact rest.1
-    | check identity spec input output accept full' verification =>
-      simp only [hres, Bool.and_eq_true] at rest ⊢
-      obtain ⟨entryOk, found⟩ := rest
-      refine ⟨entryOk, ?_⟩
-      cases verification with
-      | certificate ref =>
-        simp only [Option.any_eq_true, decide_eq_true_eq] at found ⊢
-        obtain ⟨_, _, answerOk, _⟩ := found
-        exact answerOk
-      | compiled => rfl
-      | failed => rfl
-  · intro step
-    unfold deliveryAnswerStep at step
-    unfold deliveryAnswer
-    simp only [Bool.and_eq_true] at step ⊢
-    obtain ⟨declared, rest⟩ := step
-    refine ⟨declared, ?_⟩
-    have declaredEq : ∀ ref, member v "answer" = some ref →
-        ref = refValue (a (.answer n.caller n.id)) := by
-      intro ref hm
-      rw [hm] at declared
-      simpa using declared
-    unfold deliveryBinding at binding
-    simp only [FvapiProof.Store.Hist.any_eq, List.any_eq_true, Bool.and_eq_true,
-      Bool.or_eq_true, decide_eq_true_eq] at binding
-    obtain ⟨e, eMember, ⟨eEntry, _⟩, branch⟩ := binding
-    have noCert : textAt (field (field (answerValue a n) "result") "verification") "status" ≠
-        "kernel_certificate" →
-        (member v "answer").any (fun reference => recordCheck world reference fun answer =>
-          decide (field (field answer "result") "entry" = field v "entry" ∧
-            textAt (field (field answer "result") "verification") "status" =
-              "kernel_certificate" ∧
-            field v "offered" = .arr [field e.payload "archive",
-              field (field (field answer "result") "verification") "certificate"])) = false := by
-      intro notKc
-      cases hm : member v "answer" with
-      | none => rfl
-      | some ref =>
-        simp only [Option.any_some, recordCheck, declaredAt ref hm (declaredEq ref hm)]
-        simp [notKc]
-    cases hres : n.result with
-    | lookup keys ident =>
-      cases ident with
-      | none => simp [hres] at rest
-      | some identity =>
-        simp only [hres, Bool.and_eq_true, decide_eq_true_eq] at rest ⊢
-        refine ⟨rest, ?_⟩
-        have same : e.identity = identity := entryValue_inj (eEntry.trans rest)
-        rw [← same, entryAt_unique unique eMember]
-        have off := noCert (by rw [result_field, hres, lookup_status]; decide)
-        rcases branch with ⟨offered, _⟩ | cert
-        · simp only [Option.any_some, decide_eq_true_eq]
-          exact offered
-        · rw [off] at cert
-          cases cert
-    | check identity spec input output accept full' verification =>
-      simp only [hres, Bool.and_eq_true, decide_eq_true_eq] at rest ⊢
-      obtain ⟨entryOk, answerPart⟩ := rest
-      refine ⟨entryOk, ?_⟩
-      have same : e.identity = identity := entryValue_inj (eEntry.trans entryOk)
-      rw [← same, entryAt_unique unique eMember]
-      simp only [Option.any_some]
-      cases verification with
-      | certificate ref =>
-        simp only [decide_eq_true_eq] at answerPart ⊢
-        refine ⟨answerPart, ?_⟩
-        have present : member v "answer" = some (refValue (a (.answer n.caller n.id))) := by
-          unfold field at answerPart
-          cases hm : member v "answer" with
-          | none =>
-            rw [hm] at answerPart
-            simp [refValue, jsonObject, Fvapi.Json.Value.object] at answerPart
-          | some x =>
-            rw [hm] at answerPart
-            simp only [Option.getD_some] at answerPart
-            rw [answerPart]
-        rcases branch with ⟨_, allNot⟩ | cert
-        · rw [present] at allNot
-          simp only [Option.all_some, recordAt_ref, stored, Option.all_some, decide_eq_true_eq,
-            result_field, hres, check_status] at allNot
-          exact absurd rfl allNot
-        · rw [present] at cert
-          simp only [Option.any_some, recordCheck, recordAt_ref, stored, decide_eq_true_eq,
-            result_field, hres, check_certificate] at cert
-          exact cert.2.2
-      | compiled =>
-        have off := noCert (by rw [result_field, hres, check_status]; decide)
-        rcases branch with ⟨offered, _⟩ | cert
-        · simpa using offered
-        · rw [off] at cert
-          cases cert
-      | failed =>
-        have off := noCert (by rw [result_field, hres, check_status]; decide)
-        rcases branch with ⟨offered, _⟩ | cert
-        · simpa using offered
-        · rw [off] at cert
-          cases cert
+  obtain ⟨e, eMember, eEntry, offers⟩ := offers_of_binding binding
+  have found : ∀ {identity : EntryId}, field v "entry" = entryValue identity →
+      entryAt p identity = some e := fun same => by
+    rw [← entryValue_inj (eEntry.trans same)]
+    exact entryAt_unique unique eMember
+  rw [Bool.eq_iff_iff]
+  unfold deliveryAnswer deliveryAnswerStep
+  cases n.result with
+  | lookup keys ident =>
+    cases ident with
+    | none => simp
+    | some identity =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq, certificateOffer, and_assoc, offers]
+      refine and_congr_right fun _ => and_congr_right fun same => ?_
+      simp only [found same, Option.any_some, decide_eq_true_eq]
+  | check identity spec input output accept full verification =>
+    cases verification <;>
+      (simp only [Bool.and_eq_true, decide_eq_true_eq, certificateOffer, and_assoc, offers]
+       refine and_congr_right fun _ => and_congr_right fun same => ?_
+       simp only [found same, Option.any_some, decide_eq_true_eq])
 
 #print axioms deliveryAnswer_step
 
@@ -592,7 +496,8 @@ theorem exact_congr {s : State} {a a' : AddressMap}
   unfold body
   split
   · congr 1
-    · apply all_congr_mem
+    · congr 1
+      apply all_congr_mem
       intro x hx
       rw [agreeAudit x hx]
     · apply all_congr_mem
@@ -621,8 +526,6 @@ theorem step_body (before p : State) (a : AddressMap) :
 theorem stepFull_eq_step {before p : State} {a : AddressMap} {world : World}
     (bindings : ∀ d ∈ p.deliveries.drop before.deliveries.length,
       deliveryBinding p world d.2 = true)
-    (answers : ∀ n ∈ p.answers.drop before.answers.length,
-      world.records (a (.answer n.caller n.id)) = some (answerValue a n))
     (unique : (p.entries.toList.map Entry.identity).Nodup) :
     deliveryEventsStepFull before p a = deliveryEventsStep before p a := by
   rw [step_body]
@@ -635,9 +538,9 @@ theorem stepFull_eq_step {before p : State} {a : AddressMap} {world : World}
   split
   · congr 1
     apply all_congr_mem
-    intro n hn
+    intro n _
     split
-    · exact deliveryAnswer_step (bindings d hd) (answers n hn) unique
+    · exact deliveryAnswer_step (bindings d hd) unique
     · rfl
   · rfl
 
@@ -652,32 +555,6 @@ theorem entries_nodup {s : State} (valid : (toState s).Valid) :
   simp only [toState, chron_eq, List.map_map] at entriesNodup
   rw [List.Nodup, List.pairwise_map] at entriesNodup ⊢
   exact entriesNodup.imp fun hne heq => hne (by simp only [Function.comp_apply, toEntry, heq])
-
-open FvapiSpec.StoreModel in
-theorem answers_nodup {s : State} (valid : (toState s).Valid) :
-    (s.answers.toList.map fun a => (a.caller, a.id)).Nodup := by
-  obtain ⟨_, _, _, _, _, _, answersNodup, _⟩ := valid
-  simp only [toState, chron_eq, List.map_map] at answersNodup
-  rw [List.Nodup, List.pairwise_map] at answersNodup ⊢
-  exact answersNodup.imp fun hne heq =>
-    hne (by simpa only [Function.comp_apply, toAnswer] using heq)
-
-/-- A NEW answer root's passed meaning check = its bound record is its `answerValue`. -/
-theorem meaning_answer {gen : GenOracle} {p : State} {addr : AddressMap} {world : World}
-    {n : Answer} (unique : (p.answers.toList.map fun a => (a.caller, a.id)).Nodup)
-    (member : n ∈ p.answers.toList)
-    (ok : logicalMeaningBy gen p addr world (.answer n.caller n.id) = true) :
-    world.records (addr (.answer n.caller n.id)) = some (answerValue addr n) := by
-  unfold logicalMeaningBy at ok
-  cases hrec : world.records (addr (.answer n.caller n.id)) with
-  | none => simp only [hrec, Bool.false_eq_true] at ok
-  | some payload =>
-    simp only [hrec, meaningBy, meaning, true_and, not_true_eq_false, ↓reduceIte,
-      Bool.and_eq_true, decide_eq_true_eq, FvapiProof.Store.Hist.any_eq, List.any_eq_true] at ok
-    obtain ⟨-, ans, ansMem, hc, hi, hp⟩ := ok
-    have same : ans = n := FvapiProof.Store.K2Index.inj_of_nodup_map unique ansMem member
-      (by rw [hc, hi])
-    rw [hp, same]
 
 /-- A NEW delivery's P17 value passed its cross check ⇒ its `deliveryBinding`. -/
 theorem binding_of_cross {gen : GenOracle} {hash : Hash} {p : State} {world : World}
@@ -695,10 +572,10 @@ theorem binding_of_cross {gen : GenOracle} {hash : Hash} {p : State} {world : Wo
   · simp only [Bool.and_eq_true] at h2
     exact h2.2
 
-/-- Six-conjunct congruence at the third conjunct, given the first two. -/
-theorem conj_congr {c1 c2 c3 c3' c4 c5 c6 : Bool} (h : c1 = true → c2 = true → c3' = c3) :
+/-- Six-conjunct congruence at the third conjunct, given the first. -/
+theorem conj_congr {c1 c2 c3 c3' c4 c5 c6 : Bool} (h : c1 = true → c3' = c3) :
     (c1 && c2 && c3' && c4 && c5 && c6) = (c1 && c2 && c3 && c4 && c5 && c6) := by
-  cases c1 <;> cases c2 <;> simp_all
+  cases c1 <;> simp_all
 
 /-- Inside the shipped check, on one serial step: the step delivery conjunct = the full one. -/
 theorem step_eq_exact {gen : GenOracle} {hash : Hash} {input : CheckedInput} {p : State}
@@ -713,9 +590,7 @@ theorem step_eq_exact {gen : GenOracle} {hash : Hash} {input : CheckedInput} {p 
       input.address (.answer n.caller n.id) = a (.answer n.caller n.id))
     (cross : (commandValues input.command).all (fun value =>
       decide (PayloadAdmissible value.1 value.2) &&
-        crossRecordBy gen hash p world value.1 value.2) = true)
-    (meanings : ((p.authority.drop input.before.authority.length).flatMap Event.roots).all
-      (logicalMeaningBy gen p input.address world) = true) :
+        crossRecordBy gen hash p world value.1 value.2) = true) :
     deliveryEventsStep input.before p input.address = deliveryEventsExact p input.address := by
   rcases shape with same | ⟨tag, caller, audits, origins, rows, entries, answers, admissions,
     deliveries, descriptors, hp, dmem⟩
@@ -725,26 +600,16 @@ theorem step_eq_exact {gen : GenOracle} {hash : Hash} {input : CheckedInput} {p 
         FvapiProof.Store.Hist.length_eq, List.drop_length, List.all_nil]
     rw [empty, exact_congr agreeAudit agreeAnswer, inv]
   · subst hp
-    obtain ⟨hA, hD, _, hAn, _, _, _, newAns⟩ :=
+    obtain ⟨_, hD, _⟩ :=
       extend_step input.before tag caller audits origins rows entries answers admissions
         deliveries descriptors
     rw [exact_extend inv validBefore validNext agreeAudit agreeAnswer]
-    refine (stepFull_eq_step (world := world) ?_ ?_ (entries_nodup validNext)).symm
-    · intro d hd
-      simp only [FvapiProof.Store.Hist.drop_eq, hD, FvapiProof.Store.Hist.length_eq,
-        List.drop_left] at hd
-      obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hd
-      exact binding_of_cross cross (dmem v hv)
-    · intro n hn
-      simp only [FvapiProof.Store.Hist.drop_eq, hAn, FvapiProof.Store.Hist.length_eq,
-        List.drop_left] at hn
-      have rooted := newAns n hn
-      simp only [FvapiProof.Store.Hist.drop_eq, hA, FvapiProof.Store.Hist.length_eq,
-        List.drop_left, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-        List.all_eq_true] at meanings
-      refine meaning_answer (answers_nodup validNext) ?_ (meanings _ rooted)
-      rw [hAn]
-      exact List.mem_append_right _ hn
+    refine (stepFull_eq_step (world := world) ?_ (entries_nodup validNext)).symm
+    intro d hd
+    simp only [FvapiProof.Store.Hist.drop_eq, hD, FvapiProof.Store.Hist.length_eq,
+      List.drop_left] at hd
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hd
+    exact binding_of_cross cross (dmem v hv)
 
 /-- The shipped keyed checker = the frozen keyed checker on one serial step (step shape, committed
 invariant, reviewed validity before + after, agreement on OLD audit/answer bindings). -/
@@ -765,8 +630,8 @@ theorem constructionValidStepK_eq {gen : GenOracle} {hash : Hash} {input : Check
   split
   · rfl
   · apply conj_congr
-    intro cross meanings
-    exact step_eq_exact shape inv validBefore validNext agreeAudit agreeAnswer cross meanings
+    intro cross
+    exact step_eq_exact shape inv validBefore validNext agreeAudit agreeAnswer cross
 
 #print axioms constructionValidStepK_eq
 

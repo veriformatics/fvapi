@@ -79,7 +79,8 @@ private theorem accepted : Apply policy base (.issue "founder" (receipt 1)) ⟨0
     | invalid bad =>
       simp [commandWellFormed, commandStructure, receipt1Valid, receiptCaller, founderToken] at bad
     | binding bad =>
-      exact False.elim (bad ⟨⟨⟨"x", 1⟩, .null⟩, by simp [base], rfl⟩)
+      exact False.elim (bad ⟨⟨⟨⟨"x", 1⟩, .null⟩, by simp [base], rfl⟩,
+        fun two => absurd two (by decide)⟩)
     | basis bad => simp [basisInvalid] at bad
     | owner bad => simp [ownerAllowed, policy] at bad
     | entropy bad => cases bad <;> simp_all [needsRow, needsAnswer]

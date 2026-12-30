@@ -58,10 +58,10 @@ def run(directory: Path, driver: Path, ids: list[str], record: Path) -> list[dic
 
 
 def ended(row: dict[str, Any]) -> str:
-    """The operation at which a case left the native driver."""
+    """The operation at which a case left the native driver; a codec case has none."""
     if row["detail"].startswith("closed model observation"):
         return "observe"
-    return next((frame["op"] for run in reversed(row["invocations"]) for frame in reversed(run["frames"])), "")
+    return next((frame["op"] for run in reversed(row["invocations"]) for frame in reversed(run.get("frames", []))), "")
 
 
 def main(argv: list[str]) -> int:

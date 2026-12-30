@@ -1,4 +1,6 @@
 import Fvapi.Store.A3Overlay
+import FvapiRef.Store.Commands
+import FvapiRef.Store.Model
 
 /-! SW-A7 thin seam (`docs/contracts/U4A-storewalk.md` `| SW-A7 |`: "malformed shape/ordinal"):
 the shipped twins `attemptAppendA7` (prestate attempt facts) + `updateShapeA7` / `admitShapeA7`

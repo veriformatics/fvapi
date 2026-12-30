@@ -5,6 +5,8 @@ import Fvapi.Store.ObserveSize
 import FvapiProof.Store.SurfacePrivate
 import FvapiProof.Store.Hist
 import FvapiSpec.Store.Formats
+import FvapiRef.Store.ModelObserve
+import FvapiRef.Store.ObserveSize
 
 /-! Store walks SW-N26a: the count-only sizer against the frozen inline encoder: its exact tally =
 the encoder's guard inputs (`charge_exact`), and the shipped tally, which stops counting once the
@@ -58,35 +60,38 @@ theorem printSize_object (ms : List (String × Value)) :
 
 /-- Every character `hexChars` can produce (an alphabet digit or the `?` fallback) prints as one
 byte. -/
-theorem charSize_hexDigit (i : Nat) : charSize (FvapiSpec.Hash.hexAlphabet.getD i '?') = 1 := by
+theorem escapeChar_hexDigit (i : Nat) :
+    (FvapiSpec.Json.escapeChar (FvapiSpec.Hash.hexAlphabet.getD i '?')).length = 1 := by
   by_cases small : i < 16
-  · have : ∀ j, j < 16 → charSize (FvapiSpec.Hash.hexAlphabet.getD j '?') = 1 := by decide
+  · have : ∀ j, j < 16 →
+        (FvapiSpec.Json.escapeChar (FvapiSpec.Hash.hexAlphabet.getD j '?')).length = 1 := by
+      decide
     exact this i small
   · have len : FvapiSpec.Hash.hexAlphabet.length = 16 := by decide
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
     decide
 
-theorem foldl_hexChars (bs : List UInt8) (n : Nat) :
-    (FvapiSpec.Hash.hexChars bs).foldl (fun total c => total + charSize c) n =
-      n + 2 * bs.length := by
-  induction bs generalizing n with
+theorem length_hexChars (bs : List UInt8) :
+    ((FvapiSpec.Hash.hexChars bs).flatMap FvapiSpec.Json.escapeChar).length = 2 * bs.length := by
+  induction bs with
   | nil => simp [FvapiSpec.Hash.hexChars]
   | cons x xs ih =>
-    have ih' := ih (n + 2)
-    simp only [FvapiSpec.Hash.hexChars, List.flatMap_cons, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, charSize_hexDigit] at ih' ⊢
-    rw [ih']
+    simp only [FvapiSpec.Hash.hexChars, List.flatMap_cons, List.flatMap_append, List.flatMap_nil,
+      List.length_append, List.length_nil, escapeChar_hexDigit] at ih ⊢
+    rw [ih]
     simp only [List.length_cons]
     omega
 
 /-- A hex digest of `b` prints as 2 + 2·|b| bytes (quotes included). -/
 theorem strSize_hex (b : ByteArray) : strSize (Fvapi.Hash.hex b) = 2 + 2 * b.size := by
-  rw [strSize, String.foldl_eq_foldl_toList, FvapiProof.Hash.hex_exact b, foldl_hexChars,
+  rw [FvapiProof.Json.Size.strSize_eq, FvapiSpec.Json.strText, FvapiProof.Hash.hex_exact b]
+  simp only [List.length_cons, List.length_append, length_hexChars, List.length_nil,
     Array.length_toList]
-  rfl
+  change _ = 2 + 2 * b.data.size
+  omega
 
 open private Fvapi.Store.ModelObserve.Arena Fvapi.Store.ModelObserve.intern
-  Fvapi.Store.ModelObserve.Arena.attachments from Fvapi.Store.ModelObserve
+  Fvapi.Store.ModelObserve.Arena.attachments from FvapiRef.Store.ModelObserve
 
 /-- Every attachment id prints as 34 bytes (32 hex digits + quotes). -/
 def IdsWide (attachments : List Fvapi.Store.DevProtocol.Attachment) : Prop :=
@@ -116,7 +121,7 @@ theorem intern_wide (arena : Fvapi.Store.ModelObserve.Arena) (bytes : Fvapi.Stor
     · dsimp only
       exact hexKey_wide _
 
-open private Fvapi.Store.ModelObserve.image from Fvapi.Store.ModelObserve
+open private Fvapi.Store.ModelObserve.image from FvapiRef.Store.ModelObserve
 
 theorem strSize_id32 : strSize id32 = 34 := by
   rw [id32, strSize_hex]
@@ -134,7 +139,7 @@ theorem image_size (arena : Fvapi.Store.ModelObserve.Arena) (inode : Fvapi.Store
     List.length_cons, List.length_nil, memberSize, printSize]
   rw [keyWide, strSize_id32]
 
-open private Fvapi.Store.ModelObserve.images from Fvapi.Store.ModelObserve
+open private Fvapi.Store.ModelObserve.images from FvapiRef.Store.ModelObserve
 
 /-- A fold that images each node and appends its value (the frozen `images`' step, stated by its
 two equations so a proof need not restate the production lambda). -/
@@ -258,7 +263,7 @@ theorem liveBindings_eq (t : ModelTables.Core) :
     exact ⟨by omega, by omega⟩
 
 open private Fvapi.Store.ModelObserve.bindings Fvapi.Store.ModelObserve.windows
-  Fvapi.Store.ModelObserve.Arena.mk from Fvapi.Store.ModelObserve
+  Fvapi.Store.ModelObserve.Arena.mk from FvapiRef.Store.ModelObserve
 
 open Fvapi.Store in
 /-- A bindings array prints at its bindings' size sum + count, whatever their order. -/
@@ -968,7 +973,8 @@ def observationR (m : Fvapi.Store.ModelIO.MachineOf Persistence)
 theorem completeHeader_eq (atts : List Fvapi.Store.DevProtocol.Attachment) :
     Fvapi.Store.DevProtocol.completeHeader (.object []) atts =
       .ok (Value.object [("blobs", .arr (atts.map Fvapi.Store.DevProtocol.attachmentMeta))]) := by
-  simp [Fvapi.Store.DevProtocol.completeHeader, Value.object, Value.sortMembers]
+  simp [Fvapi.Store.DevProtocol.completeHeader, Fvapi.Store.DevProtocol.headed, Value.object,
+    Value.sortMembers]
 
 theorem field_blobs (x : Value) : Fvapi.Store.field (Value.object [("blobs", x)]) "blobs" = x := by
   simp [Fvapi.Store.field, Fvapi.Store.member, Value.object, Value.sortMembers]

@@ -2,7 +2,7 @@
 paths:
   - "tests/store/model/C1Roots.lean"
   - "tests/store/model/c1-roots.py"
-  - "Fvapi/Store/CostRoots.lean"
+  - "FvapiRef/Store/CostRoots.lean"
   - "FvapiProof/Store/CostRoots.lean"
   - "Fvapi/Store/DevRuntime.lean"
   - "Fvapi/Store/DevBudget.lean"

@@ -6,15 +6,15 @@ import FvapiProof.Store.Formats.HistoryAt
 import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.Seal
 
-open private Fvapi.Store.writeDirectory Fvapi.Store.writeSpine from Fvapi.Store.Prepare
-open private Fvapi.Store.appendItems Fvapi.Store.appendItemsSpine Fvapi.Store.partitions
-  Fvapi.Store.finishLive Fvapi.Store.finish from Fvapi.Store.Seal
+open private Fvapi.Store.writeSpine from FvapiRef.Store.Prepare
+open private Fvapi.Store.appendItems Fvapi.Store.appendItemsSpine Fvapi.Store.finish
+  from FvapiRef.Store.Seal
 open private Fvapi.Store.appendBlock Fvapi.Store.appendNode Fvapi.Store.leaf Fvapi.Store.branch
   from Fvapi.Store.History
 open private Fvapi.Store.insertObject Fvapi.Store.objectAddress Fvapi.Store.CandidateData.objects
   from Fvapi.Store.Candidates
 open private Fvapi.Store.Startup.reconstruct Fvapi.Store.Startup.history
-  Fvapi.Store.Startup.required Fvapi.Store.Startup.graph from Fvapi.Store.Startup
+  from FvapiRef.Store.Startup
 
 /-! Store walks SW-N4: the spine writer = the frozen directory writer on every directory a
 one-block append produces from a stored, valid head. `NodeOk` = writing one node's payload is a
@@ -28,6 +28,8 @@ holds at genesis. Driver binding (both `sealBatchIdx` entrances) = review row SW
 namespace FvapiProof.Store.N4Spine
 
 open Fvapi.Store Fvapi.Json FvapiProof.Store.LiveSeal
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### `Except` plumbing -/
 
@@ -88,6 +90,7 @@ theorem putRecord_held {data after : CandidateData} {hash : Hash} {kind : Kind}
       after.observe (objectKey (.record reference)) = .bytes (encodeRecord kind payload) := by
   unfold CandidateData.putRecord at stored
   dsimp only at stored
+  rw [BuiltRecord.decodeBuilt_eq] at stored
   split at stored
   next invalid =>
     change (Except.error (.corrupt .reference) : Except ReadError (CandidateData × AnyRecordRef)) =
@@ -141,7 +144,8 @@ theorem putRecord_of_held {data : CandidateData} {hash : Hash} {kind : Kind} {pa
     simp only [found, ↓reduceIte]
   unfold recordRef at valid inserted ⊢
   unfold CandidateData.putRecord
-  simp only [valid, not_true_eq_false, ↓reduceIte, decoded, inserted, bind, Except.bind]
+  simp only [BuiltRecord.decodeBuilt_eq, valid, not_true_eq_false, ↓reduceIte, decoded, inserted,
+    bind, Except.bind]
   try rfl
 
 theorem putRecord_idem {data after : CandidateData} {hash : Hash} {kind : Kind}
@@ -413,7 +417,7 @@ theorem spine_eq {founder : String} {hash : Hash} {data : CandidateData} {fuel :
       exact ih final (by simp)
 
 theorem prepareSpine_eq {founder : String} {hash : Hash} {data : CandidateData}
-    {directory : Directory} (spine : SpineOk founder hash data 6 directory) :
+    {directory : Directory} (spine : SpineOk founder hash data 8 directory) :
     prepareSpine founder hash data directory = prepareDirectory founder hash data directory :=
   spine_eq spine
 
@@ -431,7 +435,7 @@ theorem mem_of_mem_dropLast' {α : Type} {xs : List α} {a : α} (member : a ∈
   | exact List.dropLast_subset xs member
   | exact List.dropLast_subset _ member
 
-theorem valid_level {directory : Directory} (valid : directory.Valid) : directory.level ≤ 5 := by
+theorem valid_level {directory : Directory} (valid : directory.Valid) : directory.level ≤ 7 := by
   cases valid with
   | leaf _ _ _ _ _ => simp [Directory.level]
   | branch _ _ levelLe _ _ _ _ _ _ _ _ => exact levelLe
@@ -452,7 +456,7 @@ theorem appendNode_spine {founder : String} {hash : Hash} {data : CandidateData}
     {caller : String} :
     ∀ (fuel : Nat) (old : Directory) (block : Block) (next : Directory)
       (sibling : Option Directory),
-      Fvapi.Store.appendNode caller fuel old block = .ok (next, sibling) →
+      Fvapi.Store.appendNode caller hash fuel old block = .ok (next, sibling) →
       NodeStored founder hash data old → old.Valid →
       (match sibling with
        | none => ∀ F, old.level < F → SpineOk founder hash data F next
@@ -562,7 +566,7 @@ theorem ite_error_ok {ε α : Type} {c : Prop} [Decidable c] {e : ε} {x : Excep
 
 /-- A successful `appendBlock` passed its guard. -/
 theorem appendBlock_guard {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next) :
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next) :
     block.stream = head.stream ∧ block.range.first = head.count + 1 ∧ block.range.Valid ∧
       block.ref.Valid ∧ block.ref.kind = (match head.stream with
         | .checkpoint _ => .indexChunk | _ => .segment) ∧
@@ -582,14 +586,14 @@ theorem appendBlock_guard {caller : String} {head next : Head} {block : Block}
 /-- A successful `appendBlock`'s new root: a fresh leaf on an empty head, `appendNode`'s first
 component, or a grown root over the kept old root and its new sibling chain. -/
 theorem appendBlock_shape {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next) :
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next) :
     ∃ root, next.root = some root ∧
-      ((head.root = none ∧ root = Fvapi.Store.leaf caller head.stream [block]) ∨
+      ((head.root = none ∧ root = Fvapi.Store.leaf caller hash head.stream [block]) ∨
        ∃ old first sibling, head.root = some old ∧
-         Fvapi.Store.appendNode caller 6 old block = .ok (first, sibling) ∧
+         Fvapi.Store.appendNode caller hash 8 old block = .ok (first, sibling) ∧
          ((sibling = none ∧ root = first) ∨
-          ∃ added, sibling = some added ∧ old.level < 5 ∧
-            root = Fvapi.Store.branch caller head.stream (old.level + 1) [first, added])) := by
+          ∃ added, sibling = some added ∧ old.level < 7 ∧
+            root = Fvapi.Store.branch caller hash head.stream (old.level + 1) [first, added])) := by
   unfold Fvapi.Store.appendBlock at ran
   dsimp only at ran
   obtain ⟨-, ran⟩ := ite_error_ok ran
@@ -602,7 +606,7 @@ theorem appendBlock_shape {caller : String} {head next : Head} {block : Block}
   | some old =>
     rw [headRoot] at ran
     try dsimp only at ran
-    cases nodeAt : Fvapi.Store.appendNode caller 6 old block with
+    cases nodeAt : Fvapi.Store.appendNode caller hash 8 old block with
     | error e =>
       rw [nodeAt] at ran
       cases ran
@@ -624,35 +628,35 @@ theorem appendBlock_shape {caller : String} {head next : Head} {block : Block}
           .inr ⟨added, rfl, by omega, rfl⟩⟩⟩
 
 /-- A one-block append from a head whose root is stored + valid yields a root the spine writer
-writes exactly as the frozen writer (fuel 6 = `prepareDirectory`'s). -/
+writes exactly as the frozen writer (fuel 8 = `prepareDirectory`'s). -/
 theorem appendBlock_spine {founder : String} {hash : Hash} {data : CandidateData}
     {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next)
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next)
     (stored : ∀ old ∈ head.root, NodeStored founder hash data old ∧ old.Valid) :
-    ∃ directory, next.root = some directory ∧ SpineOk founder hash data 6 directory := by
+    ∃ directory, next.root = some directory ∧ SpineOk founder hash data 8 directory := by
   obtain ⟨root, rootAt, shape⟩ := appendBlock_shape ran
   refine ⟨root, rootAt, ?_⟩
   rcases shape with ⟨-, rfl⟩ | ⟨old, first, sibling, oldAt, nodeAt, ⟨rfl, rfl⟩ |
     ⟨added, rfl, shallow, rfl⟩⟩
   · unfold Fvapi.Store.leaf
-    exact spine_leaf 6
+    exact spine_leaf 8
   · obtain ⟨storedOld, validOld⟩ := stored old (by simp [oldAt])
-    exact appendNode_spine 6 old block root none nodeAt storedOld validOld 6
+    exact appendNode_spine 8 old block root none nodeAt storedOld validOld 8
       (by have := valid_level validOld; omega)
   · obtain ⟨storedOld, validOld⟩ := stored old (by simp [oldAt])
     obtain ⟨firstEq, addedSpine⟩ :=
-      appendNode_spine 6 old block first (some added) nodeAt storedOld validOld
+      appendNode_spine 8 old block first (some added) nodeAt storedOld validOld
     rw [firstEq]
     unfold Fvapi.Store.branch
     refine .branch ?_ ?_
     · intro c member
       simp at member
       subst member
-      exact writeDirectory_noop 5 _ storedOld validOld shallow
+      exact writeDirectory_noop 7 _ storedOld validOld shallow
     · intro final member
       simp at member
       subst member
-      exact addedSpine 5
+      exact addedSpine 7
 
 /-- `c` is a subtree of `d` (reflexive). -/
 inductive Sub (c : Directory) : Directory → Prop
@@ -681,7 +685,7 @@ subtree of the old node; a new sibling chain skips nothing. -/
 theorem appendNode_reuse {caller : String} :
     ∀ (fuel : Nat) (old : Directory) (block : Block) (next : Directory)
       (sibling : Option Directory),
-      Fvapi.Store.appendNode caller fuel old block = .ok (next, sibling) →
+      Fvapi.Store.appendNode caller hash fuel old block = .ok (next, sibling) →
       (match sibling with
        | none => ∀ c, Skips next c → Sub c old
        | some added => next = old ∧ ∀ c, ¬ Skips added c)
@@ -762,7 +766,7 @@ theorem appendNode_reuse {caller : String} :
 /-- Literal reuse (contract SW-N4): every child the spine writer skips in a successful one-block
 append's new root is a subtree of the appended-from head's root. -/
 theorem appendBlock_reuse {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next) :
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next) :
     ∀ d ∈ next.root, ∀ c, Skips d c → ∃ old ∈ head.root, Sub c old := by
   obtain ⟨root, rootAt, shape⟩ := appendBlock_shape ran
   intro d member c skips
@@ -772,8 +776,8 @@ theorem appendBlock_reuse {caller : String} {head next : Head} {block : Block}
     ⟨added, rfl, -, rfl⟩⟩
   · unfold Fvapi.Store.leaf at skips
     exact absurd skips skips_leaf
-  · exact ⟨old, by simp [oldAt], appendNode_reuse 6 old block root none nodeAt c skips⟩
-  · obtain ⟨firstEq, addedClean⟩ := appendNode_reuse 6 old block first (some added) nodeAt
+  · exact ⟨old, by simp [oldAt], appendNode_reuse 8 old block root none nodeAt c skips⟩
+  · obtain ⟨firstEq, addedClean⟩ := appendNode_reuse 8 old block first (some added) nodeAt
     unfold Fvapi.Store.branch at skips
     cases skips with
     | here member =>
@@ -821,14 +825,14 @@ theorem spineOk_skipAt {founder : String} {hash : Hash} {data : CandidateData} {
     | down lastAt below => exact ih _ lastAt k c below
 
 /-- SW-N4 per skip, together: in a successful one-block append's new root, every child the spine
-writer skips (at `prepareSpine`'s fuel 6) is a subtree of the appended-from root (literal reuse)
+writer skips (at `prepareSpine`'s fuel 8) is a subtree of the appended-from root (literal reuse)
 and a frozen-writer no-op at its remaining fuel; hence `spine_eq` applies. -/
 theorem appendBlock_skips {founder : String} {hash : Hash} {data : CandidateData}
     {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next)
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next)
     (stored : ∀ old ∈ head.root, NodeStored founder hash data old ∧ old.Valid) :
-    ∃ d, next.root = some d ∧ SpineOk founder hash data 6 d ∧
-      ∀ k c, SkipAt 6 d k c →
+    ∃ d, next.root = some d ∧ SpineOk founder hash data 8 d ∧
+      ∀ k c, SkipAt 8 d k c →
         (∃ old ∈ head.root, Sub c old) ∧
           Fvapi.Store.writeDirectory founder hash k data c = .ok data := by
   obtain ⟨d, rootAt, spine⟩ := appendBlock_spine ran stored
@@ -836,14 +840,14 @@ theorem appendBlock_skips {founder : String} {hash : Hash} {data : CandidateData
   exact appendBlock_reuse ran d (by simp [rootAt]) c (skipAt_skips skip)
 
 theorem appendDirectory_single (caller : String) (head : Head) (block : Block) :
-    appendDirectory caller head [block] = Fvapi.Store.appendBlock caller head block := by
+    appendDirectory caller hash head [block] = Fvapi.Store.appendBlock caller hash head block := by
   simp only [appendDirectory, List.foldlM_cons, List.foldlM_nil, bind_pure]
 
 /-- A successful one-block append from a valid head yields a valid head. -/
-theorem appendBlock_valid (shape : FvapiSpec.Store.Formats.Sha256Output32) {caller : String}
+theorem appendBlock_valid (shape : FvapiSpec.Store.Formats.HashShape hash) {caller : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) {head next : Head}
     {block : Block} (valid : head.Valid)
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next) : next.Valid := by
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next) : next.Valid := by
   obtain ⟨sameStream, first, blockRange, blockRef, kind, blocksBound, countBound⟩ :=
     appendBlock_guard ran
   obtain ⟨next', run', relation, -, -⟩ :=
@@ -927,17 +931,17 @@ theorem loop_bridge {α σ τ ε γ δ : Type} (π : σ → τ) (lift : τ → �
 
 /-- Writer evidence for one head: the head is nonempty and its directory is stored, node by node,
 in `data` under `founder` at literal sha256 (contract SW-N4: an empty head carries no evidence). -/
-abbrev HeadStored (founder : String) (data : CandidateData) (head : Head) : Prop :=
-  head.root.isSome = true ∧ ∀ d ∈ head.root, NodeStored founder sha256 data d
+abbrev HeadStored (hash : Hash) (founder : String) (data : CandidateData) (head : Head) : Prop :=
+  head.root.isSome = true ∧ ∀ d ∈ head.root, NodeStored founder hash data d
 
 theorem headStored_keeps {founder : String} {data data' : CandidateData} {head : Head}
-    (stored : HeadStored founder data head) (keeps : Keeps data data') :
-    HeadStored founder data' head :=
+    (stored : HeadStored hash founder data head) (keeps : Keeps data data') :
+    HeadStored hash founder data' head :=
   ⟨stored.1, fun d member => nodeStored_keeps keeps (stored.2 d member)⟩
 
 /-- An empty head never carries a set flag where the evidence predicate holds. -/
 theorem headStored_empty {founder : String} {data : CandidateData} {head : Head} {flag : Bool}
-    (evidence : flag = true → HeadStored founder data head) (empty : head.root = none) :
+    (evidence : flag = true → HeadStored hash founder data head) (empty : head.root = none) :
     flag = false := by
   cases flag with
   | false => rfl
@@ -947,31 +951,32 @@ theorem headStored_empty {founder : String} {data : CandidateData} {head : Head}
 
 /-- SW-N4 loop invariant: the head is valid, and while the flag is set the head carries writer
 evidence (`HeadStored`) in the loop's data. -/
-abbrev SpineStep (founder : String) (state : CandidateData × Head × Bool) : Prop :=
-  state.2.1.Valid ∧ (state.2.2 = true → HeadStored founder state.1 state.2.1)
+abbrev SpineStep (hash : Hash) (founder : String) (state : CandidateData × Head × Bool) : Prop :=
+  state.2.1.Valid ∧ (state.2.2 = true → HeadStored hash founder state.1 state.2.1)
 
 /-- Contract SW-N4 "the frozen writer … outside the proved domain (… empty head …)": under the loop
 invariant an empty head's flag is false, so its append takes `prepareDirectory`. -/
 theorem spineStep_empty {founder : String} {data : CandidateData} {head : Head} {stored : Bool}
-    (step : SpineStep founder (data, head, stored)) (empty : head.root = none) : stored = false :=
+    (step : SpineStep hash founder (data, head, stored)) (empty : head.root = none) :
+      stored = false :=
   headStored_empty step.2 empty
 
 /-- `appendItemsSpine` = the frozen `appendItems` at sha256, with the flag set iff some block was
 appended (else the incoming flag); every result satisfies `SpineStep`. -/
-theorem appendItemsSpine_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem appendItemsSpine_spec (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {generation : Nat}
     {initial : CandidateData} {old : Head} {stored : Bool} {values : List Value}
     (valid : old.Valid)
-    (certified : stored = true → HeadStored founder initial old) :
-    Fvapi.Store.appendItemsSpine founder generation initial old stored values =
-        (Fvapi.Store.appendItems founder sha256 generation initial old values).map
+    (certified : stored = true → HeadStored hash founder initial old) :
+    Fvapi.Store.appendItemsSpine founder hash generation initial old stored values =
+        (Fvapi.Store.appendItems founder hash generation initial old values).map
           (fun result => (result.1, result.2, if values.isEmpty then stored else true)) ∧
-      ∀ out, Fvapi.Store.appendItemsSpine founder generation initial old stored values =
-        .ok out → SpineStep founder out := by
+      ∀ out, Fvapi.Store.appendItemsSpine founder hash generation initial old stored values =
+        .ok out → SpineStep hash founder out := by
   unfold Fvapi.Store.appendItemsSpine Fvapi.Store.appendItems
   dsimp only
   refine loop_bridge (fun s : CandidateData × Head × Bool => (s.1, s.2.1))
-    (fun t : CandidateData × Head => (t.1, t.2, true)) (SpineStep founder)
+    (fun t : CandidateData × Head => (t.1, t.2, true)) (SpineStep hash founder)
     (s := (initial, old, stored)) (t := (initial, old)) rfl
     ⟨valid, certified⟩ ?_ ?_ (fun _ => rfl) ?_ ?_
   · rintro items ⟨d, h, b⟩ ⟨validHead, storedAt⟩
@@ -981,7 +986,7 @@ theorem appendItemsSpine_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {
     rintro ⟨withSegment, segment⟩ put
     dsimp only
     rw [appendDirectory_single]
-    cases appended : Fvapi.Store.appendBlock founder h
+    cases appended : Fvapi.Store.appendBlock founder hash h
         { stream := h.stream,
           range := { first := h.count + 1, last := h.count + items.length,
                      count := items.length },
@@ -1029,7 +1034,7 @@ theorem appendItemsSpine_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {
         rw [rootAt] at member'
         simp only [Option.mem_def, Option.some.injEq] at member'
         subst member'
-        exact writeDirectory_stored 6 withSegment directory written write
+        exact writeDirectory_stored 8 withSegment directory written write
   · intro r ran
     cases values with
     | nil =>
@@ -1047,13 +1052,13 @@ theorem appendItemsSpine_spec (shape : FvapiSpec.Store.Formats.Sha256Output32) {
     subst ran
     exact holds
 
-theorem appendItemsSpine_keeps (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem appendItemsSpine_keeps (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {generation : Nat}
     {initial : CandidateData} {old : Head} {stored : Bool} {values : List Value}
     (valid : old.Valid)
-    (certified : stored = true → HeadStored founder initial old)
+    (certified : stored = true → HeadStored hash founder initial old)
     {data : CandidateData} {head : Head} {flag : Bool}
-    (ran : Fvapi.Store.appendItemsSpine founder generation initial old stored values =
+    (ran : Fvapi.Store.appendItemsSpine founder hash generation initial old stored values =
       .ok (data, head, flag)) : Keeps initial data := by
   rw [(appendItemsSpine_spec shape callerValid valid certified).1] at ran
   obtain ⟨⟨d, h⟩, frozen, same⟩ := FvapiProof.Store.TierB.map_eq_ok ran
@@ -1069,18 +1074,21 @@ abbrev LayoutValid (layout : RootLayout) : Prop :=
 
 /-- Each true flag: that stream's head is nonempty and its directory is stored, node by node, in the
 root's own data under the root's founder at literal sha256 (`HeadStored`). -/
-abbrev FlagsStored (root : SealedRoot) : Prop :=
-  (root.written.authority = true → HeadStored root.state.founder root.data root.layout.authority) ∧
-  (root.written.requests = true → HeadStored root.state.founder root.data root.layout.requests) ∧
-  (root.written.answers = true → HeadStored root.state.founder root.data root.layout.answers) ∧
-  (root.written.changes = true → HeadStored root.state.founder root.data root.layout.changes)
+abbrev FlagsStored (hash : Hash) (root : SealedRoot) : Prop :=
+  (root.written.authority = true → HeadStored hash root.state.founder root.data
+    root.layout.authority) ∧
+  (root.written.requests = true → HeadStored hash root.state.founder root.data
+    root.layout.requests) ∧
+  (root.written.answers = true → HeadStored hash root.state.founder root.data root.layout.answers) ∧
+  (root.written.changes = true → HeadStored hash root.state.founder root.data root.layout.changes)
 
 /-- SW-N4 writer invariant of a root a seal starts from. -/
-abbrev SpineInv (root : SealedRoot) : Prop := LayoutValid root.layout ∧ FlagsStored root
+abbrev SpineInv (hash : Hash) (root : SealedRoot) : Prop := LayoutValid root.layout ∧
+    FlagsStored hash root
 
 /-- Under `SpineInv`, every empty layout head's flag is false: its first append in a seal takes
 the frozen writer (`sealBatchSpine` passes `certified && flag`). -/
-theorem spineInv_empty {root : SealedRoot} (inv : SpineInv root) :
+theorem spineInv_empty {root : SealedRoot} (inv : SpineInv hash root) :
     (root.layout.authority.root = none → root.written.authority = false) ∧
     (root.layout.requests.root = none → root.written.requests = false) ∧
     (root.layout.answers.root = none → root.written.answers = false) ∧
@@ -1090,9 +1098,9 @@ theorem spineInv_empty {root : SealedRoot} (inv : SpineInv root) :
 
 theorem certified_stored {founder : String} {before : SealedRoot} {flag : Bool}
     {data : CandidateData} {head : Head}
-    (stored : flag = true → HeadStored before.state.founder before.data head)
+    (stored : flag = true → HeadStored hash before.state.founder before.data head)
     (keeps : Keeps before.data data) :
-    ((founder == before.state.founder) && flag) = true → HeadStored founder data head := by
+    ((founder == before.state.founder) && flag) = true → HeadStored hash founder data head := by
   intro certified
   rw [Bool.and_eq_true, beq_iff_eq] at certified
   obtain ⟨same, flagged⟩ := certified
@@ -1117,18 +1125,18 @@ theorem finishLive_spec {founder : String} {hash : Hash} {state : State} {data :
   subst ran
   exact ⟨rfl, rfl, same, putRecord_keeps put, rfl⟩
 
-theorem spine_bind {γ : Type} (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem spine_bind {γ : Type} (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {generation : Nat}
     {initial : CandidateData} {old : Head} {stored : Bool} {values : List Value}
     {kS : CandidateData × Head × Bool → Except ReadError γ}
     {kF : CandidateData × Head → Except ReadError γ}
     (valid : old.Valid)
-    (certified : stored = true → HeadStored founder initial old)
-    (cont : ∀ data head, Fvapi.Store.appendItems founder sha256 generation initial old values =
+    (certified : stored = true → HeadStored hash founder initial old)
+    (cont : ∀ data head, Fvapi.Store.appendItems founder hash generation initial old values =
       .ok (data, head) →
         kS (data, head, if values.isEmpty then stored else true) = kF (data, head)) :
-    Fvapi.Store.appendItemsSpine founder generation initial old stored values >>= kS =
-      Fvapi.Store.appendItems founder sha256 generation initial old values >>= kF := by
+    Fvapi.Store.appendItemsSpine founder hash generation initial old stored values >>= kS =
+      Fvapi.Store.appendItems founder hash generation initial old values >>= kF := by
   rw [(appendItemsSpine_spec shape callerValid valid certified).1, bind_map']
   apply bind_congr_ok
   rintro ⟨data, head⟩ ran
@@ -1136,13 +1144,13 @@ theorem spine_bind {γ : Type} (shape : FvapiSpec.Store.Formats.Sha256Output32) 
 
 /-- SW-N4 refinement: under `SpineInv before` + `Keeps before.data candidate`, the spine seal is
 `sealBatchIdx` at sha256 (the same first error, else the same root) with its flags cleared. -/
-theorem sealBatchSpine_refines (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem sealBatchSpine_refines (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
-    (inv : SpineInv before) (keeps : Keeps before.data candidate) :
-    (sealBatchSpine founder limits before state candidate now).map
+    (inv : SpineInv hash before) (keeps : Keeps before.data candidate) :
+    (sealBatchSpine founder hash limits before state candidate now).map
         (fun root => { root with written := {} }) =
-      sealBatchIdx founder sha256 limits before state candidate now := by
+      sealBatchIdx founder hash limits before state candidate now := by
   obtain ⟨⟨validA, validR, validAn, validC⟩, storedA, storedR, storedAn, storedC⟩ := inv
   unfold sealBatchSpine sealBatchIdx sealBatchLive
   dsimp only
@@ -1180,13 +1188,13 @@ theorem sealBatchSpine_refines (shape : FvapiSpec.Store.Formats.Sha256Output32) 
 
 /-- `SpineInv` survives the seal: the new heads are valid, and each set flag's head (written now
 or carried) is stored in the new root's data under its founder. -/
-theorem sealBatchSpine_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {founder : String}
+theorem sealBatchSpine_inv (shape : FvapiSpec.Store.Formats.HashShape hash) {founder : String}
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) {limits : Limits}
     {before : SealedRoot} {state : State} {candidate : CandidateData} {now : Nat}
     {root : SealedRoot}
-    (inv : SpineInv before) (keeps : Keeps before.data candidate)
-    (sealed : sealBatchSpine founder limits before state candidate now = .ok root) :
-    SpineInv root := by
+    (inv : SpineInv hash before) (keeps : Keeps before.data candidate)
+    (sealed : sealBatchSpine founder hash limits before state candidate now = .ok root) :
+    SpineInv hash root := by
   obtain ⟨⟨validA, validR, validAn, validC⟩, storedA, storedR, storedAn, storedC⟩ := inv
   unfold sealBatchSpine at sealed
   dsimp only at sealed
@@ -1224,11 +1232,14 @@ theorem sealBatchSpine_inv (shape : FvapiSpec.Store.Formats.Sha256Output32) {fou
   · show LayoutValid sealedRoot.layout
     rw [layoutEq]
     exact ⟨s1.1, s2.1, s3.1, s4.1⟩
-  · show (w1 = true → HeadStored sealedRoot.state.founder sealedRoot.data
+  · show (w1 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
           sealedRoot.layout.authority) ∧
-      (w2 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.requests) ∧
-      (w3 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.answers) ∧
-      (w4 = true → HeadStored sealedRoot.state.founder sealedRoot.data sealedRoot.layout.changes)
+      (w2 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.requests) ∧
+      (w3 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.answers) ∧
+      (w4 = true → HeadStored hash sealedRoot.state.founder sealedRoot.data
+        sealedRoot.layout.changes)
     rw [layoutEq, stateEq, ← founderEq]
     exact ⟨fun flagged => headStored_keeps (s1.2 flagged) k1end,
       fun flagged => headStored_keeps (s2.2 flagged) k2end,
@@ -1334,7 +1345,7 @@ theorem sealGenesisLive_written {founder : String} {hash : Hash} {store : String
 /-- Genesis: empty valid heads, every flag false. -/
 theorem sealGenesisLive_inv {founder : String} {hash : Hash} {store : String} {now : Nat}
     {root : SealedRoot} (sealed : sealGenesisLive founder hash store now = .ok root) :
-    SpineInv root := by
+    SpineInv hash root := by
   unfold sealGenesisLive at sealed
   obtain ⟨-, layoutEq, -, -, writtenEq⟩ := finishLive_spec sealed
   refine ⟨?_, ?_⟩
@@ -1393,10 +1404,10 @@ theorem historyHead_valid {state : State} {world : World} {head : Value} {stream
     · cases referenceAt : historyRef? (field head "root") with
       | none => simp [historyHead?, headLocal, zero, referenceAt] at accepted
       | some reference =>
-        cases directoryAt : directoryAt? 6 world stream reference with
+        cases directoryAt : directoryAt? 8 world stream reference with
         | none => simp [historyHead?, headLocal, zero, referenceAt, directoryAt] at accepted
         | some directory =>
-          have properties := FvapiProof.Store.Formats.directory_at_sound 6 world stream reference
+          have properties := FvapiProof.Store.Formats.directory_at_sound 8 world stream reference
             directory directoryAt
           have checks : rootDirectoryValid directory = true ∧
               (field head "root" = refValue directory.ref.erase ∧
@@ -1472,7 +1483,8 @@ theorem reconstruct_layout {hash : Hash} {limits : Limits} {current generation :
 /-- G4 startup entrance of SW-N4 (both routes): the opened root satisfies `SpineInv`. -/
 theorem startup_spineInv {hash : Hash} {limits : Limits} {current : Bytes}
     {objects : ObjectObservations} {sealed : SealedRoot} {reads : List ObjectKey}
-    (opened : startup hash limits current objects = (.ok sealed, reads)) : SpineInv sealed := by
+    (opened : startup hash limits current objects = (.ok sealed, reads)) : SpineInv
+      hash sealed := by
   obtain ⟨_, _, _, _, _, recon⟩ := FvapiProof.Store.LiveStartup.startup_reconstructs opened
   refine ⟨reconstruct_layout recon, ?_⟩
   unfold FlagsStored

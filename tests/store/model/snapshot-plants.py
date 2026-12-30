@@ -15,16 +15,16 @@ CATALOG = '  | "catalog" =>\n    let members := select.catalog root.state caller
 
 def variants() -> dict[str, tuple[str, list[tuple[str, str]], str, str]]:
     return {
-        "ignored": ("Fvapi/Store/Read.lean", [(CATALOG,
+        "ignored": ("FvapiRef/Store/ReadValues.lean", [(CATALOG,
             '  | "catalog" =>\n    let members := structuralCollectionSelector.catalog root.state caller\n')],
             "snapshot-smoke.py", "catalog.selector_order: FAIL"),
-        "reversed": ("Fvapi/Store/Read.lean", [(CATALOG,
+        "reversed": ("FvapiRef/Store/ReadValues.lean", [(CATALOG,
             '  | "catalog" =>\n    let members := (select.catalog root.state caller).reverse\n')],
             "snapshot-smoke.py", "catalog.selector_order: FAIL"),
-        "omitted": ("Fvapi/Store/Read.lean", [(CATALOG,
+        "omitted": ("FvapiRef/Store/ReadValues.lean", [(CATALOG,
             '  | "catalog" =>\n    let members := (select.catalog root.state caller).drop 1\n')],
             "snapshot-smoke.py", "catalog.callbacks: FAIL"),
-        "duplicate": ("Fvapi/Store/Read.lean", [(CATALOG,
+        "duplicate": ("FvapiRef/Store/ReadValues.lean", [(CATALOG,
             '  | "catalog" =>\n    let original := select.catalog root.state caller\n'
             '    let members := original ++ original.take 1\n')],
             "snapshot-smoke.py", "catalog.forward: unexpected error"),
@@ -34,15 +34,15 @@ def variants() -> dict[str, tuple[str, list[tuple[str, str]], str, str]]:
             "(value.keyMatches (toState state) caller (toKeys keys) name).map fromEntryId",
             "(value.keyMatches (toState state) name (toKeys keys) caller).map fromEntryId")],
             "snapshot-smoke.py", "bridge.key_arguments: FAIL"),
-        # Before the backend split: continuations take the model (modelPage) or pure path.
+        # Before the page's program: continuations of both backends.
         "latest-root": ("Fvapi/Store/DevRuntime.lean", [(
-            "  if state.model.isSome then\n    return ← modelPage state config operation header",
+            "  pageOperation state config operation header continuing limit budget",
             "  let state := if continuing then { state with reads := { state.reads with\n"
             "    collections := state.reads.collections.map fun bound => { bound with root } } }\n"
             "    else state\n"
-            "  if state.model.isSome then\n    return ← modelPage state config operation header")],
+            "  pageOperation state config operation header continuing limit budget")],
             "snapshot-live-root.py", "AssertionError: ('snapshot-live-root',"),
-        "reselect": ("Fvapi/Store/Collections.lean", [(
+        "reselect": ("FvapiRef/Store/Collections.lean", [(
             "  return page pin.items position limit budget encodedSize\n",
             "  let items := if handle.isSome then\n"
             "      match pin.data with\n"

@@ -112,6 +112,12 @@ lean_lib FvaRecheckProof where
   srcDir := "vendor" / "fvaRecheck"
   roots := #[`FvaRecheck.Proof]
 
+/-- What specifications, proofs + native controls name of the store beyond what a program needs:
+versions that a proved equality replaced, relations, cost models. `Fvapi/Store/X.lean`'s part =
+`FvapiRef/Store/X.lean`; never imported by shipped code (gate stage `imports`). -/
+lean_lib FvapiRef where
+  globs := #[.submodules `FvapiRef]
+
 /-- Audit tree (never imported by shipped code): reviewed vocabulary, closed claims, proofs. -/
 lean_lib FvapiProofs where
   globs := #[.one `FvapiProofs, .submodules `FvapiSpec, .submodules `FvapiSelf,
@@ -201,6 +207,10 @@ lean_exe «fvapi-store-native-conform» where
 lean_exe «fvapi-store-engine-probe» where
   root := `tests.store.native.Engine
 
+/-- What the engine's operations cost: CPU, time, memory. -/
+lean_exe «fvapi-store-bench» where
+  root := `tests.store.cost.Bench
+
 lean_exe «fvapi-store-engine-host» where
   root := `TestsU4N.EngineHost
 
@@ -210,7 +220,8 @@ lean_exe «fvapi-store-native-walk» where
 
 /-- What several store tests share. -/
 lean_lib TestsStoreShared where
-  roots := #[`tests.store.model.LiveCheck, `tests.store.native.Commands, `tests.store.native.Kernel]
+  roots := #[`tests.store.model.LiveCheck, `tests.store.native.Commands, `tests.store.native.Kernel,
+    `tests.store.native.Rig]
 
 lean_exe «fvapi-store-model-smoke» where
   root := `tests.store.model.Smoke

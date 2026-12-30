@@ -6,7 +6,7 @@ import FvapiProof.Store.SnapshotPageEmit
 import FvapiProof.Store.Model.Adapter
 
 open private Fvapi.Store.validatedSnapshot Fvapi.Store.selectedSnapshot Fvapi.Store.readError
-  from Fvapi.Store.Collections
+  from FvapiRef.Store.Collections
 
 /-! The snapshot component of the store surface: production snapshot reads, pages and pins
 accept exactly the reviewed representations and return exactly the reviewed collections. -/

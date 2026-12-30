@@ -15,16 +15,14 @@ import FvapiProof.Store.A7Facts
 import FvapiProof.Store.A5Basis
 import FvapiProof.Store.FrozenRun
 
-open private Fvapi.Store.attemptHeadIdx Fvapi.Store.attemptHead from Fvapi.Store.Prepare
+open private Fvapi.Store.attemptHeadIdx Fvapi.Store.attemptHead from FvapiRef.Store.Prepare
 open private Fvapi.Store.preparedLoopWith Fvapi.Store.propose Fvapi.Store.typedProposal
-  Fvapi.Store.checkedWith Fvapi.Store.preparedLoop Fvapi.Store.finalizeOutcomes
-  from Fvapi.Store.Apply
-open private Fvapi.Store.writeDirectory from Fvapi.Store.Prepare
-open private Fvapi.Store.Startup.view Fvapi.Store.Startup.graph Fvapi.Store.Startup.reconstruct
-  from Fvapi.Store.Startup
+  Fvapi.Store.checkedWith Fvapi.Store.preparedLoop from FvapiRef.Store.Apply
+
+open private Fvapi.Store.Startup.view Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 open private Fvapi.Store.CandidateData.logical Fvapi.Store.logicalAddress
   Fvapi.Store.logicalCompare Fvapi.Store.insertObject Fvapi.Store.CandidateData.objects
-  Fvapi.Store.objectCompare Fvapi.Store.objectAddress from Fvapi.Store.Candidates
+  Fvapi.Store.objectAddress from Fvapi.Store.Candidates
 
 /-! Store walks G4 (driver transport), layer 1: one batch step supplies the seal's premises.
 This part: the candidate a batch builds keeps the bytes and the bindings of the data it starts
@@ -34,6 +32,8 @@ namespace FvapiProof.Store.G4Step
 
 open Fvapi.Store Std FvapiProof.Store.LiveSeal FvapiProof.Store.K2Clean FvapiProof.Store.K2Index
   FvapiProof.Store.K2Seal FvapiProof.Store.F2Authority
+
+variable {hash : Fvapi.Store.Hash}
 
 section Grows
 
@@ -125,28 +125,12 @@ theorem putBlob_grows {data after : CandidateData} {hash : Hash} {bytes : Bytes}
       exact ⟨FvapiProof.Store.LiveSeal.insertObject_keeps ins,
         logicalKeeps_of_same (insertObject_logical ins)⟩
 
-private instance : Ord (Bool × String) := lexOrd
-
-private instance : Std.TransCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second =>
-      FvapiProof.Store.Startup.object_compare_pair first second
-  rw [same]
-  infer_instance
-
-private instance : Std.LawfulEqCmp Fvapi.Store.objectCompare := by
-  have same : Fvapi.Store.objectCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second =>
-      FvapiProof.Store.Startup.object_compare_pair first second
-  rw [same]
-  infer_instance
-
 /-- The source merge's fold: present objects stay (an equal source is skipped, a different one
 fails), absent ones are added. -/
 private theorem merge_fold_keeps
-    (base : Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare) :
+    (base : Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare) :
     ∀ (entries : List ((Bool × String) × Bytes))
-      (start out : Std.TreeMap (Bool × String) Bytes Fvapi.Store.objectCompare),
+      (start out : Std.ExtTreeMap (Bool × String) Bytes Fvapi.Store.addressCompare),
       (∀ a b, base.get? a = some b → start.get? a = some b) →
       entries.foldlM (fun objects pair =>
         match objects.get? pair.1 with
@@ -170,14 +154,14 @@ private theorem merge_fold_keeps
       · cases step
     · rename_i missing
       cases step
-      rw [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.getElem?_insert]
+      rw [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.getElem?_insert]
       split
       · rename_i same
         have keySame := Std.LawfulEqCmp.eq_of_compare same
         rw [← keySame] at before
         rw [before] at missing
         cases missing
-      · rw [← Std.TreeMap.get?_eq_getElem?]
+      · rw [← Std.ExtTreeMap.get?_eq_getElem?]
         exact before
 
 /-- Reacquisition (`mergeSources`): the selected root's bindings, its bytes kept. -/
@@ -188,7 +172,7 @@ theorem mergeSources_grows {selected sources merged : CandidateData}
   simp only [pure, Except.pure, Except.ok.injEq] at ran
   subst ran
   refine ⟨fun key bytes held => ?_, fun l r found => found⟩
-  rw [Std.TreeMap.foldlM_eq_foldlM_toList] at folded
+  rw [Std.ExtTreeMap.foldlM_eq_foldlM_toList] at folded
   have keeps := merge_fold_keeps (Fvapi.Store.CandidateData.objects selected) _ _ objects
     (fun _ _ found => found) folded
   unfold CandidateData.observe at held ⊢
@@ -232,7 +216,7 @@ local macro "attempt_step" : tactic => `(tactic| (
       subst stepped
       exact ⟨_, rfl, dataGrows_trans grows₀ (dataGrows_trans (putRecord_grows put1)
         (dataGrows_trans (putRecord_grows put2)
-          (dataGrows_of_grown (writeDirectory_rel grownRel _ _ 6 _ _ _ written))))⟩))
+          (dataGrows_of_grown (writeDirectory_rel grownRel _ _ 8 _ _ _ written))))⟩))
 
 set_option hygiene false in
 /-- The generation lookup, then the attempt loop + its return. -/
@@ -1278,13 +1262,13 @@ theorem demandBatch_delivery (implementation : Fvapi.Store.OwnerPolicy)
 exact + clean, every authority root bound in the root's data, the SW-N4 spine flags, the SW-K1
 live set, the SW-N6a gens/rows sidecars exact, and each view's tail exact under the root's
 encoder. -/
-structure RootInvBase (root : SealedRoot) : Prop where
+structure RootInvBase (hash : Hash) (root : SealedRoot) : Prop where
   valid : (toState root.state).Valid
   chunks : ChunksExact root.chunks root.state
-  clean : CleanRefs root.state.founder sha256 root.chunks root.data
+  clean : CleanRefs root.state.founder hash root.chunks root.data
   roots : RootsBound root.state root.data
-  spine : SpineInv root
-  live : LiveExact sha256 root.data.observe root.live root.reference
+  spine : SpineInv hash root
+  live : LiveExact hash root.data.observe root.live root.reference
   gens : GenExact root.gens root.state
   rows : RowExact root.rows root.state
   /-- Each kind's stored tail = the exact uncovered authority suffix under the root's own encoder
@@ -1311,10 +1295,10 @@ structure RootInvBase (root : SealedRoot) : Prop where
 their SW-A7 attempt facts, SW-A5's basis index with the state's committed groups)
 exact for the root's state (genesis and both startup routes produce them too; the inner seal
 theorems produce the base, which a sidecar update keeps: `rootInv_writer`). -/
-structure RootInv (root : SealedRoot) : Prop extends RootInvBase root where
+structure RootInv (hash : Hash) (root : SealedRoot) : Prop extends RootInvBase hash root where
   /-- SW-K1 over the whole run: the root is one a frozen run stores, its `selected` list there =
   `frozenReads` of this root. -/
-  run : FvapiProof.Store.FrozenRun.OnRun root
+  run : FvapiProof.Store.FrozenRun.OnRun hash root
   positions : FvapiProof.Store.A3Positions.PositionsExact root.positions root.state
   points : FvapiProof.Store.A2Points.PointsExact root.points root.state
   facts : FvapiProof.Store.A7Facts.FactsExact root.points.facts root.state
@@ -1329,8 +1313,8 @@ theorem batch_extends {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Type}
     {batch : PreparedBatch} (gens : GenExact before.gens before.state)
     (rows : RowExact before.rows before.state)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch) :
     Extends before.state batch.state := by
   have frozen := ran
@@ -1345,8 +1329,8 @@ theorem batch_appends {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Type}
     {batch : PreparedBatch} (gens : GenExact before.gens before.state)
     (rows : RowExact before.rows before.state)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch) :
     FvapiProof.Store.SectionDelta.Appends before.state batch.state := by
   have frozen := ran
@@ -1363,18 +1347,18 @@ theorem demand_extends {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Type}
     (rows : RowExact before.rows before.state)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest)) :
     Extends before.state batch.state := by
   have frozenRan := ran
   rw [FvapiProof.Store.N6Loop.decideBatchPreparedDemandWith_eq gens rows] at frozenRan
-  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation sha256
+  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation hash
     before.state now ids tape staged inputs parse
-    (prepareRecords historyHead? before.state.founder sha256) hids htape
+    (prepareRecords historyHead? before.state.founder hash) hids htape
   rw [frozenRan] at agree
-  cases frozen : decideBatchPrepared implementation sha256 before.state now tape staged inputs
-      parse (prepareRecords historyHead? before.state.founder sha256) with
+  cases frozen : decideBatchPrepared implementation hash before.state now tape staged inputs
+      parse (prepareRecords historyHead? before.state.founder hash) with
   | error e =>
     rw [frozen] at agree
     exact agree.elim
@@ -1393,18 +1377,18 @@ theorem demand_appends {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Type}
     (rows : RowExact before.rows before.state)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest)) :
     FvapiProof.Store.SectionDelta.Appends before.state batch.state := by
   have frozenRan := ran
   rw [FvapiProof.Store.N6Loop.decideBatchPreparedDemandWith_eq gens rows] at frozenRan
-  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation sha256
+  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation hash
     before.state now ids tape staged inputs parse
-    (prepareRecords historyHead? before.state.founder sha256) hids htape
+    (prepareRecords historyHead? before.state.founder hash) hids htape
   rw [frozenRan] at agree
-  cases frozen : decideBatchPrepared implementation sha256 before.state now tape staged inputs
-      parse (prepareRecords historyHead? before.state.founder sha256) with
+  cases frozen : decideBatchPrepared implementation hash before.state now tape staged inputs
+      parse (prepareRecords historyHead? before.state.founder hash) with
   | error e =>
     rw [frozen] at agree
     exact agree.elim
@@ -1422,8 +1406,8 @@ theorem batch_sealShape {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Type
     {batch : PreparedBatch} (gens : GenExact before.gens before.state)
     (rows : RowExact before.rows before.state)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch) :
     FvapiProof.Store.A5Basis.SealShape before.state batch.state := by
   have frozen := ran
@@ -1440,18 +1424,18 @@ theorem demand_sealShape {implementation : Fvapi.Store.OwnerPolicy} {ρ ε : Typ
     (rows : RowExact before.rows before.state)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest)) :
     FvapiProof.Store.A5Basis.SealShape before.state batch.state := by
   have frozenRan := ran
   rw [FvapiProof.Store.N6Loop.decideBatchPreparedDemandWith_eq gens rows] at frozenRan
-  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation sha256
+  have agree := FvapiProof.Store.ModelDemand.decideBatchPreparedDemand_run implementation hash
     before.state now ids tape staged inputs parse
-    (prepareRecords historyHead? before.state.founder sha256) hids htape
+    (prepareRecords historyHead? before.state.founder hash) hids htape
   rw [frozenRan] at agree
-  cases frozen : decideBatchPrepared implementation sha256 before.state now tape staged inputs
-      parse (prepareRecords historyHead? before.state.founder sha256) with
+  cases frozen : decideBatchPrepared implementation hash before.state now tape staged inputs
+      parse (prepareRecords historyHead? before.state.founder hash) with
   | error e =>
     rw [frozen] at agree
     exact agree.elim
@@ -1468,19 +1452,20 @@ bridge (no policy law) and E-A28's SHA-256 output shape; the founder token comes
 valid state. -/
 theorem batch_seal_inv (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {entropy : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : PreparedBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch)
-    (sealed : sealBatchChunks before.state.founder limits before batch.state batch.data clock =
+    (sealed : sealBatchChunks before.state.founder hash limits before batch.state batch.data clock =
       .ok root) :
-    RootInvBase root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInvBase hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       ∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes := by
   have callerValid := founder_token inv.valid
@@ -1525,20 +1510,21 @@ the shipped seal under the root's founder keep the root invariant, the old root'
 bindings and its founder, and each view's tail within the seal's limits. -/
 theorem demand_seal_inv (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {ids tape rest : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : DemandBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest))
-    (sealed : sealBatchChunks before.state.founder limits before batch.state batch.data clock =
+    (sealed : sealBatchChunks before.state.founder hash limits before batch.state batch.data clock =
       .ok root) :
-    RootInvBase root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInvBase hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       ∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes := by
   have callerValid := founder_token inv.valid
@@ -1580,8 +1566,9 @@ theorem demand_seal_inv (implementation : Fvapi.Store.OwnerPolicy)
     exact batchDelivery
 
 /-- The root invariant reads the size cache through its own field alone. -/
-theorem rootInv_sizes {r : SealedRoot} {x : IndexSizes} (inv : RootInvBase r)
-    (stored : FvapiProof.Store.K2Sizes.SizesStored x r.data) : RootInvBase { r with sizes := x } :=
+theorem rootInv_sizes {r : SealedRoot} {x : IndexSizes} (inv : RootInvBase hash r)
+    (stored : FvapiProof.Store.K2Sizes.SizesStored x r.data) : RootInvBase hash
+    { r with sizes := x } :=
   ⟨inv.valid, inv.chunks, inv.clean, inv.roots, inv.spine, inv.live, inv.gens, inv.rows,
     inv.tails, ⟨inv.authority.selected, inv.authority.head, inv.authority.items⟩, inv.covered,
     stored, inv.delivery⟩
@@ -1589,19 +1576,20 @@ theorem rootInv_sizes {r : SealedRoot} {x : IndexSizes} (inv : RootInvBase r)
 /-- `batch_seal_inv` for the shipped (sized) seal: the frozen seal's root + the new size cache. -/
 theorem batch_seal_inv_sized (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {entropy : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : PreparedBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch)
-    (sealed : sealBatchChunksSized before.state.founder limits before batch.state batch.data
+    (sealed : sealBatchChunksSized before.state.founder hash limits before batch.state batch.data
       clock = .ok root) :
-    RootInvBase root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInvBase hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       ∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes := by
   rw [FvapiProof.Store.K2Sizes.sealBatchChunksSized_eq
@@ -1616,20 +1604,21 @@ theorem batch_seal_inv_sized (implementation : Fvapi.Store.OwnerPolicy)
 /-- `demand_seal_inv` for the shipped (sized) seal. -/
 theorem demand_seal_inv_sized (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {ids tape rest : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : DemandBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest))
-    (sealed : sealBatchChunksSized before.state.founder limits before batch.state batch.data
+    (sealed : sealBatchChunksSized before.state.founder hash limits before batch.state batch.data
       clock = .ok root) :
-    RootInvBase root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInvBase hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       ∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes := by
   rw [FvapiProof.Store.K2Sizes.sealBatchChunksSized_eq
@@ -1645,12 +1634,12 @@ theorem demand_seal_inv_sized (implementation : Fvapi.Store.OwnerPolicy)
 root's state complete it. -/
 theorem rootInv_writer {r : SealedRoot} {p : PositionIndex} {q : PointSidecars}
     {x : BasisIndex}
-    (inv : RootInvBase r) (run : FvapiProof.Store.FrozenRun.OnRun r)
+    (inv : RootInvBase hash r) (run : FvapiProof.Store.FrozenRun.OnRun hash r)
     (exact : FvapiProof.Store.A3Positions.PositionsExact p r.state)
     (pointsExact : FvapiProof.Store.A2Points.PointsExact q r.state)
     (factsExact : FvapiProof.Store.A7Facts.FactsExact q.facts r.state)
     (basisExact : FvapiProof.Store.A5Basis.BasisExact x r.state) :
-    RootInv { r with positions := p, points := q, basisIdx := x } :=
+    RootInv hash { r with positions := p, points := q, basisIdx := x } :=
   ⟨⟨inv.valid, inv.chunks, inv.clean, inv.roots, inv.spine, inv.live, inv.gens, inv.rows,
     inv.tails, ⟨inv.authority.selected, inv.authority.head, inv.authority.items⟩, inv.covered,
     inv.sizes, inv.delivery⟩, FvapiProof.Store.FrozenRun.onRun_project run rfl, exact,
@@ -1660,22 +1649,23 @@ theorem rootInv_writer {r : SealedRoot} {p : PositionIndex} {q : PointSidecars}
 NEW revisions in the position sidecar + its NEW suffixes in the point sidecars. -/
 theorem batch_seal_inv_points (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {entropy : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : PreparedBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (ran : decideBatchPreparedWith (constructionValidIdx before.gens before.rows before.state)
-      implementation sha256 before.state now entropy staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256) =
+      implementation hash before.state now entropy staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash) =
         .ok batch)
-    (sealed : sealBatchPoints before.state.founder limits before batch.state batch.data clock =
+    (sealed : sealBatchPoints before.state.founder hash limits before batch.state batch.data clock =
       .ok root) :
-    RootInv root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInv hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       (∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes) ∧
-      FvapiProof.Store.FrozenRun.Published before root := by
+      FvapiProof.Store.FrozenRun.Published hash before root := by
   obtain ⟨-, -, keeps, -, -, -⟩ := driverBatch_premises implementation policy bridge inv.gens
     inv.rows inv.valid inv.roots stagedGrows ran
   obtain ⟨onRun, published⟩ := FvapiProof.Store.FrozenRun.publication_points shape
@@ -1710,23 +1700,24 @@ theorem batch_seal_inv_points (implementation : Fvapi.Store.OwnerPolicy)
 /-- `demand_seal_inv` for the shipped seal `sealBatchPoints`. -/
 theorem demand_seal_inv_points (implementation : Fvapi.Store.OwnerPolicy)
     (policy : FvapiSpec.Store.OwnerPolicy) (bridge : OwnerBridge implementation policy)
-    (shape : FvapiSpec.Store.Formats.Sha256Output32) {ρ ε : Type}
+    (shape : FvapiSpec.Store.Formats.HashShape hash) {ρ ε : Type}
     {before root : SealedRoot} {staged : CandidateData} {now clock : Nat}
     {ids tape rest : List Entropy} {inputs : List ρ}
     {parse : State → CandidateData → ρ → Except ε (Except DecisionError Command)}
     {limits : Limits} {batch : DemandBatch}
-    (inv : RootInv before) (stagedGrows : DataGrows before.data staged)
+    (inv : RootInv hash before) (stagedGrows : DataGrows before.data staged)
     (hids : Facts.Valid ⟨now, ids⟩) (htape : Facts.Valid ⟨now, tape⟩)
     (ran : (decideBatchPreparedDemandWith (constructionValidIdx before.gens before.rows
-      before.state) implementation sha256 before.state ⟨now, ids⟩ staged inputs parse
-      (prepareRecordsIdx before.gens before.rows before.state before.state.founder sha256)).run
+      before.state) implementation hash before.state ⟨now, ids⟩ staged inputs parse
+      (prepareRecordsIdx before.gens before.rows before.state before.state.founder hash)).run
         tape = (.ok batch, rest))
-    (sealed : sealBatchPoints before.state.founder limits before batch.state batch.data clock =
+    (sealed : sealBatchPoints before.state.founder hash limits before batch.state batch.data clock =
       .ok root) :
-    RootInv root ∧ DataGrows before.data root.data ∧ root.state.founder = before.state.founder ∧
+    RootInv hash root ∧ DataGrows before.data root.data ∧ root.state.founder =
+      before.state.founder ∧
       (∀ kind, (root.layout.views.get kind).tailCount ≤ limits.tailOperations ∧
         (root.layout.views.get kind).tailBytes ≤ limits.tailBytes) ∧
-      FvapiProof.Store.FrozenRun.Published before root := by
+      FvapiProof.Store.FrozenRun.Published hash before root := by
   obtain ⟨-, -, keeps, -, -, -⟩ := demandBatch_premises implementation policy bridge inv.gens
     inv.rows inv.valid inv.roots stagedGrows hids htape ran
   obtain ⟨onRun, published⟩ := FvapiProof.Store.FrozenRun.publication_points shape
@@ -1762,9 +1753,9 @@ theorem demand_seal_inv_points (implementation : Fvapi.Store.OwnerPolicy)
 
 /-- G4 genesis: the live genesis root (store id 32 hex, token founder) satisfies the invariant. -/
 theorem genesis_inv {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root)
+    (sealed : sealGenesisLive founder hash store now = .ok root)
     (storeValid : FvapiSpec.Store.Hex 32 store)
-    (founderValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) : RootInv root := by
+    (founderValid : FvapiSpec.Store.ScalarDenotes .token (.str founder)) : RootInv hash root := by
   have stateEq := FvapiProof.Store.N6Seal.finishLive_state sealed
   have founderIs : root.state.founder = founder := by rw [stateEq]
   obtain ⟨gens, rows⟩ := FvapiProof.Store.N6Seal.sealGenesisLive_exact sealed
@@ -1781,7 +1772,7 @@ theorem genesis_inv {founder store : String} {now : Nat} {root : SealedRoot}
   · rw [stateEq]
     exact FvapiProof.Store.Model.Authority.genesisValid store founder storeValid founderValid
   · rw [founderIs]
-    exact sealGenesisLive_clean sealed sha256
+    exact sealGenesisLive_clean sealed hash
   · intro l member
     rw [stateEq] at member
     simp [FvapiProof.Store.Hist.flatMap_eq] at member
@@ -1825,8 +1816,8 @@ opened root with a valid state satisfies the invariant (its roots bound via star
 check over every authority root). -/
 theorem startup_inv {limits : Limits} {current : Bytes} {objects : ObjectObservations}
     {sealed : SealedRoot} {reads : List ObjectKey}
-    (opened : startup sha256 limits current objects = (.ok sealed, reads))
-    (valid : (toState sealed.state).Valid) : RootInv sealed := by
+    (opened : startup hash limits current objects = (.ok sealed, reads))
+    (valid : (toState sealed.state).Valid) : RootInv hash sealed := by
   obtain ⟨gens, rows⟩ := FvapiProof.Store.N6Seal.startup_sidecars opened
   obtain ⟨_, _, _, _, _, recon⟩ := FvapiProof.Store.LiveStartup.startup_reconstructs opened
   obtain ⟨meanings, -⟩ := FvapiProof.Store.K2CleanStartup.reconstruct_guards recon

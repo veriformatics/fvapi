@@ -21,7 +21,7 @@ theorem modelReached_unique (shape : FvapiSpec.Store.Formats.Sha256Output32)
     {st : DevRuntime.State} {m : ModelIO.Machine} (reached : ModelReached st)
     (held : st.model = some m) :
     UniqueIds m.persistence.project ∧ FileIdsP m.persistence.project := by
-  have ok := (modelReached_inv shape reached).machine m held
+  have ok := (modelReached_inv (FvapiProof.Store.History.sha256Shape shape) reached).machine m held
   exact ⟨(singletons_iff m.persistence.wf).mp ok.persistence.single,
     fileIds_iff.mp ok.persistence.fileIds⟩
 

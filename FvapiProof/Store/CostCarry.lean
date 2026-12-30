@@ -1,7 +1,7 @@
 import FvapiProof.Store.AdmissionResident
-import Fvapi.Store.CostCarry
+import FvapiRef.Store.CostCarry
 
-/-! E-A40 C2′: the μ carry (`Fvapi/Store/CostCarry.lean`) under the guards' rules = arithmetic
+/-! E-A40 C2′: the μ carry (`FvapiRef/Store/CostCarry.lean`) under the guards' rules = arithmetic
 over a logical carry, never native memory. (1) per-key cases: a resident key + an unowned stored
 blob add 0, an owned or record source adds `sourceHeld`, an absent key adds `absent`;
 (2) `charged_le_carry` + `admission_le_carry`: the guards F and A ≤ the carry + their decoded
@@ -14,7 +14,7 @@ carries (not ≤ their admitted `retained`, which the queue sums). Premises = C3
 `Agree`, resident growth or `hhead`) + the frame part bound (as C3b's header bound: the enqueue
 header holds op + ticket + command); the driver binds them (HOLD). -/
 
-open private Fvapi.Store.DevBudget.valueBytes from Fvapi.Store.DevBudget
+
 
 namespace FvapiProof.Store.CostCarry
 
@@ -207,9 +207,9 @@ theorem keyHeld_le (R R' : Std.HashSet ObjectKey)
 theorem batchCarry_bytes (R : Std.HashSet ObjectKey) (D : ObjectObservations) (header : Value)
     (cs : List Value) :
     (batchCarry R D header cs).bytes = (frameWrappers + valueHeld header).bytes +
-      ((dedupKeys (cs.map (DevBudget.keysOver D))).map fun k =>
-        (keyHeld R (ownedSet D cs) D (fun _ => {}) k).bytes).sum +
-      128 * (dedupKeys (cs.map (DevBudget.keysOver D))).length := by
+      ((dedupKeys (cs.map (DevBudget.keysOver sha256 D))).map fun k =>
+        (keyHeld R (ownedSet sha256 D cs) D (fun _ => {}) k).bytes).sum +
+      128 * (dedupKeys (cs.map (DevBudget.keysOver sha256 D))).length := by
   unfold batchCarry
   simp only [List.map_map, add_bytes, times_bytes, sum_map_bytes]
   rw [Nat.mul_comm]
@@ -218,14 +218,15 @@ theorem batchCarry_bytes (R : Std.HashSet ObjectKey) (D : ObjectObservations) (h
 /-- F ≤ the batch carry + F's decoded copies. -/
 theorem charged_le_carry (R : Std.HashSet ObjectKey) (D : ObjectObservations) (header : Value)
     (cs : List Value) :
-    DevBudget.chargedBytes R D ⟨header, []⟩ cs ≤
-      (batchCarry R D header cs).bytes + (cs.map (decOf D)).sum := by
+    DevBudget.chargedBytes sha256 R D ⟨header, []⟩ cs ≤
+      (batchCarry R D header cs).bytes + (cs.map (decOf sha256 D)).sum := by
   rw [chargedBytes_eq, batchCarry_bytes]
   have h₁ : Fvapi.Store.DevBudget.valueBytes header ≤ (valueHeld header).bytes :=
     valueBytes_le header
-  have h₂ := FvapiProof.Store.CostGuard.sum_map_le (srcOf R D (ownedSet D cs))
-    (fun k => (keyHeld R (ownedSet D cs) D (fun _ => {}) k).bytes)
-    (dedupKeys (cs.map (DevBudget.keysOver D))) (fun k _ => src_le_keyHeld R (ownedSet D cs) D k)
+  have h₂ := FvapiProof.Store.CostGuard.sum_map_le (srcOf R D (ownedSet sha256 D cs))
+    (fun k => (keyHeld R (ownedSet sha256 D cs) D (fun _ => {}) k).bytes)
+    (dedupKeys (cs.map (DevBudget.keysOver sha256 D)))
+    (fun k _ => src_le_keyHeld R (ownedSet sha256 D cs) D k)
   simp only [add_bytes]
   omega
 
@@ -239,7 +240,7 @@ def ownedA (V : ObjectObservations) (c : Value) (keys : List ObjectKey) :
   Std.HashSet.ofList (DevBudget.ownedKeys V keys (assertedA V c keys))
 
 theorem ticketCarry_eq (R : Std.HashSet ObjectKey) (V : ObjectObservations) (header c : Value)
-    (keys : List ObjectKey) (hk : DevBudget.admissionKeys V c = some keys) :
+    (keys : List ObjectKey) (hk : DevBudget.admissionKeys sha256 V c = some keys) :
     ticketCarry R V header c = some (frameWrappers + valueHeld header +
       sum (keys.map (keyHeld R (ownedA V c keys) V (absentHeld (assertedA V c keys)))) +
       times keys.length refCharge) := by
@@ -248,8 +249,10 @@ theorem ticketCarry_eq (R : Std.HashSet ObjectKey) (V : ObjectObservations) (hea
   rfl
 
 theorem admissionBytes_eq (R : Std.HashSet ObjectKey) (V : ObjectObservations)
-    (header c : Value) (keys : List ObjectKey) (hk : DevBudget.admissionKeys V c = some keys) :
-    DevBudget.admissionBytes R V ⟨header, []⟩ c = some (Fvapi.Store.DevBudget.valueBytes header +
+    (header c : Value) (keys : List ObjectKey)
+    (hk : DevBudget.admissionKeys sha256 V c = some keys) :
+    DevBudget.admissionBytes sha256 R V ⟨header, []⟩ c = some
+      (Fvapi.Store.DevBudget.valueBytes header +
       (keys.map (admSrc R (ownedA V c keys) V (assertedA V c keys))).sum +
       ((keys.map (DevBudget.recordView V)).map Prod.fst).sum + 128 * keys.length) := by
   unfold DevBudget.admissionBytes
@@ -260,12 +263,13 @@ theorem admissionBytes_eq (R : Std.HashSet ObjectKey) (V : ObjectObservations)
 
 theorem ticketCarry_isSome (R : Std.HashSet ObjectKey) (V : ObjectObservations)
     (header c : Value) :
-    (ticketCarry R V header c).isSome = (DevBudget.admissionBytes R V ⟨header, []⟩ c).isSome := by
+    (ticketCarry R V header c).isSome = (DevBudget.admissionBytes sha256 R V ⟨header, []⟩
+      c).isSome := by
   unfold ticketCarry DevBudget.admissionBytes
-  cases DevBudget.admissionKeys V c <;> rfl
+  cases DevBudget.admissionKeys sha256 V c <;> rfl
 
 theorem ticketCarry_some {R : Std.HashSet ObjectKey} {V : ObjectObservations} {header c : Value}
-    {a : Nat} (h : DevBudget.admissionBytes R V ⟨header, []⟩ c = some a) :
+    {a : Nat} (h : DevBudget.admissionBytes sha256 R V ⟨header, []⟩ c = some a) :
     ∃ μ, ticketCarry R V header c = some μ := by
   have hs := ticketCarry_isSome R V header c
   rw [h, Option.isSome_some] at hs
@@ -274,8 +278,8 @@ theorem ticketCarry_some {R : Std.HashSet ObjectKey} {V : ObjectObservations} {h
 /-- A ≤ the certified carry + A's decoded views. -/
 theorem admission_le_carry (R : Std.HashSet ObjectKey) (V : ObjectObservations)
     (header c : Value) (keys : List ObjectKey) (a : Nat) (μ : Charge)
-    (hk : DevBudget.admissionKeys V c = some keys)
-    (ha : DevBudget.admissionBytes R V ⟨header, []⟩ c = some a)
+    (hk : DevBudget.admissionKeys sha256 V c = some keys)
+    (ha : DevBudget.admissionBytes sha256 R V ⟨header, []⟩ c = some a)
     (hμ : ticketCarry R V header c = some μ) :
     a ≤ μ.bytes + ((keys.map (DevBudget.recordView V)).map Prod.fst).sum := by
   rw [admissionBytes_eq R V header c keys hk, Option.some.injEq] at ha
@@ -293,7 +297,7 @@ theorem admission_le_carry (R : Std.HashSet ObjectKey) (V : ObjectObservations)
 /-! ### (3) Composition: a drain's carry ≤ its tickets' certified carries -/
 
 theorem ownedSet_single (D : ObjectObservations) (c : Value) :
-    ownedSet D [c] = Std.HashSet.ofList (ownedOf D c) := by
+    ownedSet sha256 D [c] = Std.HashSet.ofList (ownedOf sha256 D c) := by
   unfold ownedSet
   simp only [List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil]
   rfl
@@ -305,21 +309,21 @@ theorem carry_le_ticket (R R' : Std.HashSet ObjectKey)
     (agree : Agree D V) (header c : Value) (μ : Charge)
     (h : ticketCarry R V header c = some μ) :
     (batchCarry R' D header [c]).bytes ≤ μ.bytes := by
-  rcases hk : DevBudget.admissionKeys V c with _ | keysV
+  rcases hk : DevBudget.admissionKeys sha256 V c with _ | keysV
   · unfold ticketCarry at h
     rw [hk] at h
     cases h
   rw [ticketCarry_eq R V header c keysV hk, Option.some.injEq] at h
   subst h
   obtain ⟨hsub, present, _⟩ := admissionKeys_facts D V agree c keysV hk
-  obtain ⟨nodupF, memF⟩ := dedup_reverse ([c].map (DevBudget.keysOver D)).flatten
-  have subF : ∀ k ∈ dedupKeys ([c].map (DevBudget.keysOver D)), k ∈ keysV := fun k hk => by
+  obtain ⟨nodupF, memF⟩ := dedup_reverse ([c].map (DevBudget.keysOver sha256 D)).flatten
+  have subF : ∀ k ∈ dedupKeys ([c].map (DevBudget.keysOver sha256 D)), k ∈ keysV := fun k hk => by
     unfold dedupKeys at hk
     rw [memF k] at hk
     exact hsub k (by simpa using hk)
   have hasserted := asserted_sub D V agree c keysV hsub present
-  have hkey : ∀ k ∈ dedupKeys ([c].map (DevBudget.keysOver D)),
-      (keyHeld R' (ownedSet D [c]) D (fun _ => {}) k).bytes ≤
+  have hkey : ∀ k ∈ dedupKeys ([c].map (DevBudget.keysOver sha256 D)),
+      (keyHeld R' (ownedSet sha256 D [c]) D (fun _ => {}) k).bytes ≤
         (keyHeld R (ownedA V c keysV) V (absentHeld (assertedA V c keysV)) k).bytes := by
     intro k hk
     refine keyHeld_le R R' hR D V k (agree k) (present k (subF k hk)) _ _ _ (fun hc => ?_)
@@ -334,7 +338,7 @@ theorem carry_le_ticket (R R' : Std.HashSet ObjectKey)
     (FvapiProof.Store.CostGuard.sum_le_of_subset
       (fun k => (keyHeld R (ownedA V c keysV) V (absentHeld (assertedA V c keysV)) k).bytes)
       _ keysV nodupF subF)
-  have hlen : (dedupKeys ([c].map (DevBudget.keysOver D))).length ≤ keysV.length :=
+  have hlen : (dedupKeys ([c].map (DevBudget.keysOver sha256 D))).length ≤ keysV.length :=
     List.Nodup.length_le_of_subset nodupF subF
   rw [batchCarry_bytes]
   simp only [add_bytes, times_bytes, sum_map_bytes, refCharge_bytes]
@@ -351,40 +355,41 @@ theorem carry_le_sum (R : Std.HashSet ObjectKey) (D : ObjectObservations) (heade
   rw [batchCarry_bytes]
   simp only [batchCarry_bytes]
   rw [sum_map_add3]
-  obtain ⟨nodupU, memU⟩ := dedup_reverse ((tickets.map Prod.snd).map (DevBudget.keysOver D)).flatten
+  obtain ⟨nodupU, memU⟩ := dedup_reverse ((tickets.map Prod.snd).map
+    (DevBudget.keysOver sha256 D)).flatten
   have hdc := double_count
-    (fun k => (keyHeld R (ownedSet D (tickets.map Prod.snd)) D (fun _ => {}) k).bytes)
-    (fun t k => (keyHeld R (ownedSet D [t.2]) D (fun _ => {}) k).bytes)
-    (fun t => DevBudget.keysOver D t.2) tickets
-    (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver D))) nodupU (fun k hk => by
+    (fun k => (keyHeld R (ownedSet sha256 D (tickets.map Prod.snd)) D (fun _ => {}) k).bytes)
+    (fun t k => (keyHeld R (ownedSet sha256 D [t.2]) D (fun _ => {}) k).bytes)
+    (fun t => DevBudget.keysOver sha256 D t.2) tickets
+    (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver sha256 D))) nodupU (fun k hk => by
       unfold dedupKeys at hk
       rw [memU k] at hk
       simp only [List.mem_flatten, List.mem_map, List.map_map] at hk
       obtain ⟨_, ⟨t, ht, rfl⟩, hkt⟩ := hk
-      by_cases ho : (ownedSet D (tickets.map Prod.snd)).contains k = true
+      by_cases ho : (ownedSet sha256 D (tickets.map Prod.snd)).contains k = true
       · unfold ownedSet at ho
         rw [Std.HashSet.contains_ofList, List.contains_iff_mem, List.mem_flatMap] at ho
         obtain ⟨x, hx, hko⟩ := ho
         rw [List.map_map] at hx
         obtain ⟨t', ht', rfl⟩ := List.mem_map.mp hx
-        have hko' : k ∈ ownedOf D t'.2 := hko
+        have hko' : k ∈ ownedOf sha256 D t'.2 := hko
         obtain ⟨_, _, _, hk', _⟩ := (mem_ownedKeys _ _ _ _).mp hko'
         refine ⟨t', ht', hk', keyHeld_mono R _ _ D _ k (fun _ => ?_)⟩
         rw [ownedSet_single, Std.HashSet.contains_ofList, List.contains_iff_mem]
         exact hko'
       · exact ⟨t, ht, hkt, keyHeld_mono R _ _ D _ k (fun h => absurd h ho)⟩)
-  have hsub : (tickets.map fun t => ((DevBudget.keysOver D t.2).map fun k =>
-      (keyHeld R (ownedSet D [t.2]) D (fun _ => {}) k).bytes).sum).sum ≤
-      (tickets.map fun t => ((dedupKeys ([t.2].map (DevBudget.keysOver D))).map fun k =>
-        (keyHeld R (ownedSet D [t.2]) D (fun _ => {}) k).bytes).sum).sum :=
+  have hsub : (tickets.map fun t => ((DevBudget.keysOver sha256 D t.2).map fun k =>
+      (keyHeld R (ownedSet sha256 D [t.2]) D (fun _ => {}) k).bytes).sum).sum ≤
+      (tickets.map fun t => ((dedupKeys ([t.2].map (DevBudget.keysOver sha256 D))).map fun k =>
+        (keyHeld R (ownedSet sha256 D [t.2]) D (fun _ => {}) k).bytes).sum).sum :=
     FvapiProof.Store.CostGuard.sum_map_le _ _ tickets (fun t _ =>
       FvapiProof.Store.CostGuard.sum_le_of_subset _ _ _ (keysOver_nodup D t.2) (fun x hx => by
         unfold dedupKeys
         rw [(dedup_reverse _).2 x]
         simpa using hx))
   have hsrc := Nat.le_trans hdc hsub
-  have hlen : (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver D))).length ≤
-      (tickets.map fun t => (dedupKeys ([t.2].map (DevBudget.keysOver D))).length).sum := by
+  have hlen : (dedupKeys ((tickets.map Prod.snd).map (DevBudget.keysOver sha256 D))).length ≤
+      (tickets.map fun t => (dedupKeys ([t.2].map (DevBudget.keysOver sha256 D))).length).sum := by
     have h₁ := List.Nodup.length_le_of_subset nodupU (fun x hx => (memU x).mp hx)
     refine Nat.le_trans h₁ ?_
     rw [List.length_flatten, List.map_map, List.map_map]
@@ -394,7 +399,7 @@ theorem carry_le_sum (R : Std.HashSet ObjectKey) (D : ObjectObservations) (heade
     rw [(dedup_reverse _).2 x]
     simpa using hx
   have hmul := sum_map_mul 128
-    (fun t : Value × Value => (dedupKeys ([t.2].map (DevBudget.keysOver D))).length) tickets
+    (fun t : Value × Value => (dedupKeys ([t.2].map (DevBudget.keysOver sha256 D))).length) tickets
   omega
 
 /-- The drain composition (`drain_charge_le` for the carry): a drain batch over admitted tickets
@@ -404,7 +409,7 @@ frame part within the tickets' frame parts. -/
 theorem drain_carry_le (R' : Std.HashSet ObjectKey) (D : ObjectObservations) (header : Value)
     (tickets : List (Std.HashSet ObjectKey × ObjectObservations × Value × Value × Nat))
     (hadm : ∀ t ∈ tickets,
-      DevBudget.admissionBytes t.1 t.2.1 ⟨t.2.2.1, []⟩ t.2.2.2.1 = some t.2.2.2.2)
+      DevBudget.admissionBytes sha256 t.1 t.2.1 ⟨t.2.2.1, []⟩ t.2.2.2.1 = some t.2.2.2.2)
     (hagree : ∀ t ∈ tickets, Agree D t.2.1)
     (hres : ∀ t ∈ tickets, ∀ k, t.1.contains k = true → R'.contains k = true)
     (hheader : (frameWrappers + valueHeld header).bytes ≤
@@ -424,7 +429,7 @@ theorem drain_carry_le (R' : Std.HashSet ObjectKey) (D : ObjectObservations) (he
 theorem drain_carry_le_queue (selected : List ObjectKey) (D : ObjectObservations)
     (header : Value)
     (tickets : List (Bool × List ObjectKey × ObjectObservations × Value × Value × Nat))
-    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes (DevBudget.admissionResident t.1 t.2.1)
+    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes sha256 (DevBudget.admissionResident t.1 t.2.1)
       t.2.2.1 ⟨t.2.2.2.1, []⟩ t.2.2.2.2.1 = some t.2.2.2.2.2)
     (hagree : ∀ t ∈ tickets, Agree D t.2.2.1)
     (hhead : ∀ t ∈ tickets, t.1 = false → t.2.1 = selected)

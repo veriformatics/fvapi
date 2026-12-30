@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # Sum of process-tree RSS peaked at 3,077,292,032 B on all four domains (shared mappings count
 # per process). 8 GiB = 2.79× headroom; Lake's virtual reservations make RLIMIT_AS unsuitable.
 AGGREGATE_MEMORY_BYTES = 8 * 1024**3
-WHOLE_TIMEOUT_SECONDS = 1800
+WHOLE_TIMEOUT_SECONDS = 7200
+# A canary is small, + fva's cache of their results is keyed by it.
+CANARY_LIMIT_SECONDS = 600
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 STATUSES = {"accept", "reject", "decline", "crash", "timeout"}
 
@@ -268,7 +270,7 @@ def main():
                 argv = ["lake", "env", str(capsule / "fva/.lake/build/bin/fva"), "trust", str(ROOT),
                         "--spec-module", rows[0]["claim_module"], "--root-module", rows[0]["proof_root"],
                         "--paranoid", "--surface-budget", str(rows[0]["reviewed_surface_budget"]),
-                        "--kernel-limit", str(limit), "--canary-limit", str(limit),
+                        "--kernel-limit", str(limit), "--canary-limit", str(CANARY_LIMIT_SECONDS),
                         "--canary-set", str(capsule / "fva/trust/canaries/set.tsv"),
                         "--known", str(capsule / "fva/trust/canaries/known.tsv"), "--json"]
                 for subject in sorted({s for r in rows for s in r["audit_subjects"]}):

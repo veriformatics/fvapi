@@ -1,7 +1,7 @@
 import FvapiProof.Store.StartupStep
 
 open private Fvapi.Store.Startup.replayEvents Fvapi.Store.Startup.replayGroup
-  Fvapi.Store.Startup.replayGroups Fvapi.Store.Startup.graph from Fvapi.Store.Startup
+  Fvapi.Store.Startup.replayGroups from FvapiRef.Store.Startup
 
 /-! S3 completeness, groups: the reviewed `ReplayFrom` behind a stored authority is exactly the
 production group replay over its stored event values (identity steps store nothing; each batch

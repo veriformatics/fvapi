@@ -32,12 +32,14 @@ SCRIPTS: dict[str, list[str]] = {
         "issue-entry", "no-normal-forecast", "open-smoke", "pin-selected", "queue-order", "replay-time", "root-barrier",
         "snapshot-live-root", "snapshot-smoke", "staging-lifetime")},
     **{f"model/{name}.py": [DRIVER, SUITE] for name in (
-        "a1-cases", "a2-cases", "a3-cases", "a5-cases", "a6-cases", "a7-cases", "a8-cases", "n26-cases", "policy-cases",
-        "reuse-cases")},
+        "a1-cases", "a2-cases", "a3-cases", "a5-cases", "a6-cases", "a7-cases", "a8-cases", "certified-cases", "n26-cases",
+        "policy-cases", "reuse-cases")},
     # A fault at every call, not the first of each shape alone: `faults.py DRIVER BLIND --all` (.claude/rules/store-tests.md).
     **{f"native/{name}.py": [WITNESS, SUITE] for name in ("directory", "faults")},
     "native/engine-kinds.py": [ENGINE, DRIVER, SUITE],
     "tierb/c-diff.py": ["--self-test"],
+    # Each cost cell that U4A left open names a check that exists (docs/contracts/U4B-cost-cells.tsv).
+    "cost/cells.py": [],
     # The memory rule's own terms on short histories; every scenario, seed + the native peaks: .claude/rules/active-work.md.
     "model/active-terms.py": [PROBE, SUITE, "--seed", "1", "first", "first-cross", "equal", "share", "reopened"],
 }

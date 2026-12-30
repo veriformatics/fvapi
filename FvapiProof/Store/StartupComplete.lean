@@ -3,8 +3,7 @@ import FvapiProof.Store.StartupCongruence
 import FvapiProof.Store.StartupWitness
 import FvapiProof.Store.StartupProject
 
-open private Fvapi.Store.typedProposal from Fvapi.Store.Apply
-open private Fvapi.Store.Startup.historyValues from Fvapi.Store.Startup
+open private Fvapi.Store.typedProposal from FvapiRef.Store.Apply
 
 /-! S3 completeness: a post-read-valid state is the one startup reconstructs. -/
 namespace FvapiProof.Store.StartupComplete

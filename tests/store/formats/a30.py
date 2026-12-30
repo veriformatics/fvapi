@@ -63,11 +63,11 @@ def controls(cases: list[Case]) -> list[Case]:
     row = deepcopy(source["P-row-revision-attempt_count-high"])
     node_ref = {**row["origin"], "kind": "history-node"}
     row["attempt_count"] = row["attempt_events"] = MAX
-    row["attempts"] = {"count": MAX, "blocks": MAX, "level": 5, "root": node_ref}
+    row["attempts"] = {"count": MAX, "blocks": MAX, "level": 7, "root": node_ref}
     add("control-max-counts-local", "row-revision", row, "ok")
     for name, count, blocks, level in (
         ("control-head-blocks-over-count", 1, 2, 0),
-        ("control-head-level-capacity", 1025, 1025, 0),
+        ("control-head-level-capacity", 129, 129, 0),
         ("control-head-minimal-level", 2, 2, 1),
         ("control-head-level-MAX", 1, 1, MAX),
     ):

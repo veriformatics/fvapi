@@ -1,6 +1,8 @@
 import Fvapi.Store.DevCommand
 import Fvapi.Store.Seal
 import tests.store.model.LiveCheck
+import FvapiRef.Store.Apply
+import FvapiRef.Store.Seal
 
 open Fvapi.Store Fvapi.Json
 
@@ -71,7 +73,7 @@ def main : IO Unit := do
     ("row", .str row.id), ("expected_revision", .int row.revision),
     ("action", .str "decline"), ("state", .str "declined"),
     ("resolved", retained), ("reason", .str "synthetic closure")]
-  let decoded := DevCommand.decode root.state data raw
+  let decoded := DevCommand.decode root.state data raw sha256
   expect "retained_statement_and_earlier_audit" (match decoded with
     | .ok (.update update) => update.resolved == row.resolved
     | _ => false)
@@ -82,7 +84,7 @@ def main : IO Unit := do
   expect "real_public_update_preserves_resolution" (after.resolved == some resolved &&
     after.state == .declined && after.revision == row.revision + 1)
   expect "different_statement_refused" (DevCommand.decode root.state data
-    (put raw "resolved" (put retained "statement" (.str "second statement")))).isOk.not
+    (put raw "resolved" (put retained "statement" (.str "second statement"))) sha256).isOk.not
   let audit := auditValue
     ⟨.requestContent, sha256 (encodeRecord .requestContent ctx.content),
       (encodeRecord .requestContent ctx.content).size⟩
@@ -90,7 +92,7 @@ def main : IO Unit := do
   let auditBytes := encodeRecord .requestRecord audit
   let currentRef : AnyRecordRef := ⟨.requestRecord, sha256 auditBytes, auditBytes.size⟩
   expect "second_resolution_current_audit_refused" (DevCommand.decode root.state data
-    (put raw "resolved" (put retained "request" (refValue currentRef)))).isOk.not
+    (put raw "resolved" (put retained "request" (refValue currentRef))) sha256).isOk.not
   let wrongRef := { root.data.address (.audit resolved.request) with bytes := 1 }
   expect "earlier_audit_exact_size_refused" (DevCommand.decode root.state data
-    (put raw "resolved" (put retained "request" (refValue wrongRef)))).isOk.not
+    (put raw "resolved" (put retained "request" (refValue wrongRef))) sha256).isOk.not

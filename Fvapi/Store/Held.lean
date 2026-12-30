@@ -19,8 +19,10 @@ structure Held.Entry where
 /-- No image + no bytes beside a read buffer of the machine. -/
 structure Held where
   root : Files.RootPath
-  /-- The test driver's runs: V14/V15 are kept, candidates come from the configured tapes. -/
+  /-- V14/V15 are kept (a test driver's runs, unless they measure what a service's runs cost). -/
   observed : Bool := false
+  /-- Candidates come from the configured tapes (a test driver's runs). -/
+  taped : Bool := false
   entries : List Held.Entry := []
   /-- The kernel's bytes for the candidate being drawn. -/
   drawn : Bytes := .empty
@@ -134,7 +136,7 @@ private def identified (machine : MachineOf Held) (found : Description) (facts :
 (E-A26); a service's sixteen bytes are the candidate. -/
 private def draw (machine : MachineOf Held) (bytes : Bytes) :
     Except RuntimeError (MachineOf Held × Nat) :=
-  if machine.persistence.observed then
+  if machine.persistence.taped then
     match machine.entropyActive with
     | some (.candidate id) => if Hex 32 id then .ok (machine, bytes.size)
         else .error (.semantic .entropyUnavailable)

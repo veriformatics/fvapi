@@ -226,7 +226,7 @@ def job (e : Engine) (feed : Control) (v : J) : IO J := do
         match ref with
         | none => .str "bad reference"
         | some r =>
-          let value := (readSelectedObject pin r).map fun b =>
+          let value := (readSelectedObject sha256 pin r).map fun b =>
             obj [("sha256", .str (sha256 b).hex), ("bytes", num b.size)]
           obj (("object", status value) :: result)
       else obj result)

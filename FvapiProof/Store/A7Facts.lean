@@ -3,7 +3,7 @@ import FvapiProof.Store.A4Overflow
 import FvapiProof.Store.A2Points
 import Fvapi.Store.A3Overlay
 
-open private Fvapi.Store.finishLive from Fvapi.Store.Seal
+
 
 /-! Store walks SW-A7: a root's attempt facts (`PointSidecars.facts`) are exact for its state —
 each (caller, id)'s entry = the facts of its current revision's attempts (newest event per number,
@@ -15,6 +15,8 @@ exact facts, `updateShapeA7` / `admitShapeA7` from the old row's own validity. -
 namespace FvapiProof.Store.A7Facts
 
 open Fvapi.Store
+
+variable {hash : Fvapi.Store.Hash}
 
 /-! ### One row's facts -/
 
@@ -416,7 +418,7 @@ theorem factsExact_ofState (state : State) : FactsExact (AttemptFacts.ofState st
 
 /-- Genesis: no revisions, empty sidecars. -/
 theorem genesis_facts {founder store : String} {now : Nat} {root : SealedRoot}
-    (sealed : sealGenesisLive founder sha256 store now = .ok root) :
+    (sealed : sealGenesisLive founder hash store now = .ok root) :
     FactsExact root.points.facts root.state := by
   have empty : root.points = {} := by
     unfold sealGenesisLive at sealed

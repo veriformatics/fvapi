@@ -33,6 +33,7 @@ SPECS = {
     "nonzero-solution": {"export": {"solution": "nonzero"}},
     "export-io": {"export": {"challenge": "unlink"}},
     "post-comparator": {"comparator": "change-solution"},
+    "post-comparator-challenge": {"comparator": "change-challenge"},
     "post-kernel": {"action": "solution-change"},
     "missing-export": {"action": "solution-unlink"},
     # D131: a kernel's input = its attempt's link to the package's staged copy; the first kernel
@@ -66,7 +67,8 @@ GROUPS = {
     "baseline": ["cause-pin", "late-io", "challenge-add", "dependency-input", "build-challenge-add"],
     "exports": ["valid", "comparator-error", "comparator-timeout", "empty-challenge", "empty-solution",
                 "nonzero-challenge", "nonzero-solution", "export-io", "post-comparator",
-                "post-kernel", "missing-export", "staged-change", "staged-unlink"],
+                "post-comparator-challenge", "post-kernel", "missing-export", "staged-change",
+                "staged-unlink"],
     "late": ["late-pin", "earlier-unnamed", "cause-pin", "late-io"],
     "freeze": ["source-byte", "challenge-byte", "challenge-missing", "challenge-unreadable",
                "source-add", "challenge-add",
@@ -151,8 +153,8 @@ def validate(h, case, label, rc, record, events):
         wanted += ["unnamed_unsupported", "kernel_crashed"]
     if label in {"cause-pin", "late-pin"}:
         wanted += ["kernel_identity_mismatch", "kernel_missing"]
-    if label.startswith(("empty-", "nonzero-")) or label in {
-        "export-io", "post-comparator", "post-kernel", "missing-export"
+    if label.startswith(("empty-", "nonzero-", "post-comparator")) or label in {
+        "export-io", "post-kernel", "missing-export"
     }:
         wanted += ["export_failed"]
     if label in GROUPS["freeze"] and label not in {"build-output", "build-output-early"}:
@@ -218,7 +220,7 @@ def validate(h, case, label, rc, record, events):
         if label == "export-io":
             h.need(any(e["operation"] == "unlink" for e in faults), "export stdout actually unlinked")
         return
-    if label == "post-comparator":
+    if label.startswith("post-comparator"):
         h.need(bool(faults) and any(e["role"] == "comparator-result" and e["rc"] == 0 for e in events),
                "real comparison accepted before the export changed")
         h.need(not kernels, "no kernel receives post-comparator changed bytes")

@@ -1,7 +1,7 @@
 import FvapiProof.Store.StartupCurrent
 import FvapiProof.Store.SurfacePrivate
 
-open private Fvapi.Store.Startup.reconstruct from Fvapi.Store.Startup
+open private Fvapi.Store.Startup.reconstruct from FvapiRef.Store.Startup
 
 namespace FvapiProof.Store.Startup
 

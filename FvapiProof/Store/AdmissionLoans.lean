@@ -12,6 +12,8 @@ namespace FvapiProof.Store.AdmissionLoans
 
 open Fvapi.Json Fvapi.Store FvapiProof.Store.AdmissionWalk
 
+variable {hash : Fvapi.Store.Hash}
+
 /-! ### Decoder facts -/
 
 theorem decodePayload_ok {e : Kind} {v p : Value} (h : decodePayload e v = .ok p) :
@@ -274,18 +276,18 @@ decreasing_by all_goals simp_wf; omega
 owned by the guard charge (`ownedKeys` over the command's asserted references) unless it is the
 last key of a failing walk (`hlast` excludes that case; narrowing it stays open). -/
 theorem loans_owned (D : ObjectObservations) (c : Value) (r0 : ObjectRef)
-    (hr0 : r0 ∈ references c) (k : ObjectKey) (hk : k ∈ (visitList sha256 D [] [r0]).2)
-    (hlast : ¬ ((∃ e, (visitList sha256 D [] [r0]).1 = .error e) ∧
-      (visitList sha256 D [] [r0]).2.getLast? = some k)) :
-    k ∈ DevBudget.ownedKeys D (DevBudget.keysOver D c)
-      (references c ++ ((DevBudget.keysOver D c).map (DevBudget.recordView D)).flatMap
+    (hr0 : r0 ∈ references c) (k : ObjectKey) (hk : k ∈ (visitList hash D [] [r0]).2)
+    (hlast : ¬ ((∃ e, (visitList hash D [] [r0]).1 = .error e) ∧
+      (visitList hash D [] [r0]).2.getLast? = some k)) :
+    k ∈ DevBudget.ownedKeys D (DevBudget.keysOver hash D c)
+      (references c ++ ((DevBudget.keysOver hash D c).map (DevBudget.recordView D)).flatMap
         Prod.snd) := by
-  have sub : ∀ x ∈ (visitList sha256 D [] [r0]).2, x ∈ DevBudget.keysOver D c := by
+  have sub : ∀ x ∈ (visitList hash D [] [r0]).2, x ∈ DevBudget.keysOver hash D c := by
     intro x hx
     unfold DevBudget.keysOver
     rw [List.mem_eraseDups, List.mem_flatMap]
     exact ⟨r0, hr0, hx⟩
-  rcases walk_loans sha256 D r0 _ [] [.enter r0] [] (fun a ha => by
+  rcases walk_loans hash D r0 _ [] [.enter r0] [] (fun a ha => by
       simp only [List.mem_singleton, VisitTask.enter.injEq] at ha
       subst ha
       exact List.mem_cons_self) (fun x hx => by simp at hx) k hk with own | bad

@@ -74,7 +74,7 @@ theorem deliveryBindingA1_eq {points : PointSidecars} {p : State} (exact : Point
   unfold deliveryBindingA1 deliveryBinding
   rw [FvapiProof.Store.Hist.any_eq]
   refine any_by_key exact unique _ _ (fun e holds => ?_)
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at holds
+  simp only [receiptBinds, Bool.and_eq_true, decide_eq_true_eq] at holds
   exact holds.1.1
 
 theorem crossRecordA1_eq {points : PointSidecars} {p : State} (exact : PointsExact points p)

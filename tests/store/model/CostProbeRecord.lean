@@ -1,4 +1,4 @@
-import Fvapi.Store.CostRecord
+import FvapiRef.Store.CostRecord
 
 /-! E-A40 slice 2a probe (record seam): compiled allocation of the record read path, layer by
 layer: scalar checks (`scalarDecidable`), library controls, then every record of a store image
@@ -94,8 +94,8 @@ def main (args : List String) : IO UInt32 := do
   for (label, kind, value) in scalarCases do
     row s!"scalar.{label}" (← window (kind, value)
       (fun (k, v) => if ScalarDenotes k v then 1 else 0) id) (scalarCharge kind value)
-  for e in [1, 2, 3, 4, 5, 6] do
-    row s!"control.pow.1024^{e}" (← window e (fun e => 1024 ^ e) (fun n => n % 7)) powCharge
+  for e in [1, 2, 3, 4, 5, 6, 7, 8] do
+    row s!"control.pow.128^{e}" (← window e (fun e => 128 ^ e) (fun n => n % 7)) powCharge
   for n in [0, 1, 5, 64] do
     let xs := List.replicate n (Value.int 1)
     row s!"control.zipIdx.{n}" (← window xs (fun xs => xs.zipIdx) List.length) (zipIdxCharge n)

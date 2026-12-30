@@ -418,7 +418,7 @@ theorem sectionFits_iff (shape : FvapiSpec.Store.Formats.Sha256Output32) {cap : 
 theorem intSize_nat (n : Nat) : intSize (n : Int) = (Nat.toDigits 10 n).length := by
   unfold intSize
   rw [ite_eq_right (by omega), Nat.zero_add]
-  rfl
+  exact FvapiProof.Json.Size.natSize_eq n
 
 theorem digits_mono {a b : Nat} (h : a ≤ b) : intSize (a : Int) ≤ intSize (b : Int) := by
   rw [intSize_nat, intSize_nat]
@@ -719,7 +719,7 @@ theorem meta_least (n b : Nat) : ObservePage.metaBytes 1 0 ≤ ObservePage.metaB
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, memberSize,
     List.length_cons, List.length_nil, FvapiProof.Store.N26Size.printSize_int,
     show ∀ s : String, printSize (.str s) = strSize s from fun _ => rfl, strSize_hex32]
-  have h0 : intSize ((0 : Nat) : Int) = 1 := rfl
+  have h0 : intSize ((0 : Nat) : Int) = 1 := by rw [intSize_nat]; rfl
   omega
 
 theorem header_least (id name : String) (total p count : Nat) :
@@ -729,7 +729,7 @@ theorem header_least (id name : String) (total p count : Nat) :
   rw [printSize_object, printSize_object]
   have h1 := intSize_pos total
   have h2 := intSize_pos p
-  have h0 : intSize ((0 : Nat) : Int) = 1 := rfl
+  have h0 : intSize ((0 : Nat) : Int) = 1 := by rw [intSize_nat]; rfl
   simp only [Nat.not_lt_zero, ↓reduceIte, List.append_nil, List.map_append, List.sum_append,
     List.length_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, memberSize,
     List.length_cons, List.length_nil, FvapiProof.Store.N26Size.printSize_int]
@@ -1191,8 +1191,8 @@ end
 /-! ## Every page of a started transfer -/
 
 open FvapiProof.Store.N26Lazy (frozenPage)
-open private Fvapi.Store.DevRuntime.lazyPage Fvapi.Store.DevRuntime.diagnosticPage
-  Fvapi.Store.DevRuntime.invalid from Fvapi.Store.DevRuntime
+open private Fvapi.Store.DevRuntime.lazyPage Fvapi.Store.DevRuntime.invalid
+  from Fvapi.Store.DevRuntime
 
 /-- Each section's frontier lies within it and every page a client can ask of it fits the transfer's
 limit. -/
@@ -1318,7 +1318,7 @@ def Answer (t : DevTransfer.Transfer) (st : DevRuntime.State) (header : Value)
 theorem page_served {t : DevTransfer.Transfer} (ht : Ready t) (st : DevRuntime.State)
     (header : Value) :
     ∃ r, Fvapi.Store.DevRuntime.diagnosticPage st t header = .ok r ∧
-      Answer t st header (r.state, r.header, r.attachments) := by
+      Answer t st header (r.state, r.reply.denote) := by
   obtain ⟨e, source, rfl, hnone, hchunk, hok, hcap, hserved⟩ := ht
   unfold Fvapi.Store.DevRuntime.diagnosticPage
   by_cases h1 : textAt header "transfer_id" = (lazyOf e source).id

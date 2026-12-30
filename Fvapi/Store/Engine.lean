@@ -1,3 +1,5 @@
+import Fvapi.Store.Draw
+import Fvapi.Store.Reader
 import Fvapi.Store.Session
 import Fvapi.Store.Native
 import Init.Data.Queue
@@ -6,7 +8,7 @@ import Std.Time
 
 /-! A store with many callers (contract `docs/contracts/U4B-native.md` R7, R8): one owner task holds
 the session, its machine + its descriptors; callers share an inbox + a read cell with it, nothing
-else. Every step the owner takes = `Session`'s, every read = `Read`'s. -/
+else. Every step the owner takes = `Session`'s, every read = `Reader`'s. -/
 namespace Fvapi.Store
 
 open Fvapi.Json Fvapi.Sys DevRuntime
@@ -35,7 +37,9 @@ def Outside.system : IO Outside :=
     perform := ← Native.system
     wall := return (← Std.Time.Timestamp.now).toMillisecondsSinceUnixEpoch.toInt.toNat
     monotonic := IO.monoMsNow
-    random := return (← Files.perform ∅ (.random 16)).1 }
+    random := do
+      let bytes ← Draw.all fun count => return (← Files.perform ∅ (.random count)).1
+      return bytes.map .bytes }
 
 inductive Answer where
   /-- Not taken on: no effect. -/
@@ -145,6 +149,19 @@ def chargeOf (sources : List Session.Source) (command : Value) : Nat :=
     .ok ⟨ModelOps.pausedState state pending machine, .value .null []⟩
   predict _ _ _ _ _ := .ok (.normal 0)
 
+private def unasked {α : Type} : Except Trap α := .error (.capability "engine_fixture")
+
+/-- An owner imports, exports + observes nothing: no frame of its asks for these. -/
+@[reducible] def fixtures : Fixtures Held where
+  present _ := false
+  install _ machine := machine
+  exportFixture _ _ _ := unasked
+  pausedExport _ _ := unasked
+  finishExport _ _ _ := unasked
+  observe _ _ _ _ := unasked
+  diagnosticPage _ _ _ := unasked
+  crash _ _ := unasked
+
 /-- Neither a refusal nor a failure of the disk: this process no longer knows what it holds. -/
 private def broken {α : Type} (name : String) : IO α := do
   IO.eprintln s!"store: broken {name}"
@@ -164,7 +181,7 @@ private def performed (outside : Outside) (response : Except Trap Native.Respons
     IO (Native.State × Option Value) := do
   let response ← sound response
   let (state, reply) ← sound (← Native.completed outside.perform response.state)
-  return (state, member (reply.getD response.reply).denote.1 "error")
+  return (state, (reply.getD response.reply).error?)
 
 private def timed (engine : Engine) (backend : Backend) (session : Session.SessionOf Held)
     (now : Nat) : IO (Session.SessionOf Held) := do
@@ -348,7 +365,7 @@ private def begin [ModelOps.Host Held] [Fixtures Held] (settings : Settings) (ou
 private def start (settings : Settings) (outside : Outside) (operation : String)
     (fields : List (String × Value)) (limits : Limits) : IO (Except Value Engine) :=
   letI := host settings
-  letI := Native.fixtures {}
+  letI := fixtures
   -- One drain settles at most 1,024 tickets (E-A60) ⇒ a larger batch would be split there.
   if settings.limits.Valid ∧ settings.limits.batchCommands ≤ 1024 then
     begin settings outside operation fields limits
@@ -419,15 +436,11 @@ def submitAlone (engine : Engine) (charge : Nat)
 /-- Evaluated here: a pure `f ()` left to the compiler could move behind the lock that follows. -/
 @[noinline] private def compute {α : Type} (f : Unit → α) : BaseIO α := return f ()
 
-/-- `expire`, which compares every collection with every cursor, only where one has expired. -/
-private def _root_.Fvapi.Store.ReadState.at (reads : ReadState) (now : Nat) : ReadState :=
-  if reads.cursors.all (now < ·.expires) then reads else reads.expire now
-
 /-- A reader's first hold of the lock: `f` over the live cursors, one active reader more. -/
 private def enter {α : Type} (engine : Engine) (underPoison : Bool)
     (f : Cell → Nat → Except RuntimeError (Cell × α)) : IO (Except RuntimeError α) := do
-  let now ← engine.outside.monotonic
   engine.cell.atomically do
+    let now ← engine.outside.monotonic
     let cell ← get
     if cell.closing then return .error .closed
     if cell.poisoned && !underPoison then return .error .unavailable
@@ -449,9 +462,8 @@ private def inside {α : Type} (engine : Engine) (pin : Option String) (act : IO
 
 private def view (engine : Engine) : IO (Except RuntimeError ReadPin) :=
   engine.enter false fun cell _ => do
-    let id := fixedHex (cell.pins + 1)
-    let reads ← bindPin engine.settings.limits cell.reads engine.instanceId id cell.root
-    let pin ← readPin reads id
+    let (reads, pin) ← cell.reads.view engine.settings.limits engine.instanceId (cell.pins + 1)
+      cell.root
     return ({ cell with reads, pins := cell.pins + 1 }, pin)
 
 /-- `f` over the newest root, whatever commits meanwhile; `f` waits for nobody. -/
@@ -460,12 +472,7 @@ def withView {α : Type} (engine : Engine) (f : ReadPin → α) : IO (Except Run
   | .error error => return .error error
   | .ok pin => engine.inside (some pin.id) do return .ok (← compute fun _ => f pin)
 
-structure Query where
-  caller : String
-  collection : String
-  filter : Value
-  limit : Nat
-  budget : Nat
+abbrev Query := PageQuery
 
 private def candidate (engine : Engine) : IO (Option String) := do
   let reply ← try engine.outside.random catch _ => pure none
@@ -473,80 +480,38 @@ private def candidate (engine : Engine) : IO (Option String) := do
   | some (.bytes bytes) => return if bytes.size = 16 then some (Fvapi.Hash.hex bytes) else none
   | _ => return none
 
-/-- What a chosen page makes of the cell: a first page's collection takes its number, a page with
-more behind it its cursor, beside the one it continues: the first of the candidates `drawn` that no
-live cursor has. `none`: all that is missing is one more. -/
-private def Cell.place (cell : Cell) (limits : Limits) (continued : Option String)
-    (bound : BoundCollection) (position : Nat) (selected : Page) (retained now : Nat)
-    (drawn : List String) : Except RuntimeError (Option (Cell × Value)) := do
-  if cell.closing then throw .closed
-  let reads := cell.reads
-  let (reads, bound) ← if continued.isSome then pure (reads, bound) else
-    match counter reads.lastCollection 1 with
-    | .error _ => throw (.semantic (.overflow "collection_id"))
-    | .ok number => pure ({ reads with lastCollection := number }, { bound with
-        context := { bound.context with collectionId := fixedHex number } })
-  let some next := selected.next |
-    return some ({ cell with reads }, cursorPageValue bound position selected.items none)
-  -- One step at one time: the cursor it continues may have expired since, its handle drawn again.
-  if let some held := continued then
-    let .valid found := cursor reads.cursors now held bound.context | throw (.semantic .invalid)
-    if found ≠ position then throw (.semantic .invalid)
-  reads.room limits bound next now retained
-  let some handle := drawn.find? fun handle => !reads.cursors.any (·.handle == handle) |
-    return none
-  let reads ← reads.install limits bound next now retained handle
-  return some ({ cell with reads }, cursorPageValue bound position selected.items (some handle))
-
 /-- A chosen page's last holds of the lock: nothing is drawn for a page that finds no room, nothing
-under the lock. The hold that answers decides over all that was drawn; what it does not use, another
-reader having taken the room for example, is thrown away. -/
-private def place (engine : Engine) (continued : Option String) (bound : BoundCollection)
-    (position : Nat) (selected : Page) (retained : Nat) : IO (Except RuntimeError Value) := do
-  let mut drawn := []
-  for _ in [0:9] do
+under the lock. The hold that answers decides over all that was `drawn`; what it does not use,
+another reader having taken the room for example, is thrown away. -/
+private partial def place (engine : Engine) (continued : Option String) (bound : BoundCollection)
+    (position : Nat) (selected : Page) (drawn : List String := []) :
+    IO (Except RuntimeError Value) := do
+  let placed ← engine.cell.atomically do
     let now ← engine.outside.monotonic
-    let placed ← engine.cell.atomically do
-      modify fun cell => { cell with reads := cell.reads.at now }
-      match (← get).place engine.settings.limits continued bound position selected retained now
-        drawn with
-      | .error error => return some (.error error)
-      | .ok none => return none
-      | .ok (some (cell, value)) => set cell; return some (.ok value)
-    if let some placed := placed then return placed
-    if drawn.length < 8 then
-      let some handle ← engine.candidate | return .error (.semantic .entropyUnavailable)
-      drawn := drawn ++ [handle]
-  return .error (.semantic .collisionExhausted)
+    let cell ← get
+    let reads := cell.reads.at now
+    set { cell with reads }
+    if cell.closing then return some (.error .closed)
+    match reads.place engine.settings.limits continued bound position selected now drawn with
+    | .error error => return some (.error error)
+    | .ok none => return none
+    | .ok (some (reads, value)) => set { cell with reads }; return some (.ok value)
+  if let some placed := placed then return placed
+  let some handle ← engine.candidate | return .error (.semantic .entropyUnavailable)
+  engine.place continued bound position selected (drawn ++ [handle])
 
-/-- The first page of a collection over the newest root. `position` = where a collection without
-cursors is read from (`changes` has its own filter for that); `owner` = the stored members of a
-match collection. -/
+/-- The first page of a collection over the newest root (`position`, `owner`:
+`PageQuery.unfit`). -/
 def page (engine : Engine) (query : Query) (position : Nat := 0) (owner : Option BlobRef := none) :
     IO (Except RuntimeError Value) := do
-  let limits := engine.settings.limits
-  let purpose := purposeOfCollection query.collection
-  let misplaced := position ≠ 0 && (purpose.isSome || query.collection == "changes") ||
-    owner.isSome && !["other_matches", "key_matches"].contains query.collection
-  let some purpose := purpose |
-    let read ← engine.withView fun pin =>
-      if misplaced then .error (.semantic .invalid) else
-      (firstPageTrace limits {} pin pin.root.data query.caller query.collection query.filter owner
-        position query.limit query.budget 0 []).map (·.2.1) |>.mapError PageFailure.error
-    return read.bind id
+  if (purposeOfCollection query.collection).isNone then
+    return (← engine.withView (·.list sha256 query position owner)).bind id
   match ← engine.view with
   | .error error => return .error error
   | .ok pin => engine.inside (some pin.id) do
-    let chosen : Except RuntimeError (BoundCollection × Page × Nat) ← compute fun _ => do
-      if misplaced then throw (.semantic .invalid)
-      let items ← readCollection pin.root pin.root.data query.caller query.collection query.filter
-        owner
-      let bound := pin.bound query.caller purpose query.filter items 1
-      let selected ← bound.page 0 query.limit query.budget
-      return (bound, selected, if selected.next.isSome then bound.retained else 0)
-    match chosen with
+    match ← compute fun _ => pin.first sha256 query position owner with
     | .error error => return .error error
-    | .ok (bound, selected, retained) => engine.place none bound 0 selected retained
+    | .ok (bound, selected) => engine.place none bound 0 selected
 
 /-- The page `cursor` stands for, over the root its first page was read from. -/
 def continuePage (engine : Engine) (cursor : String) (query : Query) :
@@ -558,16 +523,13 @@ def continuePage (engine : Engine) (cursor : String) (query : Query) :
   match found with
   | .error error => return .error error
   | .ok (bound, position) => engine.inside none do
-    let chosen ← compute fun _ => do
-      let selected ← bound.page position query.limit query.budget
-      return (selected, if selected.next.isSome then bound.retained else 0)
-    match chosen with
+    match ← compute fun _ => bound.page sha256 position query.limit query.budget with
     | .error error => return .error error
-    | .ok (selected, retained) =>
+    | .ok selected =>
       -- With nothing behind it the page stood at the first hold.
       if selected.next.isNone then
         return .ok (cursorPageValue bound position selected.items none)
-      engine.place (some cursor) bound position selected retained
+      engine.place (some cursor) bound position selected
 
 structure Health where
   generation : Nat

@@ -525,14 +525,15 @@ theorem local_le (k : Kind) (p : Value) (n : Nat) (hd : Denotes (payloadSchema k
           .record (recordFields (payloadSchema .historyNode)) := rfl
       rw [hrec] at hd
       have hlook : lookupField "children" (recordFields (payloadSchema .historyNode)) =
-          some (true, .array 1 1024 edgeSchema) := rfl
+          some (true, .array 1 128 edgeSchema) := rfl
       obtain ⟨hhi, _, hsum, hmin⟩ := counted hlook hd (by rfl)
       have hk := count_le_min hhi (show (arrayAt (.obj ms) "children").length *
         (minValid edgeSchema + 1) ≤ n by omega)
-      simp only [payloadLocalCharge, localBound, childrenLocalCharge, lookups, le_def,
-        add_objects, add_others, add_bytes, times_objects, times_others, times_bytes,
-        cell_objects, cell_others, cell_bytes, box1_objects, box1_others, box1_bytes,
-        closure_objects, closure_others, closure_bytes]
+      simp only [payloadLocalCharge, localBound, childrenLocalCharge, packingLocalCharge, powCharge,
+        lookups, le_def, add_objects, add_others, add_bytes, times_objects, times_others,
+        times_bytes, cell_objects, cell_others, cell_bytes, box1_objects, box1_others,
+        box1_bytes, closure_objects, closure_others, closure_bytes, heap_objects, heap_others,
+        heap_bytes]
       omega
     | _ => exact absurd hd (fun h => h)
   case evidence =>
@@ -624,5 +625,3 @@ theorem readCharge_le (hdec : ∀ b : ByteArray, decodeCharge b ≤ decodeRate.a
     · exact empty_le _
 
 end FvapiProof.Store.CostRead
-
-

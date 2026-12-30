@@ -6,7 +6,9 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats
 
-theorem replaceLastInvariant (shape : Sha256Output32) (caller : String)
+variable {hash : Fvapi.Store.Hash}
+
+theorem replaceLastInvariant (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller))
     (reference : Fvapi.Store.RecordRef .historyNode) (stream : Fvapi.Store.Stream)
     (range : Fvapi.Store.Range) (level blocks : Nat) (prior : List Fvapi.Store.Directory)
@@ -17,7 +19,7 @@ theorem replaceLastInvariant (shape : Sha256Output32) (caller : String)
     (countBound : range.count + block.range.count ≤ Fvapi.Store.maxNumber)
     (childInvariant : AppendNodeInvariant last block childNext none) :
     AppendNodeInvariant (.branch reference stream range level blocks (prior ++ [last])) block
-      (Fvapi.Store.branch caller stream level (prior ++ [childNext])) none := by
+      (Fvapi.Store.branch caller hash stream level (prior ++ [childNext])) none := by
   obtain ⟨nextValid, nextLevel, nextStream, nextFlatten, nextBlocks, nextFirst, nextLast,
     nextCount, lastRoom, shared⟩ := childInvariant
   cases valid with
@@ -78,7 +80,7 @@ theorem replaceLastInvariant (shape : Sha256Output32) (caller : String)
       omega
     have newPacked : Fvapi.Store.PackedChildren (prior ++ [childNext]) := by
       simpa only [Fvapi.Store.PackedChildren, List.dropLast_concat] using priorFull
-    let proposed := Fvapi.Store.branch caller stream level (prior ++ [childNext])
+    let proposed := Fvapi.Store.branch caller hash stream level (prior ++ [childNext])
     have proposedValid : proposed.Valid := branchValid shape caller callerValid stream streamValid
       _ level _ levelPositive levelBound (by simp)
       (by simpa only [List.length_append, List.length_singleton] using width)

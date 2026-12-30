@@ -43,11 +43,11 @@ def relock(path, profile):
     path.write_text(json.dumps(profile, ensure_ascii=False) + "\n")
 
 
-def replay(case, axioms, extra_env=None, relative=False):
+def replay(case, axioms, extra_env=None, relative=False, before=()):
     env = dict(os.environ, U2_TEST_TRACE=str(case / "trace.jsonl"))
     env.update(extra_env or {})
     path = lambda name: name if relative else str(case / name)
-    result = command([str(BINARY), "dev", "replay", "--package", path("package"),
+    result = command([*before, str(BINARY), "dev", "replay", "--package", path("package"),
                       "--inventory", path("package/verify/claims.json"), "--profile",
                       path("profile.json"), "--expected-source", path("expected-source"),
                       "--axioms", ",".join(axioms), "--json"], env=env,
@@ -335,6 +335,104 @@ def decline_cut(root):
     return 8
 
 
+SAY = """import resource, sys
+out, err, code, *_ = sys.argv[1:]
+if code == "stack":
+    code = resource.getrlimit(resource.RLIMIT_STACK)[0] != resource.RLIM_INFINITY
+sys.stdout.write(out)
+sys.stderr.write(err)
+sys.exit(int(code))
+"""
+
+
+def limits(root):
+    """U2 "Limits by kernel" L1-L5: the shipped profile's stack, exit codes + patterns over kernels
+    that say what the real ones say (Lean 4.35.0's binaries): a limit is a crash in either stream, a
+    decline is read off the first line of stderr, a stack is unlimited where the machine lets it."""
+    axioms = ["propext", "Classical.choice", "Quot.sound"]
+    shipped = {k["name"]: k for k in json.loads((ROOT / "verify/profile.json").read_text())["kernels"]}
+    reject = "Lean default kernel rejects the solution: while replaying declaration 'x':\n(kernel) "
+    fuel = "resource limit: fuel exhausted: level comparison [at def d"
+    axiom = "[at axiom x, fold position 11] (--verified) t=0.1s\n"
+    leche, ron = "con-leche: not implemented yet: ", "con-ron: declined: "
+    yes = ("", "", 0, "accept")
+    runs = {
+        "limits": ({
+            "leanchecker": (reject + "deterministic timeout\n", "", 1, "crash"),
+            "leanchecker-paranoid": (reject + "the kernel refused a `Nat` numeral because its size "
+                                     "exceeds the maximum\n", "", 1, "crash"),
+            "lean4lean": ("", "uncaught exception: at PUnit: (kernel) deep recursion: "
+                          "ElimNestedInductive.run.loop\n", 1, "crash"),
+            "nanoda": ("", "", "stack", "accept"),
+            "con-leche": ("", "INTERNAL PANIC: out of memory\n", 1, "crash"),
+            "con-ron": ("", ron + "non-standard axiom " + axiom, 2, "decline")},
+                   {"kernel_crashed", "insufficient_independent_kernels"}),
+        "refusals": ({
+            "leanchecker": ("(kernel) deterministic timeout", "INTERNAL PANIC: ", 0, "accept"),
+            "leanchecker-paranoid": (reject + "declaration type mismatch\n", "", 1, "reject"),
+            "lean4lean": ("", "uncaught exception: at x: (kernel) declaration type mismatch\n", 1,
+                          "reject"),
+            "nanoda": yes,
+            # A name of the export that holds a line feed forges a second line, never the first.
+            "con-leche": ("", leche + fuel + "\n" + leche + "non-standard axiom (x) " + axiom, 2, "crash"),
+            "con-ron": ("", ron + fuel + "\n" + ron + "non-standard axiom " + axiom, 2, "crash")},
+                     {"kernel_rejected", "kernel_crashed", "unnamed_unsupported"}),
+        "streams": ({
+            "leanchecker": yes, "leanchecker-paranoid": yes, "lean4lean": yes, "nanoda": yes,
+            "con-leche": ("INTERNAL PANIC: x", leche + "non-standard axiom (x) " + axiom, 2, "crash"),
+            "con-ron": (ron + "non-standard axiom " + axiom, "", 2, "crash")},
+                    {"kernel_crashed", "unnamed_unsupported"}),
+        "names": ({
+            "leanchecker": yes, "leanchecker-paranoid": yes, "lean4lean": yes, "nanoda": yes,
+            "con-leche": ("", leche + "non-standard axiom (a) [at axiom b\nc) [at axiom a) [at axiom b\nc, "
+                          "fold position 11]\n", 2, "decline"),
+            "con-ron": ("", ron + "non-standard axiom [at axiom a) [at axiom b\nc, fold position 11]\n", 2,
+                        "decline")}, set())}
+    count = 0
+    for label, (kernels_now, causes) in runs.items():
+        case, profile_path, profile = own_case(root, "limits-" + label)
+        say = case / "bin/say"
+        say.write_text(f"#!{sys.executable} -I\n" + SAY)
+        say.chmod(0o755)
+        digest = hashlib.sha256(say.read_bytes()).hexdigest()
+        for kernel in profile["kernels"]:
+            own = shipped[kernel["name"]]
+            out, err, code, _ = kernels_now[kernel["name"]]
+            for name in ("config_template", "libraries", "decline_pattern", "crash_pattern", "stack"):
+                kernel.pop(name, None)
+            kernel.update({name: own[name] for name in ("status_map", "decline_pattern", "crash_pattern",
+                                                        "stack") if name in own},
+                          executable=str(say), sha256=digest, args=[out, err, str(code), "{export}"],
+                          env={"PATH": os.environ["PATH"]})
+        relock(profile_path, profile)
+        soft = ("prlimit", "--stack=8388608:unlimited", "--")
+        rc, record = replay(case, axioms, before=soft)
+        rows = kernels(record)
+        status = {name: row.get("status") for name, row in rows.items()}
+        require(status == {name: run[3] for name, run in kernels_now.items()}, f"{label}: statuses {status}")
+        require(set(record.get("causes", [])) == causes, f"{label}: causes {record.get('causes')}")
+        require((rc, record.get("verdict")) == ((0, "pass") if not causes else (1, "fail")),
+                f"{label}: verdict {rc} {record.get('verdict')}")
+        require(all(row.get("feature") == "non-standard axiom" for row in rows.values()
+                    if row.get("status") == "decline"), f"{label}: a decline names its feature")
+        count += 1
+        if label == "limits":
+            # The machine does not let the stack grow: no run of this kernel, + why.
+            rc, record = replay(case, axioms, before=("prlimit", "--stack=8388608:8388608", "--"))
+            ran = {r.get("name") for r in record.get("kernels", [])}
+            require(rc == 1 and ran == set(kernels_now) - {"nanoda"} and
+                    "kernel_missing" in record.get("causes", []), f"hard stack limit: {ran} {record.get('causes')}")
+            require(any("STACK" in d for d in record.get("diagnostics", [])), "hard stack limit: prlimit's words")
+            for kernel in profile["kernels"]:
+                kernel.pop("stack", None)
+            relock(profile_path, profile)
+            rc, record = replay(case, axioms, before=soft)
+            require(kernels(record)["nanoda"].get("rc") == 1, "no stack member: the caller's soft limit")
+            count += 2
+    print("replay-limits: limits in both streams, forged + shifted lines, hostile names, stack")
+    return count
+
+
 def relative_paths(root):
     case = root / "P3-R01-valid"
     axioms = ["propext", "Classical.choice", "Quot.sound"]
@@ -491,7 +589,7 @@ def placeholders(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=("rc-json", "placeholders", "exit128", "relative", "pin-causes",
-                                         "decline-cut"))
+                                         "decline-cut", "limits"))
     parser.add_argument("--prebuilt", action="store_true")
     args = parser.parse_args()
     for tool in ("lake", "jq", "setsid"):
@@ -507,7 +605,7 @@ def main():
               "exit128": ("replay-exit128", exit128),
               "relative": ("replay-relative-paths", relative_paths),
               "pin-causes": ("replay-pin-causes", pin_causes),
-              "decline-cut": ("replay-decline-cut", decline_cut)}
+              "decline-cut": ("replay-decline-cut", decline_cut), "limits": ("replay-limits", limits)}
     suite, run = suites[args.case]
     with tempfile.TemporaryDirectory(prefix="bindings-", dir=ROOT / ".lake") as directory:
         root = Path(directory)

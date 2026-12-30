@@ -63,9 +63,6 @@ def liveImagesBy (img : Count → Inode → Count) (t : ModelTables.Core) (c : C
       (acc.1 + printSize (imageValue entry.1), acc.2.1 + 1, img acc.2.2 entry.1)) acc)
     (0, 0, c)
 
-abbrev liveImages (t : ModelTables.Core) (c : Count) : Nat × Nat × Count :=
-  liveImagesBy image t c
-
 /-- The live bindings array: (Σ item sizes, item count), in key order. -/
 def liveBindings (t : ModelTables.Core) : Nat × Nat :=
   t.names.foldl (fun acc parent names =>
@@ -90,9 +87,6 @@ def fileWindowBy (img : Count → Inode → Count) (c : Count) (inode : Nat)
   | some size => (objSize (members + memberSize "stable" size) 3, pending.2.2)
   | none => (objSize members 2, pending.2.2)
 
-abbrev fileWindow (c : Count) (inode : Nat) (slot : ModelTables.FileSlot) : Nat × Count :=
-  fileWindowBy image c inode slot
-
 /-- The file windows array: (Σ object sizes, count, the counts run by `img`), in key order. -/
 def fileWindowsBy (img : Count → Inode → Count) (t : ModelTables.Core) (c : Count) :
     Nat × Nat × Count :=
@@ -100,9 +94,6 @@ def fileWindowsBy (img : Count → Inode → Count) (t : ModelTables.Core) (c : 
     slots.foldl (fun acc slot =>
       let window := fileWindowBy img acc.2.2 inode slot.1
       (acc.1 + window.1, acc.2.1 + 1, window.2)) acc) (0, 0, c)
-
-abbrev fileWindows (t : ModelTables.Core) (c : Count) : Nat × Nat × Count :=
-  fileWindowsBy image t c
 
 /-- One directory version's bindings array size. -/
 def versionSize (directory : Nat) (names : ModelTables.NameMap) : Nat :=
@@ -169,9 +160,6 @@ def tallyBy (img : Count → Inode → Count) (machine : MachineOf ModelTables.T
   let events := machine.events.foldl (fun acc event => (acc.1 + printSize event, acc.2 + 1)) (0, 0)
   (observationSize machine.sequence counts events model (c.metadata, c.distinct), c)
 
-/-- The exact tally (every body read): the proofs' reference. -/
-def tally (machine : MachineOf ModelTables.Tables) : Nat × Count := tallyBy image machine
-
 /-- The decision is fixed by the bodies alone: the distinct raw bytes exceed the limit, or a
 1,025th distinct body. -/
 def over (limit : Nat) (c : Count) : Bool :=
@@ -188,20 +176,10 @@ shipped decision). A no-fit fixed by item widths alone still visits every row. -
 def tallyCut (machine : MachineOf ModelTables.Tables) : Nat × Count :=
   tallyBy (imageCut (min machine.byteLimit 16777216)) machine
 
-/-- The inline selection charge `(bytes, count)`: `bytes` = the frozen guard's printed observation
-+ distinct raw attachment bytes. -/
-def charge (machine : MachineOf ModelTables.Tables) : Nat × Nat :=
-  let measured := tally machine
-  (measured.1 + measured.2.data, measured.2.distinct)
-
 /-- The frozen inline guard on a tally: `true` = the observation fits inline. -/
 def fitsOf (byteLimit : Nat) (measured : Nat × Count) : Bool :=
   !(Decidable.decide (min byteLimit 16777216 < measured.1 + measured.2.data) ||
     Decidable.decide (1024 < measured.2.distinct))
-
-/-- The frozen inline guard on the counts: `true` = the observation fits inline. -/
-def fits (machine : MachineOf ModelTables.Tables) : Bool :=
-  fitsOf machine.byteLimit (tally machine)
 
 /-- The shipped guard: `fits` decided on the early-exit tally. -/
 def fitsCut (machine : MachineOf ModelTables.Tables) : Bool :=

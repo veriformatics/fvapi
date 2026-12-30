@@ -255,11 +255,17 @@ def bindAllocation (base : PureSurface) : PureSurface := {
 def Sha256Output32 : Prop :=
   ∀ bytes : ByteArray, bytes.size ≤ Fvapi.Store.maxNumber → (Fvapi.Hash.sha256 bytes).size = 32
 
+/-- The same residual for the function a store is given: over serialized bytes it answers a digest.
+Nothing else is assumed of it (not that two inputs differ). -/
+def HashShape (hash : Fvapi.Store.Hash) : Prop :=
+  ∀ bytes : Fvapi.Store.Bytes, bytes.size ≤ Fvapi.Store.maxNumber →
+    Fvapi.Store.Hex 64 (hash bytes).hex
+
 /-- The outer node caller is explicit; append claims validate it before native hashing. -/
 def bindHistory (caller : String) (base : PureSurface) : PureSurface := {
   base with
   appendDirectory := fun old added =>
-    ((Fvapi.Store.appendDirectory caller (FvapiSpec.StoreModel.fromHead old)
+    ((Fvapi.Store.appendDirectory caller Fvapi.Store.sha256 (FvapiSpec.StoreModel.fromHead old)
       (added.map FvapiSpec.StoreModel.fromBlock)).mapError FvapiSpec.StoreModel.toError).map
         FvapiSpec.StoreModel.toHead
   seek := fun directory position =>

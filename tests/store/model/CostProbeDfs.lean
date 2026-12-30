@@ -1,4 +1,4 @@
-import Fvapi.Store.CostBound
+import FvapiRef.Store.CostBound
 
 /-! E-A40 slice 2a probe (DFS seam): compiled allocation of `visitListFast` over staged blob
 closures (fan-out past each map `expand`, duplicates = cache hits, a missing blob, an invalid

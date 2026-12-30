@@ -29,17 +29,17 @@ theorem historyAppendExact (shape : Sha256Output32) (caller : String)
       simpa only [headSpecRoundTrip, specAdded] using relation
     obtain ⟨fit, blocksBound, countBound⟩ := fitOfRelation _ _ _ nativeRelation
     obtain ⟨actual, run, actualRelation, -, -⟩ :=
-      appendDirectoryFits shape caller callerValid (fromHead old) (added.map fromBlock) nativeValid
-        fit (by simpa using blocksBound) countBound
+      appendDirectoryFits (sha256Shape shape) caller callerValid (fromHead old)
+        (added.map fromBlock) nativeValid fit (by simpa using blocksBound) countBound
     refine ⟨toHead actual, ?_, toSpec actual actualRelation⟩
-    change ((Fvapi.Store.appendDirectory caller (fromHead old) (added.map fromBlock)).mapError
-      toError).map toHead = _
+    change ((Fvapi.Store.appendDirectory caller Fvapi.Store.sha256 (fromHead old)
+      (added.map fromBlock)).mapError toError).map toHead = _
     rw [run]
     rfl
   · intro absent
-    change ((Fvapi.Store.appendDirectory caller (fromHead old) (added.map fromBlock)).mapError
-      toError).map toHead = _
-    rw [appendDirectoryRefuses shape caller callerValid _ _ nativeValid
+    change ((Fvapi.Store.appendDirectory caller Fvapi.Store.sha256 (fromHead old)
+      (added.map fromBlock)).mapError toError).map toHead = _
+    rw [appendDirectoryRefuses (sha256Shape shape) caller callerValid _ _ nativeValid
       (fun final relation => absent _ (toSpec final relation))]
     rfl
 

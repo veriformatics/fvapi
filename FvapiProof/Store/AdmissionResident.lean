@@ -6,11 +6,13 @@ set contains it; a head ticket's set is its root's selection, contained in the d
 drain runs over that same selection (no installation between its enqueue and the drain that starts
 with it: driver invariant, kept a premise). -/
 
-open private Fvapi.Store.DevBudget.valueBytes from Fvapi.Store.DevBudget
+
 
 namespace FvapiProof.Store.AdmissionResident
 
 open Fvapi.Json Fvapi.Store FvapiProof.Store.AdmissionWalk
+
+variable {hash : Fvapi.Store.Hash}
 
 theorem admissionResident_sub (queued : Bool) (selected : List ObjectKey)
     (R' : Std.HashSet ObjectKey)
@@ -29,13 +31,13 @@ most the sum of the admitted charges (`drain_charge_le` with `hres` discharged).
 theorem drain_charge_le_queue (selected : List ObjectKey) (D : ObjectObservations)
     (header : Value)
     (tickets : List (Bool × List ObjectKey × ObjectObservations × Value × Value × Nat))
-    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes (DevBudget.admissionResident t.1 t.2.1)
+    (hadm : ∀ t ∈ tickets, DevBudget.admissionBytes hash (DevBudget.admissionResident t.1 t.2.1)
       t.2.2.1 ⟨t.2.2.2.1, []⟩ t.2.2.2.2.1 = some t.2.2.2.2.2)
     (hagree : ∀ t ∈ tickets, Agree D t.2.2.1)
     (hhead : ∀ t ∈ tickets, t.1 = false → t.2.1 = selected)
     (hheader : Fvapi.Store.DevBudget.valueBytes header ≤
       (tickets.map fun t => Fvapi.Store.DevBudget.valueBytes t.2.2.2.1).sum) :
-    DevBudget.chargedBytes (Std.HashSet.ofList selected) D ⟨header, []⟩
+    DevBudget.chargedBytes hash (Std.HashSet.ofList selected) D ⟨header, []⟩
         (tickets.map fun t => t.2.2.2.2.1) ≤ (tickets.map fun t => t.2.2.2.2.2).sum := by
   have h := drain_charge_le (Std.HashSet.ofList selected) D header
     (tickets.map fun t => (DevBudget.admissionResident t.1 t.2.1, t.2.2))

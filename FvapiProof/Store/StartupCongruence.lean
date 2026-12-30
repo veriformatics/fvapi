@@ -164,15 +164,17 @@ theorem replay_entries {before : State} {events : List Event} {final : State}
       exact kept
     | exhausted _ _ _ => exact admitted
 
-theorem entry_admission_root {s : State} (valid : s.Valid) (replayed : ReplayAuthority s)
+theorem replay_admitted {s : State} (replayed : ReplayAuthority s) : EntriesAdmitted s := by
+  obtain ⟨genesis, ⟨_, genesisAt, _⟩, replay⟩ := replayed
+  refine replay_entries replay ?_
+  intro entry inside
+  rw [genesisAt] at inside
+  simp at inside
+
+theorem entry_admission_root {s : State} (valid : s.Valid) (admitted : EntriesAdmitted s)
     {entry : Entry} (member : entry ∈ s.entries) :
     LogicalRef.admission entry.identity ∈ s.authority.flatMap Event.roots := by
-  obtain ⟨genesis, ⟨_, genesisAt, _⟩, replay⟩ := replayed
-  have start : EntriesAdmitted genesis := by
-    intro entry inside
-    rw [genesisAt] at inside
-    simp at inside
-  obtain ⟨receipt, found⟩ := replay_entries replay start entry member
+  obtain ⟨receipt, found⟩ := admitted entry member
   exact logical_root valid (by
     simp only [logicalRefs, List.mem_append, List.mem_map]
     exact Or.inl (Or.inl (Or.inr ⟨_, found, rfl⟩)))
@@ -205,8 +207,8 @@ theorem resolved_request_root {s : State} (valid : s.Valid) :
       exact ih previousIn (by omega) x (by rw [previousResolved]; exact resolvedAt)
 
 
-theorem meaning_congr {s : State} {A B : AddressMap} {w : World} {logical : LogicalRef}
-    {ref : AnyRecordRef} {p : Value} (valid : s.Valid) (replayed : ReplayAuthority s)
+theorem meaning_congr_admitted {s : State} {A B : AddressMap} {w : World} {logical : LogicalRef}
+    {ref : AnyRecordRef} {p : Value} (valid : s.Valid) (admitted : EntriesAdmitted s)
     (agree : Agree A B (s.authority.flatMap Event.roots))
     (member : logical ∈ s.authority.flatMap Event.roots) (meaning : Meaning s A w logical ref p) :
     Meaning s B w logical ref p := by
@@ -216,7 +218,7 @@ theorem meaning_congr {s : State} {A B : AddressMap} {w : World} {logical : Logi
   | entry id =>
     obtain ⟨kind, entry, entryIn, identity, payloadAt, admission⟩ := facts
     refine ⟨kind, entry, entryIn, identity, payloadAt, ?_⟩
-    rw [admission, agree _ (identity ▸ entry_admission_root valid replayed entryIn)]
+    rw [admission, agree _ (identity ▸ entry_admission_root valid admitted entryIn)]
   | origin caller id =>
     obtain ⟨kind, origin, originIn, sameCaller, sameId, payloadAt⟩ := facts
     exact ⟨kind, origin, originIn, sameCaller, sameId,
@@ -238,12 +240,19 @@ theorem meaning_congr {s : State} {A B : AddressMap} {w : World} {logical : Logi
   | delivery operation => exact facts
   | descriptor original => exact facts
 
+theorem meaning_congr {s : State} {A B : AddressMap} {w : World} {logical : LogicalRef}
+    {ref : AnyRecordRef} {p : Value} (valid : s.Valid) (replayed : ReplayAuthority s)
+    (agree : Agree A B (s.authority.flatMap Event.roots))
+    (member : logical ∈ s.authority.flatMap Event.roots) (meaning : Meaning s A w logical ref p) :
+    Meaning s B w logical ref p :=
+  meaning_congr_admitted valid (replay_admitted replayed) agree member meaning
+
 theorem delivery_congr {s : State} {A B : AddressMap}
     (agree : Agree A B (s.authority.flatMap Event.roots)) (exact : DeliveryEventExact s A) :
     DeliveryEventExact s B := by
   intro event inside delivery deliveryIn rooted
-  obtain ⟨audits, answers⟩ := exact event inside delivery deliveryIn rooted
-  refine ⟨fun audit auditIn auditRoot => ?_, fun answer answerIn answerRoot => ?_⟩
+  obtain ⟨named, audits, answers⟩ := exact event inside delivery deliveryIn rooted
+  refine ⟨named, fun audit auditIn auditRoot => ?_, fun answer answerIn answerRoot => ?_⟩
   · rw [← agree _ (root_of_event inside auditRoot)]
     exact audits audit auditIn auditRoot
   · rw [← agree _ (root_of_event inside answerRoot)]

@@ -1,6 +1,8 @@
-import Fvapi.Store.CostCompose
+import FvapiRef.Store.CostCompose
 import Fvapi.Store.Apply
 import Fvapi.Store.Seal
+import FvapiRef.Store.Apply
+import FvapiRef.Store.Seal
 
 /-! E-A40 slice 2b probe: a FIFO prefix of request tickets (created / replay / mismatch / caller
 reference, cycled) over the 1,024-replay basis, every intermediate state kept alive (shared, as

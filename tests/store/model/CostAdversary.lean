@@ -1,4 +1,4 @@
-import Fvapi.Store.CostBound
+import FvapiRef.Store.CostBound
 
 /-! E-A40 slice 2a, model-only: the record read charge (`readObjectCharge`) on adversarial
 record bytes of ≈ 64 KiB, per stored byte — the floor any bound that sees only an object's declared

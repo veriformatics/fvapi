@@ -3,7 +3,7 @@ import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.Apply
 
 open private Fvapi.Store.missing Fvapi.Store.conflicts Fvapi.Store.mismatchedIntent
-  from Fvapi.Store.Apply
+  from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

@@ -1,4 +1,5 @@
 import Fvapi.Store.A3Overlay
+import FvapiRef.Store.Commands
 
 /-! SW-A5 thin seam (`docs/contracts/U4A-storewalk.md` `| SW-A5 |`: "small thin malformed groups and
 MAX are separate evidence"): the shipped twin `basisInvalidA5` over startup's index

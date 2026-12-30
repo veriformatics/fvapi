@@ -1,7 +1,8 @@
 import FvapiProof.Store.SurfacePrivate
 import Fvapi.Store.Apply
+import FvapiRef.Store.Apply
 
-open private Fvapi.Store.checkedBatch Fvapi.Store.finalizeBatch from Fvapi.Store.Apply
+open private Fvapi.Store.checkedBatch Fvapi.Store.finalizeBatch from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

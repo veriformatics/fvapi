@@ -4,7 +4,7 @@ import FvapiProof.Store.N4Spine
 import FvapiProof.Store.SurfacePrivate
 
 open private Fvapi.Store.nodeRef Fvapi.Store.leaf Fvapi.Store.branch Fvapi.Store.summary
-  Fvapi.Store.appendNode Fvapi.Store.appendBlock Fvapi.Store.groups1024 Fvapi.Store.buildLevels
+  Fvapi.Store.appendNode Fvapi.Store.appendBlock Fvapi.Store.nodeGroups Fvapi.Store.buildLevels
   Fvapi.Store.guardBlocks Fvapi.Store.blockFits from Fvapi.Store.History
 open private FvapiProof.Store.History.expectedBlockKind from FvapiProof.Store.AppendTop
 
@@ -16,13 +16,15 @@ namespace FvapiProof.Store.K2Directory
 
 open Fvapi.Store
 
+variable {hash : Fvapi.Store.Hash}
+
 /-- A directory every node of which the smart constructors built (refs + summaries = content's). -/
-inductive Canonical (caller : String) : Directory → Prop
+inductive Canonical (hash : Hash) (caller : String) : Directory → Prop
   | leaf (stream : Stream) (blocks : List Block) :
-      Canonical caller (Fvapi.Store.leaf caller stream blocks)
+      Canonical hash caller (Fvapi.Store.leaf caller hash stream blocks)
   | branch (stream : Stream) (level : Nat) (children : List Directory) :
-      (∀ child ∈ children, Canonical caller child) →
-      Canonical caller (Fvapi.Store.branch caller stream level children)
+      (∀ child ∈ children, Canonical hash caller child) →
+      Canonical hash caller (Fvapi.Store.branch caller hash stream level children)
 
 theorem branch_level_pos {ref : RecordRef .historyNode} {stream : Stream} {range : Range}
     {level blocks : Nat} {children : List Directory}
@@ -147,8 +149,8 @@ theorem children_unique {level : Nat} :
 
 /-- Two canonical valid directories of one stream, level and flattened block list are equal. -/
 theorem canonical_unique {caller : String} {first : Directory}
-    (canonical : Canonical caller first) :
-    ∀ {second : Directory}, Canonical caller second → first.Valid → second.Valid →
+    (canonical : Canonical hash caller first) :
+    ∀ {second : Directory}, Canonical hash caller second → first.Valid → second.Valid →
       first.stream = second.stream → first.level = second.level →
       first.flatten = second.flatten → first = second := by
   induction canonical with
@@ -197,8 +199,9 @@ open FvapiProof.Store.N4Spine in
 theorem appendNode_canonical {caller : String} :
     ∀ (fuel : Nat) (old : Directory) (block : Block) (next : Directory)
       (sibling : Option Directory),
-      Canonical caller old → Fvapi.Store.appendNode caller fuel old block = .ok (next, sibling) →
-        Canonical caller next ∧ ∀ added ∈ sibling, Canonical caller added
+      Canonical hash caller old → Fvapi.Store.appendNode caller hash fuel old block = .ok
+        (next, sibling) →
+        Canonical hash caller next ∧ ∀ added ∈ sibling, Canonical hash caller added
   | 0, _, _, _, _, _, ran => by
     simp [Fvapi.Store.appendNode] at ran
   | fuel + 1, .leaf ref stream summary blocks, block, next, sibling, canonical, ran => by
@@ -215,7 +218,7 @@ theorem appendNode_canonical {caller : String} :
       exact .leaf _ _
   | fuel + 1, .branch ref stream summary level blocks children, block, next, sibling, canonical,
       ran => by
-    have kids : ∀ c ∈ children, Canonical caller c := by
+    have kids : ∀ c ∈ children, Canonical hash caller c := by
       cases canonical with
       | branch _ _ _ kids => exact kids
     simp only [Fvapi.Store.appendNode] at ran
@@ -265,9 +268,9 @@ theorem appendNode_canonical {caller : String} :
 
 open FvapiProof.Store.N4Spine in
 theorem appendBlock_canonical {caller : String} {head next : Head} {block : Block}
-    (ran : Fvapi.Store.appendBlock caller head block = .ok next)
-    (canonical : ∀ root ∈ head.root, Canonical caller root) :
-    ∀ root ∈ next.root, Canonical caller root := by
+    (ran : Fvapi.Store.appendBlock caller hash head block = .ok next)
+    (canonical : ∀ root ∈ head.root, Canonical hash caller root) :
+    ∀ root ∈ next.root, Canonical hash caller root := by
   obtain ⟨root, rootAt, shape⟩ := appendBlock_shape ran
   intro other member
   rw [rootAt, Option.mem_def, Option.some.injEq] at member
@@ -275,9 +278,9 @@ theorem appendBlock_canonical {caller : String} {head next : Head} {block : Bloc
   rcases shape with ⟨-, rfl⟩ | ⟨old, first, sibling, oldAt, nodeAt, ⟨rfl, rfl⟩ |
     ⟨added, rfl, -, rfl⟩⟩
   · exact .leaf _ _
-  · exact (appendNode_canonical 6 old block root none (canonical old (by simp [oldAt]))
+  · exact (appendNode_canonical 8 old block root none (canonical old (by simp [oldAt]))
       nodeAt).1
-  · obtain ⟨firstOk, addedOk⟩ := appendNode_canonical 6 old block first (some added)
+  · obtain ⟨firstOk, addedOk⟩ := appendNode_canonical 8 old block first (some added)
       (canonical old (by simp [oldAt])) nodeAt
     exact .branch _ _ _ fun c inside => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
@@ -286,9 +289,9 @@ theorem appendBlock_canonical {caller : String} {head next : Head} {block : Bloc
       · exact addedOk _ rfl
 
 theorem appendDirectory_canonical {caller : String} :
-    ∀ (blocks : List Block) (head next : Head), (∀ root ∈ head.root, Canonical caller root) →
-      Fvapi.Store.appendDirectory caller head blocks = .ok next →
-      ∀ root ∈ next.root, Canonical caller root
+    ∀ (blocks : List Block) (head next : Head), (∀ root ∈ head.root, Canonical hash caller root) →
+      Fvapi.Store.appendDirectory caller hash head blocks = .ok next →
+      ∀ root ∈ next.root, Canonical hash caller root
   | [], head, next, canonical, ran => by
     simp only [Fvapi.Store.appendDirectory, List.foldlM_nil, pure, Except.pure,
       Except.ok.injEq] at ran
@@ -296,13 +299,13 @@ theorem appendDirectory_canonical {caller : String} :
     exact canonical
   | block :: rest, head, next, canonical, ran => by
     simp only [Fvapi.Store.appendDirectory, List.foldlM_cons] at ran
-    cases step : Fvapi.Store.appendBlock caller head block with
+    cases step : Fvapi.Store.appendBlock caller hash head block with
     | error e => rw [step] at ran; cases ran
     | ok middle =>
       rw [step] at ran
       exact appendDirectory_canonical rest middle next (appendBlock_canonical step canonical) ran
 
-/-! The bottom-up build: groups of 1,024 concatenate back, each nonempty, every non-last group
+/-! The bottom-up build: groups of 128 concatenate back, each nonempty, every non-last group
 full. -/
 
 section Groups
@@ -314,42 +317,42 @@ theorem length_pos_of_nonempty {xs : List α} (nonempty : xs ≠ []) : 0 < xs.le
   | cons => simp
 
 theorem groups_flatten : ∀ (fuel : Nat) (xs : List α), xs.length ≤ fuel →
-    (Fvapi.Store.groups1024 fuel xs).flatten = xs
-  | 0, [], _ => by simp [Fvapi.Store.groups1024]
+    (Fvapi.Store.nodeGroups fuel xs).flatten = xs
+  | 0, [], _ => by simp [Fvapi.Store.nodeGroups]
   | 0, _ :: _, bound => by simp at bound
-  | _ + 1, [], _ => by simp [Fvapi.Store.groups1024]
+  | _ + 1, [], _ => by simp [Fvapi.Store.nodeGroups]
   | fuel + 1, x :: xs, bound => by
-    simp only [Fvapi.Store.groups1024, List.flatten_cons]
-    rw [groups_flatten fuel ((x :: xs).drop 1024) (by simp at bound ⊢; omega)]
+    simp only [Fvapi.Store.nodeGroups, List.flatten_cons]
+    rw [groups_flatten fuel ((x :: xs).drop 128) (by simp at bound ⊢; omega)]
     exact List.take_append_drop _ _
 
-theorem groups_member : ∀ (fuel : Nat) (xs : List α), ∀ g ∈ Fvapi.Store.groups1024 fuel xs,
-    g ≠ [] ∧ g.length ≤ 1024
-  | 0, _, _, member => by simp [Fvapi.Store.groups1024] at member
-  | _ + 1, [], _, member => by simp [Fvapi.Store.groups1024] at member
+theorem groups_member : ∀ (fuel : Nat) (xs : List α), ∀ g ∈ Fvapi.Store.nodeGroups fuel xs,
+    g ≠ [] ∧ g.length ≤ 128
+  | 0, _, _, member => by simp [Fvapi.Store.nodeGroups] at member
+  | _ + 1, [], _, member => by simp [Fvapi.Store.nodeGroups] at member
   | fuel + 1, x :: xs, g, member => by
-    simp only [Fvapi.Store.groups1024, List.mem_cons] at member
+    simp only [Fvapi.Store.nodeGroups, List.mem_cons] at member
     rcases member with rfl | inner
     · exact ⟨by simp, List.length_take_le _ _⟩
     · exact groups_member fuel _ g inner
 
 theorem groups_full : ∀ (fuel : Nat) (xs : List α), xs.length ≤ fuel →
-    ∀ g ∈ (Fvapi.Store.groups1024 fuel xs).dropLast, g.length = 1024
-  | 0, _, _, _, member => by simp [Fvapi.Store.groups1024] at member
-  | _ + 1, [], _, _, member => by simp [Fvapi.Store.groups1024] at member
+    ∀ g ∈ (Fvapi.Store.nodeGroups fuel xs).dropLast, g.length = 128
+  | 0, _, _, _, member => by simp [Fvapi.Store.nodeGroups] at member
+  | _ + 1, [], _, _, member => by simp [Fvapi.Store.nodeGroups] at member
   | fuel + 1, x :: xs, bound, g, member => by
-    simp only [Fvapi.Store.groups1024] at member
-    cases rest : Fvapi.Store.groups1024 fuel ((x :: xs).drop 1024) with
+    simp only [Fvapi.Store.nodeGroups] at member
+    cases rest : Fvapi.Store.nodeGroups fuel ((x :: xs).drop 128) with
     | nil => rw [rest] at member; simp at member
     | cons next others =>
       rw [rest, List.dropLast_cons_cons, List.mem_cons] at member
       rcases member with rfl | inner
-      · -- a later group exists ⇒ more than 1,024 values remained after this one
-        have flat := groups_flatten fuel ((x :: xs).drop 1024) (by simp at bound ⊢; omega)
+      · -- a later group exists ⇒ more than 128 values remained after this one
+        have flat := groups_flatten fuel ((x :: xs).drop 128) (by simp at bound ⊢; omega)
         rw [rest] at flat
-        have nonempty := (groups_member fuel ((x :: xs).drop 1024) next
+        have nonempty := (groups_member fuel ((x :: xs).drop 128) next
           (by rw [rest]; exact List.mem_cons_self ..)).1
-        have more : 0 < ((x :: xs).drop 1024).length := by
+        have more : 0 < ((x :: xs).drop 128).length := by
           rw [← flat]
           simp only [List.flatten_cons, List.length_append]
           have := length_pos_of_nonempty nonempty
@@ -357,32 +360,32 @@ theorem groups_full : ∀ (fuel : Nat) (xs : List α), xs.length ≤ fuel →
         simp only [List.length_drop] at more
         simp only [List.length_take]
         omega
-      · exact groups_full fuel ((x :: xs).drop 1024) (by simp at bound ⊢; omega) g
+      · exact groups_full fuel ((x :: xs).drop 128) (by simp at bound ⊢; omega) g
           (by rw [rest]; exact inner)
 
 theorem groups_nonempty : ∀ (fuel : Nat) (xs : List α), xs ≠ [] → 0 < fuel →
-    Fvapi.Store.groups1024 fuel xs ≠ []
+    Fvapi.Store.nodeGroups fuel xs ≠ []
   | 0, _, _, positive => absurd positive (by decide)
   | _ + 1, [], empty, _ => absurd rfl empty
-  | _ + 1, _ :: _, _, _ => by simp [Fvapi.Store.groups1024]
+  | _ + 1, _ :: _, _, _ => by simp [Fvapi.Store.nodeGroups]
 
-/-- One group exactly when the values fit one (≤ 1,024). -/
+/-- One group exactly when the values fit one (≤ 128). -/
 theorem groups_single (fuel : Nat) (xs : List α) (bound : xs.length ≤ fuel) (nonempty : xs ≠ [])
-    (fits : xs.length ≤ 1024) : Fvapi.Store.groups1024 fuel xs = [xs] := by
+    (fits : xs.length ≤ 128) : Fvapi.Store.nodeGroups fuel xs = [xs] := by
   cases fuel with
   | zero => simp at bound; subst bound; exact absurd rfl nonempty
   | succ fuel =>
     cases xs with
     | nil => exact absurd rfl nonempty
     | cons x rest =>
-      simp only [Fvapi.Store.groups1024, List.take_of_length_le fits, List.cons.injEq, true_and]
+      simp only [Fvapi.Store.nodeGroups, List.take_of_length_le fits, List.cons.injEq, true_and]
       rw [List.drop_of_length_le fits]
-      cases fuel <;> simp [Fvapi.Store.groups1024]
+      cases fuel <;> simp [Fvapi.Store.nodeGroups]
 
 end Groups
 
 /-! The bottom-up levels: each level's nodes are canonical + valid, packed (every non-last node
-full), their ranges consecutive; grouping by 1,024 preserves all of it one level up. -/
+full), their ranges consecutive; grouping by 128 preserves all of it one level up. -/
 
 section Build
 open FvapiProof.Store.History FvapiSpec.Store.Formats
@@ -410,10 +413,11 @@ theorem summary_count (ranges : List Range) :
 
 /-- A node list of one level: canonical, valid, of `stream` + level `h`, packed, its ranges
 consecutive from `c`. -/
-structure LevelOk (caller : String) (stream : Stream) (h c : Nat) (nodes : List Directory) :
+structure LevelOk (hash : Hash) (caller : String) (stream : Stream) (h c : Nat)
+    (nodes : List Directory) :
     Prop where
   nonempty : nodes ≠ []
-  node : ∀ x ∈ nodes, Canonical caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h
+  node : ∀ x ∈ nodes, Canonical hash caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h
   packed : PackedChildren nodes
   consecutive : Consecutive c (nodes.map Directory.range)
 
@@ -439,17 +443,17 @@ theorem sum_full {xs : List Directory} {bound : Nat}
     omega
 
 /-- Leaves over consecutive valid block groups: canonical, valid, ranges consecutive. -/
-theorem leaves_ok (shape : Sha256Output32) (caller : String)
+theorem leaves_ok (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) (stream : Stream)
     (streamValid : stream.Valid) : ∀ (c : Nat) (gs : List (List Block)),
-    (∀ g ∈ gs, g ≠ [] ∧ g.length ≤ 1024) →
+    (∀ g ∈ gs, g ≠ [] ∧ g.length ≤ 128) →
     Consecutive c (gs.flatten.map Block.range) →
     (∀ b ∈ gs.flatten, b.stream = stream ∧ b.range.Valid ∧ b.ref.Valid ∧
       b.ref.kind = FvapiProof.Store.History.expectedBlockKind stream) →
     c + ((gs.flatten.map Block.range).map Range.count).sum ≤ maxNumber →
-    (∀ x ∈ gs.map (Fvapi.Store.leaf caller stream),
-      Canonical caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = 0) ∧
-    Consecutive c ((gs.map (Fvapi.Store.leaf caller stream)).map Directory.range)
+    (∀ x ∈ gs.map (Fvapi.Store.leaf caller hash stream),
+      Canonical hash caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = 0) ∧
+    Consecutive c ((gs.map (Fvapi.Store.leaf caller hash stream)).map Directory.range)
   | _, [], _, _, _, _ => ⟨by simp, trivial⟩
   | c, g :: rest, shapes, chain, facts, bound => by
     simp only [List.flatten_cons, List.map_append, consecutiveAppend] at chain
@@ -490,26 +494,26 @@ theorem leaves_ok (shape : Sha256Output32) (caller : String)
         exact restOk.2
 
 /-- Branches over groups of one level's nodes: canonical, valid, ranges consecutive. -/
-theorem branches_ok (shape : Sha256Output32) (caller : String)
+theorem branches_ok (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) (stream : Stream)
-    (streamValid : stream.Valid) (h : Nat) (high : h + 1 ≤ 5) :
+    (streamValid : stream.Valid) (h : Nat) (high : h + 1 ≤ 7) :
     ∀ (c : Nat) (gs : List (List Directory)),
-    (∀ g ∈ gs, g ≠ [] ∧ g.length ≤ 1024) →
-    (∀ x ∈ gs.flatten, Canonical caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h) →
+    (∀ g ∈ gs, g ≠ [] ∧ g.length ≤ 128) →
+    (∀ x ∈ gs.flatten, Canonical hash caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h) →
     PackedChildren gs.flatten →
     Consecutive c (gs.flatten.map Directory.range) →
     c + ((gs.flatten.map Directory.range).map Range.count).sum ≤ maxNumber →
     (gs.flatten.map Directory.blocks).sum ≤ maxNumber →
-    (∀ x ∈ gs.map (Fvapi.Store.branch caller stream (h + 1)),
-      Canonical caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h + 1) ∧
-    Consecutive c ((gs.map (Fvapi.Store.branch caller stream (h + 1))).map Directory.range)
+    (∀ x ∈ gs.map (Fvapi.Store.branch caller hash stream (h + 1)),
+      Canonical hash caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h + 1) ∧
+    Consecutive c ((gs.map (Fvapi.Store.branch caller hash stream (h + 1))).map Directory.range)
   | _, [], _, _, _, _, _, _ => ⟨by simp, trivial⟩
   | c, g :: rest, shapes, nodes, packed, chain, bound, blocksBound => by
     simp only [List.flatten_cons, List.map_append, consecutiveAppend] at chain
     obtain ⟨head, tail⟩ := chain
     simp only [List.flatten_cons, List.map_append, List.sum_append] at bound blocksBound
     obtain ⟨nonempty, cap⟩ := shapes g (by simp)
-    have gNodes : ∀ x ∈ g, Canonical caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h :=
+    have gNodes : ∀ x ∈ g, Canonical hash caller x ∧ x.Valid ∧ x.stream = stream ∧ x.level = h :=
       fun x member => nodes x (by simp [member])
     have rangesNonempty : g.map Directory.range ≠ [] := by simpa using nonempty
     have rangesValid : ∀ r ∈ g.map Directory.range, r.Valid := by
@@ -596,8 +600,8 @@ theorem mem_dropLast_of_group {α : Type} : ∀ (gs : List (List α)), (∀ g �
       exact List.mem_append_right _ deeper
 
 theorem leaves_packed (caller : String) (stream : Stream) (blocks : List Block) :
-    PackedChildren ((Fvapi.Store.groups1024 blocks.length blocks).map
-      (Fvapi.Store.leaf caller stream)) := by
+    PackedChildren ((Fvapi.Store.nodeGroups blocks.length blocks).map
+      (Fvapi.Store.leaf caller hash stream)) := by
   intro x member
   rw [← List.map_dropLast] at member
   obtain ⟨g, inside, rfl⟩ := List.mem_map.mp member
@@ -606,8 +610,8 @@ theorem leaves_packed (caller : String) (stream : Stream) (blocks : List Block) 
 
 theorem branches_packed (caller : String) (stream : Stream) (h : Nat) (nodes : List Directory)
     (shape : ∀ x ∈ nodes, x.level = h) (packed : PackedChildren nodes) :
-    PackedChildren ((Fvapi.Store.groups1024 nodes.length nodes).map
-      (Fvapi.Store.branch caller stream (h + 1))) := by
+    PackedChildren ((Fvapi.Store.nodeGroups nodes.length nodes).map
+      (Fvapi.Store.branch caller hash stream (h + 1))) := by
   intro x member
   rw [← List.map_dropLast] at member
   obtain ⟨g, inside, rfl⟩ := List.mem_map.mp member
@@ -615,7 +619,7 @@ theorem branches_packed (caller : String) (stream : Stream) (h : Nat) (nodes : L
   have flat := groups_flatten nodes.length nodes (Nat.le_refl _)
   have each : ∀ y ∈ g, y.blocks = blockCapacity h := by
     intro y yIn
-    have nonLast := mem_dropLast_of_group (Fvapi.Store.groups1024 nodes.length nodes)
+    have nonLast := mem_dropLast_of_group (Fvapi.Store.nodeGroups nodes.length nodes)
       (fun k member => (groups_member nodes.length nodes k member).1) g inside y yIn
     rw [flat] at nonLast
     have := packed y nonLast
@@ -658,16 +662,16 @@ theorem block_counts {nodes : List Directory} (valid : ∀ x ∈ nodes, x.Valid)
     rw [FvapiProof.Store.History.flattenLength x (valid x (by simp)),
       ih fun y member => valid y (List.mem_cons_of_mem _ member)]
 
-theorem high_level {h n : Nat} (more : 1024 ^ (h + 1) < n) (bounded : n ≤ maxNumber) :
-    h + 1 ≤ 5 := by
+theorem high_level {h n : Nat} (more : 128 ^ (h + 1) < n) (bounded : n ≤ maxNumber) :
+    h + 1 ≤ 7 := by
   apply Classical.byContradiction
   intro deep
-  have six : 1024 ^ 6 ≤ 1024 ^ (h + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-  have big : maxNumber < 1024 ^ 6 := by decide
+  have six : 128 ^ 8 ≤ 128 ^ (h + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+  have big : maxNumber < 128 ^ 8 := by decide
   omega
 
 theorem leaves_flatten (caller : String) (stream : Stream) : ∀ (gs : List (List Block)),
-    (gs.map (Fvapi.Store.leaf caller stream)).flatMap Directory.flatten = gs.flatten
+    (gs.map (Fvapi.Store.leaf caller hash stream)).flatMap Directory.flatten = gs.flatten
   | [] => rfl
   | g :: rest => by
     simp only [List.map_cons, List.flatMap_cons, List.flatten_cons,
@@ -675,29 +679,29 @@ theorem leaves_flatten (caller : String) (stream : Stream) : ∀ (gs : List (Lis
 
 theorem branches_flatten (caller : String) (stream : Stream) (level : Nat) :
     ∀ (gs : List (List Directory)),
-    (gs.map (Fvapi.Store.branch caller stream level)).flatMap Directory.flatten =
+    (gs.map (Fvapi.Store.branch caller hash stream level)).flatMap Directory.flatten =
       gs.flatten.flatMap Directory.flatten
   | [] => rfl
   | g :: rest => by
     simp only [List.map_cons, List.flatMap_cons, List.flatten_cons, List.flatMap_append,
       branches_flatten caller stream level rest, Fvapi.Store.branch, Directory.flatten]
 
-/-- Each level up groups ≥ 2 nodes, until one root remains (6 levels cover `maxNumber`). -/
-theorem buildLevels_ok (shape : Sha256Output32) (caller : String)
+/-- Each level up groups ≥ 2 nodes, until one root remains (8 levels cover `maxNumber`). -/
+theorem buildLevels_ok (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) (stream : Stream)
     (streamValid : stream.Valid) (blocks : List Block) (total : blocks.length ≤ maxNumber)
     (counts : ((blocks.map Block.range).map Range.count).sum ≤ maxNumber) :
-    ∀ (fuel h : Nat) (nodes : List Directory), fuel + h = 6 →
-      LevelOk caller stream h 0 nodes → nodes.flatMap Directory.flatten = blocks →
-      (0 < h → 1024 ^ h < blocks.length) →
+    ∀ (fuel h : Nat) (nodes : List Directory), fuel + h = 8 →
+      LevelOk hash caller stream h 0 nodes → nodes.flatMap Directory.flatten = blocks →
+      (0 < h → 128 ^ h < blocks.length) →
       (0 < h → nodes.length = 1 → ∀ x ∈ nodes, ∃ ref range total children,
         x = Directory.branch ref stream range h total children ∧ 2 ≤ children.length) →
-      ∃ root, Fvapi.Store.buildLevels caller stream fuel h nodes = some root ∧
-        Canonical caller root ∧ root.RootValid ∧ root.stream = stream ∧ root.flatten = blocks
+      ∃ root, Fvapi.Store.buildLevels caller hash stream fuel h nodes = some root ∧
+        Canonical hash caller root ∧ root.RootValid ∧ root.stream = stream ∧ root.flatten = blocks
   | fuel, h, [], _, level, _, _, _ => absurd rfl level.nonempty
   | fuel, h, [x], _, level, flat, minimal, wide => by
     obtain ⟨canonical, valid, streamAt, levelAt⟩ := level.node x (by simp)
-    have built : Fvapi.Store.buildLevels caller stream fuel h [x] = some x := by
+    have built : Fvapi.Store.buildLevels caller hash stream fuel h [x] = some x := by
       cases fuel <;> simp [Fvapi.Store.buildLevels]
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at flat
     have blocksAt := FvapiProof.Store.History.flattenLength x valid
@@ -727,41 +731,41 @@ theorem buildLevels_ok (shape : Sha256Output32) (caller : String)
     have lengthIs := block_counts fun z member => (level.node z member).2.1
     rw [flat] at lengthIs
     simp only [List.map_cons, List.sum_cons] at lengthIs
-    have more : 1024 ^ (h + 1) < blocks.length := by
+    have more : 128 ^ (h + 1) < blocks.length := by
       simp only [blockCapacity] at xFull
       omega
     have high := high_level more total
     obtain ⟨fuel', rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
     have groupsFlat := groups_flatten (x :: y :: rest).length (x :: y :: rest) (Nat.le_refl _)
-    have nodeFacts : ∀ z ∈ (Fvapi.Store.groups1024 (x :: y :: rest).length
-        (x :: y :: rest)).flatten, Canonical caller z ∧ z.Valid ∧ z.stream = stream ∧
+    have nodeFacts : ∀ z ∈ (Fvapi.Store.nodeGroups (x :: y :: rest).length
+        (x :: y :: rest)).flatten, Canonical hash caller z ∧ z.Valid ∧ z.stream = stream ∧
         z.level = h := by
       rw [groupsFlat]; exact level.node
     have validNodes : ∀ z ∈ x :: y :: rest, z.Valid := fun z member => (level.node z member).2.1
     have built := branches_ok shape caller callerValid stream streamValid h high 0
-      (Fvapi.Store.groups1024 (x :: y :: rest).length (x :: y :: rest))
+      (Fvapi.Store.nodeGroups (x :: y :: rest).length (x :: y :: rest))
       (fun g member => groups_member _ _ g member) nodeFacts
       (by rw [groupsFlat]; exact level.packed) (by rw [groupsFlat]; exact level.consecutive)
       (by rw [groupsFlat, range_counts validNodes, flat]; omega)
       (by rw [groupsFlat, block_counts validNodes, flat]; exact total)
-    have nextLevel : LevelOk caller stream (h + 1) 0
-        ((Fvapi.Store.groups1024 (x :: y :: rest).length (x :: y :: rest)).map
-          (Fvapi.Store.branch caller stream (h + 1))) :=
+    have nextLevel : LevelOk hash caller stream (h + 1) 0
+        ((Fvapi.Store.nodeGroups (x :: y :: rest).length (x :: y :: rest)).map
+          (Fvapi.Store.branch caller hash stream (h + 1))) :=
       ⟨by simpa using groups_nonempty _ (x :: y :: rest) (by simp) (by simp), built.1,
         branches_packed caller stream h (x :: y :: rest) (fun z member =>
           (level.node z member).2.2.2) level.packed, built.2⟩
-    have nextFlat : ((Fvapi.Store.groups1024 (x :: y :: rest).length (x :: y :: rest)).map
-        (Fvapi.Store.branch caller stream (h + 1))).flatMap Directory.flatten = blocks := by
+    have nextFlat : ((Fvapi.Store.nodeGroups (x :: y :: rest).length (x :: y :: rest)).map
+        (Fvapi.Store.branch caller hash stream (h + 1))).flatMap Directory.flatten = blocks := by
       rw [branches_flatten, groupsFlat, flat]
-    have nextWide : 0 < h + 1 → ((Fvapi.Store.groups1024 (x :: y :: rest).length
-        (x :: y :: rest)).map (Fvapi.Store.branch caller stream (h + 1))).length = 1 →
-        ∀ z ∈ (Fvapi.Store.groups1024 (x :: y :: rest).length (x :: y :: rest)).map
-          (Fvapi.Store.branch caller stream (h + 1)), ∃ ref range total children,
+    have nextWide : 0 < h + 1 → ((Fvapi.Store.nodeGroups (x :: y :: rest).length
+        (x :: y :: rest)).map (Fvapi.Store.branch caller hash stream (h + 1))).length = 1 →
+        ∀ z ∈ (Fvapi.Store.nodeGroups (x :: y :: rest).length (x :: y :: rest)).map
+          (Fvapi.Store.branch caller hash stream (h + 1)), ∃ ref range total children,
           z = Directory.branch ref stream range (h + 1) total children ∧
             2 ≤ children.length := by
       intro _ single z member
       rw [List.length_map] at single
-      obtain ⟨g, groupsAt⟩ : ∃ g, Fvapi.Store.groups1024 (x :: y :: rest).length
+      obtain ⟨g, groupsAt⟩ : ∃ g, Fvapi.Store.nodeGroups (x :: y :: rest).length
           (x :: y :: rest) = [g] := List.length_eq_one_iff.mp single
       rw [groupsAt] at groupsFlat member
       have gIs : g = x :: y :: rest := by simpa using groupsFlat
@@ -769,10 +773,10 @@ theorem buildLevels_ok (shape : Sha256Output32) (caller : String)
       simp only [List.map_cons, List.map_nil, List.mem_singleton] at member
       subst member
       exact ⟨_, _, _, _, rfl, by simp⟩
-    rw [show Fvapi.Store.buildLevels caller stream (fuel' + 1) h (x :: y :: rest) =
-        Fvapi.Store.buildLevels caller stream fuel' (h + 1)
-          ((Fvapi.Store.groups1024 (x :: y :: rest).length (x :: y :: rest)).map
-            (Fvapi.Store.branch caller stream (h + 1))) by
+    rw [show Fvapi.Store.buildLevels caller hash stream (fuel' + 1) h (x :: y :: rest) =
+        Fvapi.Store.buildLevels caller hash stream fuel' (h + 1)
+          ((Fvapi.Store.nodeGroups (x :: y :: rest).length (x :: y :: rest)).map
+            (Fvapi.Store.branch caller hash stream (h + 1))) by
       simp [Fvapi.Store.buildLevels]]
     exact buildLevels_ok shape caller callerValid stream streamValid blocks total counts fuel'
       (h + 1) _ (by omega) nextLevel nextFlat (fun _ => more) nextWide
@@ -834,35 +838,35 @@ theorem guardBlocks_error {stream : Stream} : ∀ (count total : Nat) (blocks : 
 end Guards
 
 theorem level_unique {n first second : Nat}
-    (firstLow : first = 0 ∨ 1024 ^ first < n) (firstHigh : n ≤ 1024 ^ (first + 1))
-    (secondLow : second = 0 ∨ 1024 ^ second < n) (secondHigh : n ≤ 1024 ^ (second + 1)) :
+    (firstLow : first = 0 ∨ 128 ^ first < n) (firstHigh : n ≤ 128 ^ (first + 1))
+    (secondLow : second = 0 ∨ 128 ^ second < n) (secondHigh : n ≤ 128 ^ (second + 1)) :
     first = second := by
   rcases Nat.lt_trichotomy first second with less | same | more
   · exfalso
     rcases secondLow with zero | low
     · omega
-    · have step : 1024 ^ (first + 1) ≤ 1024 ^ second := Nat.pow_le_pow_right (by decide) less
+    · have step : 128 ^ (first + 1) ≤ 128 ^ second := Nat.pow_le_pow_right (by decide) less
       omega
   · exact same
   · exfalso
     rcases firstLow with zero | low
     · omega
-    · have step : 1024 ^ (second + 1) ≤ 1024 ^ first := Nat.pow_le_pow_right (by decide) more
+    · have step : 128 ^ (second + 1) ≤ 128 ^ first := Nat.pow_le_pow_right (by decide) more
       omega
 
 theorem root_bounds {d : Directory} (valid : d.RootValid) :
-    (d.level = 0 ∨ 1024 ^ d.level < d.blocks) ∧ d.blocks ≤ 1024 ^ (d.level + 1) :=
+    (d.level = 0 ∨ 128 ^ d.level < d.blocks) ∧ d.blocks ≤ 128 ^ (d.level + 1) :=
   ⟨valid.2.2.2.1, FvapiProof.Store.History.directoryCapacity d valid.1⟩
 
 open FvapiProof.Store.History FvapiSpec.Store.Formats in
 /-- SW-K2 K3: the bottom-up build = the frozen append fold from the empty head, ok and error
 alike (E-A28 SHA-256 output shape + a token-valid caller + a valid stream: the fold's own
 validity premises). -/
-theorem buildDirectory_eq (shape : Sha256Output32) (caller : String)
+theorem buildDirectory_eq (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) (stream : Stream)
     (streamValid : stream.Valid) (blocks : List Block) :
-    Fvapi.Store.buildDirectory caller stream blocks =
-      Fvapi.Store.appendDirectory caller ⟨stream, 0, 0, none⟩ blocks := by
+    Fvapi.Store.buildDirectory caller hash stream blocks =
+      Fvapi.Store.appendDirectory caller hash ⟨stream, 0, 0, none⟩ blocks := by
   have emptyValid : (⟨stream, 0, 0, none⟩ : Head).Valid := ⟨streamValid, .inl ⟨rfl, rfl, rfl⟩⟩
   by_cases good : AddedBlocksFit stream 0 blocks ∧ 0 + blocks.length ≤ maxNumber ∧
       0 + ((blocks.map Block.range).map Range.count).sum ≤ maxNumber
@@ -879,28 +883,28 @@ theorem buildDirectory_eq (shape : Sha256Output32) (caller : String)
       have nextIs : next = ⟨stream, 0, 0, none⟩ := by
         simpa [Fvapi.Store.appendDirectory, pure, Except.pure] using folded.symm
       subst nextIs
-      simp [Fvapi.Store.groups1024, Fvapi.Store.buildLevels, pure, Except.pure]
+      simp [Fvapi.Store.nodeGroups, Fvapi.Store.buildLevels, pure, Except.pure]
     | cons b rest =>
       obtain ⟨chain, facts⟩ := fit_facts 0 _ fit
       have groupsFlat := groups_flatten (b :: rest).length (b :: rest) (Nat.le_refl _)
       have leavesOk := leaves_ok shape caller callerValid stream streamValid 0
-        (Fvapi.Store.groups1024 (b :: rest).length (b :: rest)) (fun g member =>
+        (Fvapi.Store.nodeGroups (b :: rest).length (b :: rest)) (fun g member =>
           groups_member _ _ g member) (by rw [groupsFlat]; exact chain)
         (by rw [groupsFlat]; exact facts) (by rw [groupsFlat]; omega)
-      have level0 : LevelOk caller stream 0 0 ((Fvapi.Store.groups1024 (b :: rest).length
-          (b :: rest)).map (Fvapi.Store.leaf caller stream)) :=
+      have level0 : LevelOk hash caller stream 0 0 ((Fvapi.Store.nodeGroups (b :: rest).length
+          (b :: rest)).map (Fvapi.Store.leaf caller hash stream)) :=
         ⟨by simpa using groups_nonempty _ (b :: rest) (by simp) (by simp), leavesOk.1,
           leaves_packed caller stream (b :: rest), leavesOk.2⟩
-      have flat0 : ((Fvapi.Store.groups1024 (b :: rest).length (b :: rest)).map
-          (Fvapi.Store.leaf caller stream)).flatMap Directory.flatten = b :: rest := by
+      have flat0 : ((Fvapi.Store.nodeGroups (b :: rest).length (b :: rest)).map
+          (Fvapi.Store.leaf caller hash stream)).flatMap Directory.flatten = b :: rest := by
         rw [leaves_flatten, groupsFlat]
       obtain ⟨root, built, canonical, rootValid, rootStream, rootFlat⟩ :=
         buildLevels_ok shape caller callerValid stream streamValid (b :: rest) (by omega)
-          (by omega) 6 0 _ rfl level0 flat0 (fun zero => absurd zero (by decide))
+          (by omega) 8 0 _ rfl level0 flat0 (fun zero => absurd zero (by decide))
           (fun zero => absurd zero (by decide))
       rw [built]
       have levelBound := FvapiProof.Store.History.directoryLevelBound root rootValid.1
-      simp only [show ¬ (5 < root.level) by omega, ↓reduceIte, pure, Except.pure]
+      simp only [show ¬ (7 < root.level) by omega, ↓reduceIte, pure, Except.pure]
       obtain ⟨-, nextValid, sameStream, flatEq, -, -⟩ := relation
       rcases nextValid.2 with ⟨-, countZero, -⟩ |
         ⟨d, rootIs, dRootValid, dStream, countIs, blocksIs⟩

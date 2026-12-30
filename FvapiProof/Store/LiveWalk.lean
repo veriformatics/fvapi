@@ -2,7 +2,7 @@ import FvapiProof.Store.AdmissionLoans
 import FvapiProof.Store.TraversalBudget
 import FvapiProof.Store.TraversalTotal
 import FvapiProof.Store.Formats.Cache
-import Std.Data.TreeMap.Lemmas
+import Std.Data.ExtTreeMap.Lemmas
 
 /-! Store walks SW-K1: the pruned walk (`traverseLive`) refines the frozen walk (`traverse`) when
 the live set is sound over the observations (`LiveSound`): the same first error, and on success
@@ -131,26 +131,6 @@ theorem key_budget (keys : List ObjectKey) (unique : keys.Nodup)
 
 /-! ### Live-set lookups -/
 
-private instance : Ord (Bool × String) := lexOrd
-
-theorem live_compare_pair (first second : Bool × String) :
-    liveCompare first second = compare first second := by
-  obtain ⟨first, a⟩ := first
-  obtain ⟨second, b⟩ := second
-  cases first <;> cases second <;> rfl
-
-instance : Std.TransCmp liveCompare := by
-  have same : liveCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => live_compare_pair first second
-  rw [same]
-  infer_instance
-
-instance : Std.LawfulEqCmp liveCompare := by
-  have same : liveCompare = (compare : Bool × String → Bool × String → Ordering) :=
-    funext fun first => funext fun second => live_compare_pair first second
-  rw [same]
-  infer_instance
-
 theorem live_address_injective (first second : ObjectKey) :
     liveAddress first = liveAddress second ↔ first = second := by
   obtain ⟨first, ⟨a⟩⟩ := first
@@ -160,7 +140,7 @@ theorem live_address_injective (first second : ObjectKey) :
 theorem contains_iff {live : LiveSet} {key : ObjectKey} :
     live.contains key = true ↔ ∃ entry, live.find? key = some entry := by
   unfold LiveSet.contains LiveSet.find?
-  rw [Std.TreeMap.get?_eq_getElem?, Std.TreeMap.contains_eq_isSome_getElem?]
+  rw [Std.ExtTreeMap.get?_eq_getElem?, Std.ExtTreeMap.contains_eq_isSome_getElem?]
   cases live.map[liveAddress key]? <;> simp
 
 theorem contains_of_find {live : LiveSet} {key : ObjectKey} {entry : LiveEntry}
@@ -521,25 +501,25 @@ theorem live_alias_error (valid : reference.Valid) (entry : LiveEntry)
 
 theorem live_hit_error (valid : reference.Valid) (hf : live.find? (objectKey reference) = none)
     (entry : CacheEntry) (hc : fast.find? (objectKey reference) = some entry) (e : ReadError)
-    (he : readObject hash reference (.bytes entry.bytes) = .error e) :
+    (he : fast.recheck hash reference entry.bytes = .error e) :
     traverseLive hash O live fuel fast (.enter reference :: rest) found =
       (.error e, found.reverse) := by
   conv => lhs; unfold traverseLive
   simp [valid, hf, hc, he]
 
 theorem live_hit_gray (valid : reference.Valid) (hf : live.find? (objectKey reference) = none)
-    (entry : CacheEntry) (hc : fast.find? (objectKey reference) = some entry) (v : ObjectValue)
-    (hv : readObject hash reference (.bytes entry.bytes) = .ok v) (hg : entry.shade = .gray) :
+    (entry : CacheEntry) (hc : fast.find? (objectKey reference) = some entry) (next : FastCache)
+    (hv : fast.recheck hash reference entry.bytes = .ok next) (hg : entry.shade = .gray) :
     traverseLive hash O live fuel fast (.enter reference :: rest) found =
       (.error (.corrupt .graph), found.reverse) := by
   conv => lhs; unfold traverseLive
   simp [valid, hf, hc, hv, hg]
 
 theorem live_hit_cont (valid : reference.Valid) (hf : live.find? (objectKey reference) = none)
-    (entry : CacheEntry) (hc : fast.find? (objectKey reference) = some entry) (v : ObjectValue)
-    (hv : readObject hash reference (.bytes entry.bytes) = .ok v) (hg : entry.shade ≠ .gray) :
+    (entry : CacheEntry) (hc : fast.find? (objectKey reference) = some entry) (next : FastCache)
+    (hv : fast.recheck hash reference entry.bytes = .ok next) (hg : entry.shade ≠ .gray) :
     traverseLive hash O live fuel fast (.enter reference :: rest) found =
-      traverseLive hash O live fuel fast rest found := by
+      traverseLive hash O live fuel next rest found := by
   conv => lhs; unfold traverseLive
   simp [valid, hf, hc, hv, hg]
 
@@ -569,8 +549,8 @@ end LiveSteps
 
 /-- The pruned walk's cache against the frozen walk's over the same tasks: the NEW entries (keys
 outside `live`) identical in order + shade, every cached live key black. -/
-structure Sync (live : LiveSet) (fast : FastCache) (cache : ReadCache) : Prop where
-  fresh : fast.Represents (cache.filter fun entry => !live.contains entry.key)
+structure Sync (hash : Hash) (live : LiveSet) (fast : FastCache) (cache : ReadCache) : Prop where
+  fresh : fast.Represents hash (cache.filter fun entry => !live.contains entry.key)
   old : ∀ entry ∈ cache, live.contains entry.key = true → entry.shade = .black
 
 /-- Agreeing results: the same first error, or both succeed and the pruned walk's NEW reads = the
@@ -585,7 +565,7 @@ def Matches (live : LiveSet) :
 theorem live_sim {hash : Hash} {observe : ObjectObservations} {live : LiveSet}
     {rank : ObjectKey → Nat} (sound : LiveSound hash observe live rank) (fuelL fuelF : Nat)
     (fast : FastCache) (cache : ReadCache) (tasks : List VisitTask) (found : List LiveNew)
-    (readsRev : List ObjectKey) (sync : Sync live fast cache) (frozen : Frozen observe cache)
+    (readsRev : List ObjectKey) (sync : Sync hash live fast cache) (frozen : Frozen observe cache)
     (budgetF : fuelF + cache.length = addressKeyBudget)
     (budgetL : fuelL + (cache.filter fun entry => !live.contains entry.key).length =
       addressKeyBudget)
@@ -703,21 +683,23 @@ theorem live_sim {hash : Hash} {observe : ObjectObservations} {live : LiveSet}
       cases hc : cached cache (objectKey reference) with
       | some cachedEntry =>
         have hfc : fast.find? (objectKey reference) = some cachedEntry := fastFind.trans hc
+        have again := sync.fresh.recheck ((FastCache.find?_eq sync.fresh _).symm.trans hfc)
         cases hr : readObject hash reference (.bytes cachedEntry.bytes) with
         | error e =>
-          rw [live_hit_error (valid := valid) (hf := hf) (hc := hfc) (he := hr),
+          rw [live_hit_error (valid := valid) (hf := hf) (hc := hfc) (he := again.1 e hr),
             trav_hit_error (valid := valid) (hc := hc) (he := hr)]
           rfl
         | ok v =>
+          obtain ⟨next, checked, kept⟩ := again.2 v hr
           by_cases gray : cachedEntry.shade = .gray
-          · rw [live_hit_gray (valid := valid) (hf := hf) (hc := hfc) (hv := hr) (hg := gray),
+          · rw [live_hit_gray (valid := valid) (hf := hf) (hc := hfc) (hv := checked) (hg := gray),
               trav_hit_gray (valid := valid) (hc := hc) (hv := hr) (hg := gray)]
             rfl
-          · rw [live_hit_cont (valid := valid) (hf := hf) (hc := hfc) (hv := hr) (hg := gray),
+          · rw [live_hit_cont (valid := valid) (hf := hf) (hc := hfc) (hv := checked) (hg := gray),
               FvapiProof.Store.AdmissionWalk.trav_hit_cont (valid := valid) (hc := hc) (v := v)
                 (hv := hr) (hg := gray)]
-            exact live_sim sound fuelL fuelF fast cache rest found readsRev sync frozen budgetF
-              budgetL reads
+            exact live_sim sound fuelL fuelF next cache rest found readsRev ⟨kept, sync.old⟩ frozen
+              budgetF budgetL reads
       | none =>
         have hfc : fast.find? (objectKey reference) = none := fastFind.trans hc
         cases hr : readObject hash reference (observe (objectKey reference)) with

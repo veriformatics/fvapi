@@ -2,7 +2,8 @@ import FvapiProof.Store.SurfaceApplyOverflow
 import FvapiProof.Store.SurfaceApplySuccess
 
 open private Fvapi.Store.typedProposal Fvapi.Store.missing Fvapi.Store.conflicts
-  Fvapi.Store.mismatchedIntent Fvapi.Store.overflowing Fvapi.Store.propose from Fvapi.Store.Apply
+  Fvapi.Store.mismatchedIntent Fvapi.Store.overflowing Fvapi.Store.propose
+  from FvapiRef.Store.Apply
 
 namespace FvapiProof.Store.Model
 

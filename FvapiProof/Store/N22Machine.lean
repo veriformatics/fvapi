@@ -1,5 +1,6 @@
 import FvapiProof.Store.N22Exact
 import Fvapi.Store.ModelIO
+import FvapiRef.Store.ModelIO
 
 /-! Store walks SW-N22: the keyed model machine refines the list machine. `π` replaces the
 persistence of a machine by its frozen projection; every interpreter cut commutes with it, so a
@@ -10,17 +11,17 @@ namespace FvapiProof.Store.N22Machine
 
 open Fvapi.Store Fvapi.Store.ModelTables Fvapi.Store.ModelIO
 
-open private Fvapi.Store.ModelIO.resolve Fvapi.Store.ModelIO.pathParent Fvapi.Store.ModelIO.pathNode
-  Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.consumeSource Fvapi.Store.ModelIO.named
-  Fvapi.Store.ModelIO.callRole Fvapi.Store.ModelIO.operands Fvapi.Store.ModelIO.openDescription
-  Fvapi.Store.ModelIO.fillEntropy Fvapi.Store.ModelIO.perform
+open private Fvapi.Store.ModelIO.resolve Fvapi.Store.ModelIO.pathParent
+  Fvapi.Store.ModelIO.pathNode Fvapi.Store.ModelIO.transition Fvapi.Store.ModelIO.consumeSource
+  Fvapi.Store.ModelIO.named Fvapi.Store.ModelIO.callRole Fvapi.Store.ModelIO.operands
+  Fvapi.Store.ModelIO.openDescription Fvapi.Store.ModelIO.fillEntropy Fvapi.Store.ModelIO.perform
   Fvapi.Store.ModelIO.occurrence Fvapi.Store.ModelIO.emit Fvapi.Store.ModelIO.updateCount
   Fvapi.Store.ModelIO.requested Fvapi.Store.ModelIO.errnoOf Fvapi.Store.ModelIO.closeFailed
-  Fvapi.Store.ModelIO.callFailure Fvapi.Store.ModelIO.executeStart Fvapi.Store.ModelIO.executeResult
-  Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.randomPurpose
+  Fvapi.Store.ModelIO.callFailure Fvapi.Store.ModelIO.executeStart
+  Fvapi.Store.ModelIO.executeResult Fvapi.Store.ModelIO.action Fvapi.Store.ModelIO.randomPurpose
   Fvapi.Store.ModelIO.factsOf Fvapi.Store.ModelIO.wholeRead Fvapi.Store.ModelIO.reusedFile
-  Fvapi.Store.ModelIO.stepped Fvapi.Store.ModelIO.selectRoot
-  Fvapi.Store.ModelIO.callProgress from Fvapi.Store.ModelIO
+  Fvapi.Store.ModelIO.stepped Fvapi.Store.ModelIO.selectRoot Fvapi.Store.ModelIO.callProgress
+  from Fvapi.Store.ModelIO
 
 /-! A model world's answers = the interpreter's own functions (contract U4B N1). -/
 section Worlds

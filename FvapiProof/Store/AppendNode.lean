@@ -7,6 +7,8 @@ namespace FvapiProof.Store.History
 
 open FvapiSpec.Store.Formats Fvapi.Json
 
+variable {hash : Fvapi.Store.Hash}
+
 def OffsetSpineShared (old next : Fvapi.Store.Directory) : Prop :=
   ∀ offset object, object ∈ Fvapi.Store.directoryObjects offset old →
     object.2.1 < offset + old.blocks → object ∈ Fvapi.Store.directoryObjects offset next
@@ -59,7 +61,7 @@ theorem summaryAppendLast (ranges : List Fvapi.Store.Range) (nonempty : ranges �
       List.getLast?_concat (l := head :: rest)
     simp [Fvapi.Store.summary, List.map_append, List.sum_append, lastAt, Nat.add_assoc]
 
-theorem appendLeafExact (shape : Sha256Output32) (caller : String)
+theorem appendLeafExact (shape : HashShape hash) (caller : String)
     (callerValid : FvapiSpec.Store.ScalarDenotes .token (.str caller)) (fuel : Nat)
     (reference : Fvapi.Store.RecordRef .historyNode) (stream : Fvapi.Store.Stream)
     (range : Fvapi.Store.Range) (blocks : List Fvapi.Store.Block) (block : Fvapi.Store.Block)
@@ -70,13 +72,13 @@ theorem appendLeafExact (shape : Sha256Output32) (caller : String)
       | .checkpoint _ => block.ref.kind = .indexChunk | _ => block.ref.kind = .segment)
     (first : block.range.first = range.last + 1)
     (countBound : range.count + block.range.count ≤ Fvapi.Store.maxNumber) :
-    ∃ next sibling, Fvapi.Store.appendNode caller (fuel + 1)
+    ∃ next sibling, Fvapi.Store.appendNode caller hash (fuel + 1)
       (.leaf reference stream range blocks) block = .ok (next, sibling) ∧
       AppendNodeInvariant (.leaf reference stream range blocks) block next sibling := by
   cases valid with
   | leaf referenceValid positive cap ranges elements =>
-    by_cases room : blocks.length < 1024
-    · let next := Fvapi.Store.leaf caller stream (blocks ++ [block])
+    by_cases room : blocks.length < 128
+    · let next := Fvapi.Store.leaf caller hash stream (blocks ++ [block])
       have addedAdjacent : Fvapi.Store.AdjacentRanges
           ((blocks.map Fvapi.Store.Block.range) ++ [block.range]) := by
         apply adjacentAppendLast _ _ ranges.2.2.2.2.2.2
@@ -141,8 +143,8 @@ theorem appendLeafExact (shape : Sha256Output32) (caller : String)
           cases same
           simp only [Fvapi.Store.Directory.blocks] at sealed
           omega
-    · have full : blocks.length = 1024 := by omega
-      let sibling := Fvapi.Store.leaf caller stream [block]
+    · have full : blocks.length = 128 := by omega
+      let sibling := Fvapi.Store.leaf caller hash stream [block]
       have oneRange : Fvapi.Store.RangesExact block.range [block.range] := by
         simpa [Fvapi.Store.RangesExact, Fvapi.Store.AdjacentRanges] using blockRange
       have siblingValid : sibling.Valid := leafValid shape caller callerValid stream streamValid

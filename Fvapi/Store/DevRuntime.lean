@@ -8,7 +8,6 @@ import Fvapi.Store.DevReply
 import Fvapi.Store.DevFixture
 import Fvapi.Store.ModelWriter
 import Fvapi.Store.ModelObserve
-import Fvapi.Store.ObserveBuild
 import Fvapi.Store.A3Overlay
 import Fvapi.Store.DevCapture
 import Fvapi.Store.ObserveEvents
@@ -56,25 +55,19 @@ private def replyFits (config : DevConfig.Config) (used : Nat) (header : Value) 
   let bytes := headerBytes header
   used + bytes ≤ config.limits.replyBytes && bytes ≤ 16777216
 
-private def commandParser (state : Fvapi.Store.State) (data : CandidateData) (value : Value) :
+/-- `commandParser` over a row lookup (SW-A3: the serial overlay's; `commandParser hash state` =
+`commandParserBy hash (latestRow state) state`). -/
+private def commandParserBy (hash : Hash) (latest : String → String → Option Row)
+    (state : Fvapi.Store.State) (data : CandidateData) (value : Value) :
     Except Trap (Except DecisionError Command) :=
-  match DevCommand.decode state data value with
+  match DevCommand.decode state data value hash (latest := latest) with
   | .ok command => .ok (.ok command)
   | .error .usage => .error .usage
   | .error (.decision error) => .ok (.error error)
 
-/-- `commandParser` over a row lookup (SW-A3: the serial overlay's; `commandParser state` =
-`commandParserBy (latestRow state) state`). -/
-private def commandParserBy (latest : String → String → Option Row) (state : Fvapi.Store.State)
-    (data : CandidateData) (value : Value) : Except Trap (Except DecisionError Command) :=
-  match DevCommand.decode state data value (latest := latest) with
-  | .ok command => .ok (.ok command)
-  | .error .usage => .error .usage
-  | .error (.decision error) => .ok (.error error)
-
-private def renderOutcome (data : CandidateData) (outcome : Except DecisionError Settled) :
-    Except Trap Value :=
-  match DevRender.outcome data outcome with
+private def renderOutcome (hash : Hash) (data : CandidateData)
+    (outcome : Except DecisionError Settled) : Except Trap Value :=
+  match DevRender.outcome hash data outcome with
   | .ok value => .ok value
   | .error _ => .error (.capability "result_rendering")
 
@@ -105,7 +98,8 @@ private def configure (backend : Backend) (state : StateOf σ) (header : Value) 
   let paged := config.captureMode.getD (previous.getD false)
   let modelBackend := match backend with | .model => true | _ => false
   if (previous.isSome && config.captureMode.isSome && previous != config.captureMode) ||
-      (paged && !modelBackend) then
+      -- E-A67c: one epoch on real files, nothing there acknowledges a capture.
+      ((paged || config.captureAck.isSome) && !modelBackend) then
     return invalid state "configure"
   let acknowledged ← match config.captureAck with
     | none => pure false
@@ -157,7 +151,8 @@ private def initStore (backend : Backend) (state : StateOf σ) (config : DevConf
     | .error error => return failure state "init" (.semantic (allocationError error))
     | .ok instanceId => pure instanceId
   let founder := textAt header "founder"
-  let root ← match sealGenesisLive founder sha256 (textAt header "store_id") config.clock with
+  let root ← match sealGenesisLive founder (ModelIO.World.hash σ) (textAt header "store_id")
+      config.clock with
     | .error error => return failure state "init" (.object error)
     | .ok root => pure root
   let opened := { state with
@@ -189,7 +184,7 @@ private def stage (state : StateOf σ) (header : Value) (attachments : List DevP
   if attachment.id ≠ textAt header "id" then throw .usage
   let bytes := attachment.data
   if textAt header "class" = "blob" then
-    match state.staged.putBlob sha256 bytes with
+    match state.staged.putBlob (ModelIO.World.hash σ) bytes with
     | .error error => return failure state "stage" (.object error)
     | .ok (data, reference) =>
       let result := Value.object [("reference", blobValue reference)]
@@ -199,7 +194,7 @@ private def stage (state : StateOf σ) (header : Value) (attachments : List DevP
     match decodeRecord kind bytes with
     | .error error => return failure state "stage" (.object error)
     | .ok payload =>
-      match state.staged.putRecord sha256 kind payload with
+      match state.staged.putRecord (ModelIO.World.hash σ) kind payload with
       | .error error => return failure state "stage" (.object error)
       | .ok (data, reference) =>
         let result := Value.object [("reference", refValue reference)]
@@ -207,11 +202,11 @@ private def stage (state : StateOf σ) (header : Value) (attachments : List DevP
 
 /-- Explicit commands past the active bound: their envelope E over the current state (E-A40; first,
 as its closure walk stops inside the bound), then their input charge F (E-A54). -/
-private def overBudget (config : DevConfig.Config) (root : SealedRoot) (staged : CandidateData)
-    (header : Value) (commands : List Value) : Bool :=
-  let view := ActiveWork.auditView staged commands
+private def overBudget (hash : Hash) (config : DevConfig.Config) (root : SealedRoot)
+    (staged : CandidateData) (header : Value) (commands : List Value) : Bool :=
+  let view := ActiveWork.auditView hash staged commands
   !ActiveWork.admits config.limits root staged.objectCount view commands ||
-    DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains view
+    DevBudget.chargedExceeds hash config.limits.batchRetainedBytes root.live.contains view
       ⟨header, []⟩ commands
 
 /-- The pure `apply` over a construction checker read at the decision's tentative overlay (SW-A3:
@@ -222,21 +217,23 @@ private def applyWith (checker : A3Overlay → ConstructionChecker) (state : Sta
     Except Trap (ResponseOf σ) := do
   if ¬ (← checked applySchema header) then return invalid state "apply"
   let input := field header "command"
-  if overBudget config root state.staged header [input] then
+  if overBudget (ModelIO.World.hash σ) config root state.staged header [input] then
     return failure state "apply" (.busy "batch_retained_bytes")
   let overlay := A3Overlay.ofRoot root
   let (outcome, data, remaining) ←
-      match ← commandParserBy (latestRowA3 overlay) root.state state.staged input with
+      match ← commandParserBy (ModelIO.World.hash σ) (latestRowA3 overlay) root.state state.staged
+          input with
     | .error error => pure (.error error, state.staged, config.ids)
     | .ok command =>
       let (decision, data) := decidePreparedFastBy a3Source checker config.policy
-        sha256 root.state overlay command ⟨config.clock, config.ids⟩ state.staged
-        (prepareRecordsA7 root.gens root.state state.founder sha256 overlay root.state)
+        (ModelIO.World.hash σ) root.state overlay command ⟨config.clock, config.ids⟩ state.staged
+        (prepareRecordsA7 root.gens root.state state.founder (ModelIO.World.hash σ) overlay
+          root.state)
       pure (decision.outcome, data, decision.remaining)
-  if DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains data.observe
-      ⟨header, []⟩ [input] then
+  if DevBudget.chargedExceeds (ModelIO.World.hash σ) config.limits.batchRetainedBytes
+      root.live.contains data.observe ⟨header, []⟩ [input] then
     return failure state "apply" (.busy "batch_retained_bytes")
-  let rendered ← renderOutcome data (outcome.map Effect.settle)
+  let rendered ← renderOutcome (ModelIO.World.hash σ) data (outcome.map Effect.settle)
   let proposed := match outcome with | .ok effect => effect.state | .error _ => root.state
   let effects := proposed.authority.drop root.state.authority.length
   -- E-A62: the summary the proposal would install; its effect names the next generation.
@@ -262,18 +259,18 @@ the writer's own data exceeds the active bound (a defensive test: admission cove
 private def runBatch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (header : Value) (commands : List Value) : Except Trap (Option (ResponseOf σ)) := do
   let prepared ← decideBatchPreparedBy a3Source
-    (constructionValidA1 root.gens root.state) config.policy sha256 root.state
+    (constructionValidA1 root.gens root.state) config.policy (ModelIO.World.hash σ) root.state
     (A3Overlay.ofRoot root) config.clock config.ids state.staged commands
-    (fun pre overlay => commandParserBy (latestRowA3 overlay) pre)
+    (fun pre overlay => commandParserBy (ModelIO.World.hash σ) (latestRowA3 overlay) pre)
     (fun pre overlay =>
-      prepareRecordsA7 root.gens root.state state.founder sha256 overlay pre)
-  if DevBudget.chargedExceeds config.limits.batchRetainedBytes root.live.contains
-      prepared.data.observe ⟨header, []⟩ commands then return none
-  let outcomes ← prepared.outcomes.mapM (renderOutcome prepared.data)
+      prepareRecordsA7 root.gens root.state state.founder (ModelIO.World.hash σ) overlay pre)
+  if DevBudget.chargedExceeds (ModelIO.World.hash σ) config.limits.batchRetainedBytes
+      root.live.contains prepared.data.observe ⟨header, []⟩ commands then return none
+  let outcomes ← prepared.outcomes.mapM (renderOutcome (ModelIO.World.hash σ) prepared.data)
   let rootResult :=
     if prepared.state.counters.operation = root.state.counters.operation then .ok root
-    else sealBatchPoints state.founder config.limits root prepared.state prepared.data
-      config.clock
+    else sealBatchRenewed state.founder (ModelIO.World.hash σ) config.limits root prepared.state
+      prepared.data config.clock
   match rootResult with
   | .error _ =>
     let failed := { state with
@@ -301,7 +298,7 @@ private def batch (state : StateOf σ) (config : DevConfig.Config) (root : Seale
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
     return failure state "batch" (.busy "batch_commands")
-  if overBudget config root state.staged header commands then
+  if overBudget (ModelIO.World.hash σ) config root state.staged header commands then
     return failure state "batch" (.busy "batch_retained_bytes")
   let some response ← runBatch state config root header commands |
     return failure state "batch" (.busy "batch_retained_bytes")
@@ -312,11 +309,11 @@ private def batch (state : StateOf σ) (config : DevConfig.Config) (root : Seale
 private def evaluatedBatch (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (prepared : DemandBatch) (operation : String) (tickets : List String) :
     Except Trap Evaluated := do
-  let outcomes ← prepared.outcomes.mapM (renderOutcome prepared.data)
+  let outcomes ← prepared.outcomes.mapM (renderOutcome (ModelIO.World.hash σ) prepared.data)
   let rootResult :=
     if prepared.state.counters.operation = root.state.counters.operation then .ok root
-    else sealBatchPoints state.founder config.limits root prepared.state prepared.data
-      config.clock
+    else sealBatchRenewed state.founder (ModelIO.World.hash σ) config.limits root prepared.state
+      prepared.data config.clock
   let response ← match rootResult with
     | .error _ =>
       pure (success { state with poisoned := true } "batch" (.object [
@@ -357,11 +354,11 @@ private def batchEvaluation (state : StateOf σ) (config : DevConfig.Config) (ro
     (commands : List Value) (operation : String) (tickets : List String) :
     EntropyDemand (Except Trap Evaluated) :=
   (decideBatchPreparedDemandBy a3Source
-    (constructionValidA1 root.gens root.state) config.policy sha256 root.state
+    (constructionValidA1 root.gens root.state) config.policy (ModelIO.World.hash σ) root.state
     (A3Overlay.ofRoot root) ⟨config.clock, config.ids⟩ state.staged commands
-    (fun pre overlay => commandParserBy (latestRowA3 overlay) pre)
+    (fun pre overlay => commandParserBy (ModelIO.World.hash σ) (latestRowA3 overlay) pre)
     (fun pre overlay =>
-      prepareRecordsA7 root.gens root.state state.founder sha256 overlay pre)).map
+      prepareRecordsA7 root.gens root.state state.founder (ModelIO.World.hash σ) overlay pre)).map
     fun result => do
       let prepared ← result
       evaluatedBatch state config root prepared operation tickets
@@ -372,7 +369,7 @@ private def modelBatch (state : StateOf σ) (config : DevConfig.Config) (root : 
   let commands := arrayAt header "commands"
   if config.limits.batchCommands < commands.length then
     return failure state "batch" (.busy "batch_commands")
-  if overBudget config root state.staged header commands then
+  if overBudget (ModelIO.World.hash σ) config root state.staged header commands then
     return failure state "batch" (.busy "batch_retained_bytes")
   let program := batchEvaluation state config root commands "batch" []
   match ← ModelOps.Host.predict state program header "batch" [] with
@@ -412,14 +409,16 @@ private def enqueueSchema : Schema := operationSchema "enqueue" [
 /-- The next ticket's certified active work (E-A40; first, as its closure walk stops inside the
 active bound) + input charge A (E-A54), both over the staged data + the audits the commands ahead
 name; `none` = no fitting envelope: `enqueueTicket` refuses it as a charge over the bound. -/
-private def certified (config : DevConfig.Config) (root : SealedRoot) (staged : CandidateData)
-    (queue : QueueState) (header : Value) : Option (ActiveWork.Load × Nat) := do
+private def certified (hash : Hash) (config : DevConfig.Config) (root : SealedRoot)
+    (staged : CandidateData) (queue : QueueState) (header : Value) :
+    Option (ActiveWork.Load × Nat) := do
   let command := field header "command"
   let resident := DevBudget.admissionResidentBy (!queue.waiting.isEmpty) root.live.contains
-  let view := ActiveWork.auditView staged (queue.waiting.map PendingTicket.command ++ [command])
+  let view := ActiveWork.auditView hash staged
+    (queue.waiting.map PendingTicket.command ++ [command])
   let load ← ActiveWork.certify config.limits root staged.objectCount resident view queue.load
     queue.waiting.length command
-  let charged ← DevBudget.admissionBytesCut config.limits.batchRetainedBytes resident view
+  let charged ← DevBudget.admissionBytesCut hash config.limits.batchRetainedBytes resident view
     ⟨header, []⟩ command
   return (load, charged)
 
@@ -430,8 +429,8 @@ private def enqueue (state : StateOf σ) (config : DevConfig.Config) (root : Sea
   if state.queue.contains id then throw .usage
   if member header "cancelled" = some (.bool true) then
     return success state "enqueue" (.object [("state", .str "cancelled_before_accept")])
-  let (load, retained) := (certified config root state.staged state.queue header).getD
-    ({}, config.limits.batchRetainedBytes + 1)
+  let (load, retained) := (certified (ModelIO.World.hash σ) config root state.staged state.queue
+    header).getD ({}, config.limits.batchRetainedBytes + 1)
   let command := field header "command"
   let reply := DevReply.reservation command
   if 16777216 < reply then return failure state "enqueue" (.busy "driver_reply")
@@ -564,35 +563,49 @@ private def continuationSchema : Schema := operationSchema "page"
   ([required "cursor" (atom .id128)] ++ collectionFields ++ [required "limit" (atom .positive),
     required "byte_budget" (atom .positive), optional "pin" (atom .id128)])
 
-private def modelPage (state : StateOf σ) (config : DevConfig.Config) (operation : String)
-    (header : Value) (continuing : Bool) (limit budget : Nat) : Except Trap (ResponseOf σ) := do
+/-- A page as a program over the read state, or what refuses it before its first draw. -/
+private def pageProgram (state : StateOf σ) (config : DevConfig.Config) (header : Value)
+    (continuing : Bool) (limit budget : Nat) :
+    Except RuntimeError (EntropyDemand (Except RuntimeError (ReadState × Value))) := do
+  let hash := ModelIO.World.hash σ
   let caller := textAt header "caller"
   let collection := textAt header "collection"
   let filter := field header "filter"
-  let program ← if continuing then
-      pure (continuePageDemand config.limits state.reads state.instanceId
-        (textAt header "cursor") caller collection filter
-        ((member header "pin").bind Value.asStr?) limit budget config.monotonic)
-    else do
-      let pin ← match readPin state.reads (textAt header "pin") with
-        | .error error => return failure state operation error
-        | .ok pin => pure pin
-      if present header "position" ∧
-          ((purposeOfCollection collection).isSome ∨ collection = "changes") then
-        return invalid state operation
-      let owner ← match member header "owner_collection" with
-        | none => pure none
-        | some reference => match objectRefOf reference with
-          | some (.blob reference) => pure (some reference)
-          | _ => return invalid state operation
-      if owner.isSome ∧ collection ∉ ["other_matches", "key_matches"] then
-        return invalid state operation
-      pure (firstPageDemand config.limits state.reads pin state.staged caller collection filter
-        owner (numberAt header "position") limit budget config.monotonic)
-  let program := program.map fun result => Except.ok <| match result with
-    | .error error => ⟨saveState state, DevRender.error operation error, none⟩
-    | .ok (reads, value) => ⟨saveState { state with reads }, DevRender.ok operation value, none⟩
-  ModelOps.driveEvaluation state program .cursors header operation
+  if continuing then
+    return continuePage hash config.limits state.reads state.instanceId (textAt header "cursor")
+      caller collection filter ((member header "pin").bind Value.asStr?) limit budget
+      config.monotonic
+  let pin ← readPin state.reads (textAt header "pin")
+  if present header "position" ∧
+      ((purposeOfCollection collection).isSome ∨ collection = "changes") then
+    throw (.semantic .invalid)
+  let owner ← match member header "owner_collection" with
+    | none => pure none
+    | some reference => match objectRefOf reference with
+      | some (.blob reference) => pure (some reference)
+      | _ => throw (.semantic .invalid)
+  if owner.isSome ∧ collection ∉ ["other_matches", "key_matches"] then
+    throw (.semantic .invalid)
+  return firstPage hash config.limits state.reads pin state.staged caller collection filter owner
+    (numberAt header "position") limit budget config.monotonic
+
+/-- The pure backend answers a page over its tape; the model stops before each draw. -/
+private def pageOperation (state : StateOf σ) (config : DevConfig.Config) (operation : String)
+    (header : Value) (continuing : Bool) (limit budget : Nat) : Except Trap (ResponseOf σ) :=
+  match pageProgram state config header continuing limit budget with
+  | .error error => return failure state operation error
+  | .ok program =>
+    if state.model.isSome then
+      let program := program.map fun result => Except.ok <| match result with
+        | .error error => ⟨saveState state, DevRender.error operation error, none⟩
+        | .ok (reads, value) => ⟨saveState { state with reads }, DevRender.ok operation value, none⟩
+      ModelOps.driveEvaluation state program .cursors header operation
+    else
+      let (result, cursors) := program.run config.cursors
+      let state := { state with config := some { config with cursors } }
+      match result with
+      | .error error => return failure state operation error
+      | .ok (reads, value) => return success { state with reads } operation value
 
 private def readOperation (state : StateOf σ) (config : DevConfig.Config) (root : SealedRoot)
     (operation : String) (header : Value) : Except Trap (ResponseOf σ) := do
@@ -619,7 +632,7 @@ private def readOperation (state : StateOf σ) (config : DevConfig.Config) (root
         throw (RuntimeError.object (.corrupt .reference))
       let some reference := objectRefOf (field header "reference") |
         throw (RuntimeError.object (.corrupt .reference))
-      let bytes ← readSelectedObject pin reference
+      let bytes ← readSelectedObject (ModelIO.World.hash σ) pin reference
       pure bytes
     match result with
     | .error error => return failure state operation error
@@ -632,37 +645,7 @@ private def readOperation (state : StateOf σ) (config : DevConfig.Config) (root
   if ¬ (← checked schema header) then return invalid state operation
   let limit := if operation = "read" then 100 else numberAt header "limit"
   let budget := if operation = "read" then 1048576 else numberAt header "byte_budget"
-  if state.model.isSome then
-    return ← modelPage state config operation header continuing limit budget
-  let caller := textAt header "caller"
-  let collection := textAt header "collection"
-  let filter := field header "filter"
-  let result : Except PageFailure (ReadState × Value × List Entropy) := do
-    if continuing then
-      continuePageTrace config.limits state.reads state.instanceId (textAt header "cursor")
-        caller collection filter ((member header "pin").bind Value.asStr?)
-        limit budget config.monotonic config.cursors
-    else
-      let pin ← (readPin state.reads (textAt header "pin")).mapError fun error =>
-        PageFailure.mk error config.cursors
-      if present header "position" ∧
-          ((purposeOfCollection collection).isSome ∨ collection = "changes") then
-        throw ⟨.semantic .invalid, config.cursors⟩
-      let owner ← match member header "owner_collection" with
-        | none => pure none
-        | some reference => match objectRefOf reference with
-          | some (.blob reference) => pure (some reference)
-          | _ => throw ⟨.semantic .invalid, config.cursors⟩
-      if owner.isSome ∧ collection ∉ ["other_matches", "key_matches"] then
-        throw ⟨.semantic .invalid, config.cursors⟩
-      firstPageTrace config.limits state.reads pin state.staged caller collection filter owner
-        (numberAt header "position") limit budget config.monotonic config.cursors
-  match result with
-  | .error error =>
-    return failure { state with
-      config := some { config with cursors := error.remaining } } operation error.error
-  | .ok (reads, result, cursors) =>
-    return success { state with reads, config := some { config with cursors } } operation result
+  pageOperation state config operation header continuing limit budget
 
 private def observeSchema : Schema := operationSchema "observe" [optional "paged" (atom .boolean)]
 
@@ -690,6 +673,8 @@ private def observeWith (inline : ModelIO.Machine → Except String (Option Obse
       | .error error => throw (.capability error)
       | .ok result => pure result
     if let some reply := answer then return ⟨state, reply⟩
+    -- E-A25b: the captured machine is the run's, so its epoch can be acknowledged.
+    let state := { state with model := some machine }
     let (state, start) ← startObservation state header (some machine) machine.acknowledged
       ((state.pending.map (·.accepted)).getD []) machine.byteLimit (machine.stopped.map (·.1))
       (DevRender.ok "observe")
@@ -735,52 +720,6 @@ def observeEvents (state : StateOf σ) (config : DevConfig.Config) (header : Val
     transfer := some transfer
     transferNext := state.transferNext + 1 } "observe" transfer.start
 
-/-- How a world keeps the store's files as a fixture (V08, V14–V16). -/
-class Fixtures (σ : Type) where
-  /-- An import's destination is taken. -/
-  present : Option (ModelIO.MachineOf σ) → Bool
-  /-- The run over an import's image. -/
-  install : Persistence → ModelIO.MachineOf σ → ModelIO.MachineOf σ
-  /-- The nodes under the root, in the depth-first order of an export's reads (E-A72); `own` = the
-  ones whose bytes the driver holds. -/
-  image : ModelIO.MachineOf σ → List FixtureNode → List FixtureNode
-  pausedExport : StateOf σ → Value → Except Trap (ResponseOf σ)
-  observe : Backend → StateOf σ → DevConfig.Config → Value → Except Trap (ResponseOf σ)
-  crash : StateOf σ → DevProtocol.Frame → Except Trap (ResponseOf σ)
-
-instance : Fixtures ModelTables.Tables where
-  present model := model.any fun machine => (machine.persistence.binding 0 "store").isSome
-  install image machine :=
-    { machine with persistence := ModelTables.Tables.ofPersistence image }
-  image machine _ := imageFixture machine.persistence.root machine.persistence.project.live
-  pausedExport := ModelOps.pausedExport
-  observe := observe
-  crash := ModelOps.crashOperation
-
-variable [Fixtures σ]
-
-private def importFixture (backend : Backend) (state : StateOf σ) (config : DevConfig.Config)
-    (frame : DevProtocol.Frame) : Except Trap (ResponseOf σ) := do
-  match backend with
-  | .pure => return invalid state "import"
-  | .model | .native _ => pure ()
-  if ¬ DevCommand.transportShape DevFixture.schema frame.header then throw .usage
-  if state.root.isSome ∨ Fixtures.present state.model then
-    return failure state "import" .exists
-  let machine := state.model.getD (ModelOps.Host.fresh config)
-  let (persistence, acknowledged) ←
-    match DevFixture.decode frame.header frame.attachments (machine.nextInode - 1) with
-    | .error _ => throw .usage
-    | .ok fixture => pure fixture
-  let next := ((persistence.live.inodes.map Inode.id).foldl max 0) + 1
-  -- E-A74: an import installs an image, the run goes on (observer, counters, faults, cut, ids).
-  let model := { Fixtures.install persistence machine with
-    nextInode := next
-    lockCreated := false
-    acknowledged := machine.acknowledged.pushMany acknowledged }
-  return success { state with model := some model } "import" (.object [
-    ("nodes", .int (arrayAt frame.header "nodes").length)])
-
 private def includesUnselected (header : Value) : Bool :=
   Decidable.decide (member header "include_unselected" = some (.bool true))
 
@@ -793,42 +732,46 @@ def exportCovers (state : StateOf σ) (header : Value) (path : String) : Bool :=
   Decidable.decide (Denotes exportSchema header) && (includesUnselected header ||
     state.root.any fun root => (DevFixture.rootNodes root state.staged false).any (·.path == path))
 
-/-- The nodes that an export covers, in the order of its reads. -/
-private def exportScope (own : List FixtureNode) (machine : ModelIO.MachineOf σ)
-    (header : Value) : List FixtureNode :=
-  let actual := Fixtures.image machine own
+/-- The nodes that an export covers, in the order of its reads; `image` = the nodes under the root,
+in the depth-first order of an export's reads (E-A72), for `own` = the ones whose bytes the driver
+holds. -/
+private def exportScope (image : ModelIO.MachineOf σ → List FixtureNode → List FixtureNode)
+    (own : List FixtureNode) (machine : ModelIO.MachineOf σ) (header : Value) :
+    List FixtureNode :=
+  let actual := image machine own
   if includesUnselected header then actual else DevFixture.selectedNodes actual own
 
 /-- An export's answer once its acquisition has ended: the scope, each file read for it with the
 bytes that read gave. A stopped or failed acquisition answers for itself. -/
 private def exportAnswer (response : ResponseOf σ) (root : SealedRoot) (nodes : List FixtureNode)
-    (header : Value) : Except Trap (ResponseOf σ) := do
+    (header : Value) (wrap : Value → Value := id) : Except Trap (ResponseOf σ) := do
   if response.state.pending.isSome || present response.header "error" then return response
   let some machine := response.state.model | throw (.capability "model_export_machine")
   let nodes := nodes.map fun node => match machine.exported.find? (·.1 == node.path) with
     | some (_, bytes) => { node with bytes }
     | none => node
   ModelOps.exportResponse response.state header nodes machine.acknowledged
-    (DevRender.summary root.state) none
+    (DevRender.summary root.state) none wrap
 
 /-- The end of an export that had stopped: nothing ran beside it, so its scope is the one it started
-with. -/
-private def finishExport (response : ResponseOf σ) (header : Value) :
+with; `wrap` = the frame around its reply. -/
+def finishExport (image : ModelIO.MachineOf σ → List FixtureNode → List FixtureNode)
+    (wrap : Value → Value) (response : ResponseOf σ) (header : Value) :
     Except Trap (ResponseOf σ) := do
   let (some root, some machine) := (response.state.root, response.state.model) |
     throw (.capability "model_export_machine")
   let own := DevFixture.rootNodes root response.state.staged false
-  exportAnswer response root (exportScope own machine header) header
+  exportAnswer response root (exportScope image own machine header) header wrap
 
-private def exportFixture (state : StateOf σ) (root : SealedRoot) (header : Value) :
-    Except Trap (ResponseOf σ) := do
+def exportFixture (image : ModelIO.MachineOf σ → List FixtureNode → List FixtureNode)
+    (state : StateOf σ) (root : SealedRoot) (header : Value) : Except Trap (ResponseOf σ) := do
   if ¬ (← checked exportSchema header) then return invalid state "export"
   let some machine := state.model |
     return ← ModelOps.exportResponse state header
       (DevFixture.rootNodes root state.staged (includesUnselected header)) state.acknowledged
       (DevRender.summary root.state) none
   let own := DevFixture.rootNodes root state.staged false
-  let nodes := exportScope own machine header
+  let nodes := exportScope image own machine header
   -- E-A24b: bytes this run has not observed — outside the validated selected cache (CURRENT +
   -- selected objects) and a LOCK it did not create — are acquired by modeled reads at export
   -- start (imported LOCK, unselected orphans/temps).
@@ -841,15 +784,6 @@ private def exportFixture (state : StateOf σ) (root : SealedRoot) (header : Val
   let response ← ModelOps.drive state (success state "export" (.object []))
     (ModelWriter.exportAcquisition machine reads) header
   exportAnswer response root nodes header
-
-/-- What follows a run that had stopped, once it ends: the rest of a close after one of its drains,
-an export's answer. -/
-def finishRun (pending : Deferred) (response : ResponseOf σ) : Except Trap (ResponseOf σ) := do
-  if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
-    closeStore response.state pending.request
-  else if textAt pending.request "op" = "export" then
-    finishExport response pending.request
-  else pure response
 
 /-- E-A24b + E-A25b section registry (export ∪ observation); kind membership is checked per
 transfer, so a valid name outside its kind is typed `invalid`, an unknown name rc2. -/
@@ -889,7 +823,7 @@ private def lazyPagePlan (batch : Nat) (state : StateOf σ) (transfer : DevTrans
   return ({ state with transfer := some { transfer with
       sections := transfer.sections.set! index advanced } }, .batch bp)
 
-private def diagnosticPage (state : StateOf σ) (transfer : DevTransfer.Transfer) (header : Value) :
+def diagnosticPage (state : StateOf σ) (transfer : DevTransfer.Transfer) (header : Value) :
     Except Trap (ResponseOf σ) := do
   if textAt header "transfer_id" ≠ transfer.id then return invalid state "diagnostic-page"
   let name := textAt header "section"
@@ -932,6 +866,69 @@ private def diagnosticRelease (state : StateOf σ) (transfer : DevTransfer.Trans
     return invalid state "diagnostic-release"
   return success { state with transfer := none } "diagnostic-release" (.object [
     ("transfer_id", .str transfer.id), ("state", .str (if ack then "complete" else "aborted"))])
+
+/-- How a world keeps the store's files as a fixture (V08, V14–V16), with the operations that look
+at a store from outside: a statement about `dispatch` over any world reaches none of their text. -/
+class Fixtures (σ : Type) where
+  /-- An import's destination is taken. -/
+  present : Option (ModelIO.MachineOf σ) → Bool
+  /-- The run over an import's image. -/
+  install : Persistence → ModelIO.MachineOf σ → ModelIO.MachineOf σ
+  exportFixture : StateOf σ → SealedRoot → Value → Except Trap (ResponseOf σ)
+  pausedExport : StateOf σ → Value → Except Trap (ResponseOf σ)
+  finishExport : (Value → Value) → ResponseOf σ → Value → Except Trap (ResponseOf σ)
+  observe : Backend → StateOf σ → DevConfig.Config → Value → Except Trap (ResponseOf σ)
+  diagnosticPage : StateOf σ → DevTransfer.Transfer → Value → Except Trap (ResponseOf σ)
+  crash : StateOf σ → DevProtocol.Frame → Except Trap (ResponseOf σ)
+
+/-- The model's file system under its root. -/
+private def modelImage (machine : ModelIO.Machine) (_ : List FixtureNode) : List FixtureNode :=
+  imageFixture machine.persistence.root machine.persistence.project.live
+
+instance : Fixtures ModelTables.Tables where
+  present model := model.any fun machine => (machine.persistence.binding 0 "store").isSome
+  install image machine :=
+    { machine with persistence := ModelTables.Tables.ofPersistence image }
+  exportFixture := exportFixture modelImage
+  pausedExport := ModelOps.pausedExport
+  finishExport := finishExport modelImage
+  observe := observe
+  diagnosticPage := diagnosticPage
+  crash := ModelOps.crashOperation
+
+variable [Fixtures σ]
+
+private def importFixture (backend : Backend) (state : StateOf σ) (config : DevConfig.Config)
+    (frame : DevProtocol.Frame) : Except Trap (ResponseOf σ) := do
+  match backend with
+  | .pure => return invalid state "import"
+  | .model | .native _ => pure ()
+  if ¬ DevCommand.transportShape DevFixture.schema frame.header then throw .usage
+  if state.root.isSome ∨ Fixtures.present state.model then
+    return failure state "import" .exists
+  let machine := state.model.getD (ModelOps.Host.fresh config)
+  let (persistence, acknowledged) ←
+    match DevFixture.decode frame.header frame.attachments (machine.nextInode - 1) with
+    | .error _ => throw .usage
+    | .ok fixture => pure fixture
+  let next := ((persistence.live.inodes.map Inode.id).foldl max 0) + 1
+  -- E-A74: an import installs an image, the run goes on (observer, counters, faults, cut, ids).
+  let model := { Fixtures.install persistence machine with
+    nextInode := next
+    lockCreated := false
+    acknowledged := machine.acknowledged.pushMany acknowledged }
+  return success { state with model := some model } "import" (.object [
+    ("nodes", .int (arrayAt frame.header "nodes").length)])
+
+/-- What follows a run that had stopped, once it ends: the rest of a close after one of its drains,
+an export's answer (`wrap` = the frame around it). -/
+def finishRun (wrap : Value → Value) (pending : Deferred) (response : ResponseOf σ) :
+    Except Trap (ResponseOf σ) := do
+  if textAt pending.request "op" = "close" ∧ textAt pending.header "op" = "drain" then
+    closeStore response.state pending.request
+  else if textAt pending.request "op" = "export" then
+    Fixtures.finishExport wrap response pending.request
+  else pure response
 
 private def inputSchema (operation : String) : Option Schema :=
   match operation with
@@ -1062,7 +1059,7 @@ private def dispatchOperation (backend : Backend) (state : StateOf σ) (frame : 
   | "drain" => drain state config root header state.model.isSome
   | "cancel" | "completion" | "release-completion" => ticketOperation state operation header
   | "stage" => stage state header frame.attachments
-  | "export" => exportFixture state root header
+  | "export" => Fixtures.exportFixture state root header
   | "apply" =>
     match backend with
     | .pure => apply state config root header
@@ -1084,16 +1081,17 @@ def dispatch (backend : Backend) (state : StateOf σ) (frame : DevProtocol.Frame
     let schema ← validateTransport frame
     if ¬ Denotes schema header then return invalid state operation
     let some transfer := state.transfer | return invalid state operation
-    return ← if operation = "diagnostic-page" then diagnosticPage state transfer header
+    return ← if operation = "diagnostic-page" then Fixtures.diagnosticPage state transfer header
       else diagnosticRelease state transfer header
   let some transfer := state.transfer | dispatchOperation backend state frame
-  if operation ∈ ["export", "observe"] ∧
+  -- A stopped export's transfer is an observation: the export asked again finds it active (E-A72).
+  if operation = (if transfer.kind = "export" then "export" else "observe") ∧
       Fvapi.Json.print header == Fvapi.Json.print transfer.request then
     return success state operation transfer.start
   if operation = "counter" then return ← dispatchOperation backend state frame
   -- E-A25b: configure acknowledging this very observation transfer passes; configure decides.
   if operation = "configure" ∧ transfer.kind = "observation" ∧
-      (member (field header "capture_ack") "transfer_id").any (· == .str transfer.id) then
+      member (field header "capture_ack") "transfer_id" = some (.str transfer.id) then
     return ← dispatchOperation backend state frame
   if operation = "close" then
     return ← dispatchOperation backend

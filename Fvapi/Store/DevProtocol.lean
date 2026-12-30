@@ -102,28 +102,18 @@ private def attachmentMeta (attachment : Attachment) : Value := .object [
   ("id", .str attachment.id), ("bytes", .int attachment.data.size),
   ("sha256", .str (Fvapi.Hash.hex (Fvapi.Hash.sha256 attachment.data)))]
 
-def completeHeader (header : Value) (attachments : List Attachment := []) : Except String Value :=
+/-- A reply's header with what it tells of its attachments. -/
+def headed (header : Value) (blobs : List Value := []) : Except String Value :=
   match header with
   | .obj fields => .ok (Value.object ((fields.filter fun field => field.1 != "blobs") ++
-      [("blobs", .arr (attachments.map attachmentMeta))]))
+      [("blobs", .arr blobs)]))
   | _ => .error "response_header"
 
-def writeFrame (output : IO.FS.Stream) (header : Value)
-    (attachments : List Attachment := []) : IO Unit := do
-  let .ok header := completeHeader header attachments |
-    throw (IO.userError "store: response_header")
-  let bytes := Fvapi.Json.print header
-  if 16777216 < bytes.size then throw (IO.userError "store: response_header_limit")
-  output.putStr s!"{bytes.size}\n"
-  output.write bytes
-  output.putStr s!"{attachments.length}\n"
-  for attachment in attachments do
-    output.putStr s!"{attachment.id} {attachment.data.size}\n"
-    output.write attachment.data
-  output.flush
+def completeHeader (header : Value) (attachments : List Attachment := []) : Except String Value :=
+  headed header (attachments.map attachmentMeta)
 
-/-- SW-N26s block bound (bytes): the stream owner's buffer, sized under the tightest co-held
-diagnostic budget (A64 / contract v2.2: 592 B at R1-b for every co-held state). -/
+/-- SW-N26s block bound (bytes): the stream owner's buffer; a write is never longer
+(`docs/contracts/U4A-storewalk-n26.md`). -/
 def blockBytes : Nat := 256
 
 /-- SW-N26s: the V01 frame with its header printed by the resumable printer

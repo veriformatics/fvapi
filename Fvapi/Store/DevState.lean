@@ -82,6 +82,9 @@ structure StateOf (σ : Type) where
   /-- Pure backend's V08a acknowledgment log (the model keeps its own in the machine);
   release-completion never erases it. -/
   acknowledged : Hist Acknowledgment := {}
+  /-- The root that a failed publication may have left in CURRENT, until a later one is installed:
+  what a paused export's selection may be while `root` = the last installed one (E-A72). -/
+  replaced : Option SealedRoot := none
 
 abbrev State := StateOf ModelTables.Tables
 
@@ -93,11 +96,17 @@ abbrev Response := ResponseOf ModelTables.Tables
 
 variable {σ : Type}
 
-/-- The reply's header (an inline observation's is built: for proofs + the materialized replies). -/
-def ResponseOf.header (response : ResponseOf σ) : Value := response.reply.denote.1
+/-- A built reply's header; an inline observation has none before it is written
+(`ObserveReply.Reply.denote` = what it writes). -/
+def ResponseOf.header (response : ResponseOf σ) : Value :=
+  match response.reply with
+  | .value header _ => header
+  | .inline _ => .null
 
 def ResponseOf.attachments (response : ResponseOf σ) : List DevProtocol.Attachment :=
-  response.reply.denote.2
+  match response.reply with
+  | .value _ attachments => attachments
+  | .inline _ => []
 
 def saveState (state : StateOf σ) : SavedState := ⟨state.config, state.root, state.staged,
   state.founder, state.instanceId, state.opened, state.poisoned, state.reads, state.queue⟩

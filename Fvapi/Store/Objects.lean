@@ -88,25 +88,4 @@ structure World where
 def World.recordAt (w : World) (ref : Value) : Option Value :=
   match objectRefOf ref with | some (.record r) => w.records r | _ => none
 
-def Stored (hash : Hash) (w : World) (ref : ObjectRef) : Prop := ref.Valid ∧
-  ∃ bytes, w.bytes ref = some bytes ∧ bytes.size = ref.bytes ∧ hash bytes = ref.digest ∧
-    match ref with
-    | .blob _ => True
-    | .record r => ∃ p, w.records r = some p ∧ decodeRecord r.kind bytes = .ok p
-
-def Edge (w : World) (parent child : ObjectRef) : Prop :=
-  ∃ r p, parent = .record r ∧ w.records r = some p ∧ child ∈ payloadEdges r.kind p
-
-inductive Reachable (w : World) (roots : List ObjectRef) : ObjectRef → Prop
-  | root {r : ObjectRef} : r ∈ roots → Reachable w roots r
-  | child {parent child : ObjectRef} : Reachable w roots parent → Edge w parent child →
-      Reachable w roots child
-
-def ClosureValid (hash : Hash) (w : World) (roots : List ObjectRef) : Prop :=
-  ∃ closure : List ObjectRef, closure.Nodup ∧
-    (∀ ref, ref ∈ closure ↔ Reachable w roots ref) ∧
-    (∀ ref ∈ closure, Stored hash w ref) ∧
-    ∃ rank : ObjectRef → Nat, ∀ parent ∈ closure, ∀ child,
-      Edge w parent child → rank child < rank parent
-
 end Fvapi.Store

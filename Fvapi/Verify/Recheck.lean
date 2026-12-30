@@ -72,13 +72,15 @@ end
 /-- U38 C13's fvapi table: per status-map entry, in order. `fallback` = the rules that read a
 decline-mapped exit without its feature (fvapi's `unnamed_unsupported`). The decline rule needs the
 whole stderr kept (`caps.keep_bytes`): a cut stream falls to the fallback (fail-closed) unless a
-crash rule matched its kept prefix first. -/
+crash rule matched its kept prefix first. A crash rule reads either stream (U2 L3: leanchecker tells
+its reason on stdout). -/
 def rulesOf (k : KernelSpec) : List FvaRecheck.Rule × List Nat := Id.run do
   let mut rules : Array FvaRecheck.Rule := #[]
   let mut fallback : List Nat := []
   for (code, m) in k.statusMap do
-    let crash : List FvaRecheck.Rule := k.crashPattern.toList.map fun c =>
-      { exits := [code], tests := [.regex .err c], yields := .crash }
+    let crash : List FvaRecheck.Rule := k.crashPatterns.flatMap fun c =>
+      [FvaRecheck.Which.err, .out].map fun stream =>
+        { exits := [code], tests := [.regex stream c], yields := .crash }
     match m with
     | .accept => rules := rules.push { exits := [code], tests := [], yields := .accept }
     | .reject =>
@@ -92,12 +94,12 @@ def rulesOf (k : KernelSpec) : List FvaRecheck.Rule × List Nat := Id.run do
       rules := rules.push { exits := [code], tests := [], yields := .crash }
   return (rules.toList, fallback)
 
-def ofStatus : FvaRecheck.Status → KernelStatus
-  | .accept => .accept
-  | .reject => .reject
-  | .decline d => .decline d
-  | .crash => .crash
-  | .timeout => .timeout
+/-- The feature that a decline names: on the first line of stderr alone (U2 L4). A kernel prints the
+names of an export as they are, + a name may hold a line feed: any later line can be the export's.
+-/
+def declined (spec : KernelSpec) (stderr : ByteArray) : Option String := do
+  let text ← String.fromUTF8? stderr
+  FvaRecheck.Regex.search (← spec.declinePattern) ((text.splitOn "\n").headD "")
 
 def toStatus : KernelStatus → FvaRecheck.Status
   | .accept => .accept
@@ -106,29 +108,32 @@ def toStatus : KernelStatus → FvaRecheck.Status
   | .crash => .crash
   | .timeout => .timeout
 
-/-- fvapi's status + cause for a classified run: `unnamed_unsupported` when the decline fallback
-gave the crash or a decline names a blank feature. -/
-def judged (fallback : List Nat) (s : FvaRecheck.Status) (pv : FvaRecheck.Provenance) :
-    KernelStatus × Option String :=
-  let cause := match s, pv with
-    | .crash, .rule i => if fallback.contains i then some "unnamed_unsupported" else none
-    | .decline d, _ => if d.trimAscii.isEmpty then some "unnamed_unsupported" else none
-    | _, _ => none
-  (ofStatus s, cause)
+/-- fvapi's status + cause for a run that the package classified: `unnamed_unsupported` where a
+decline has no feature on the first line of stderr, or a blank one. -/
+def judged (spec : KernelSpec) (fallback : List Nat) (stderr : ByteArray) :
+    FvaRecheck.Status → FvaRecheck.Provenance → KernelStatus × Option String
+  | .accept, _ => (.accept, none)
+  | .reject, _ => (.reject, none)
+  | .timeout, _ => (.timeout, none)
+  | .crash, .rule i => (.crash, if fallback.contains i then some "unnamed_unsupported" else none)
+  | .crash, _ => (.crash, none)
+  | .decline _, _ => match declined spec stderr with
+    | some feature =>
+      (.decline feature, if feature.trimAscii.isEmpty then some "unnamed_unsupported" else none)
+    | none => (.crash, some "unnamed_unsupported")
 
-/-- The package's classification of one ended run (whole stderr kept, no stdout), as fvapi reads it:
-the deadline flag first, a missing exit code = crash. -/
-def statusOf (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool) (stderr : String) :
+/-- The package's classification of one ended run, as fvapi reads it: the deadline flag first, a
+missing exit code = crash. -/
+def statusOf (spec : KernelSpec) (rc : Option Nat) (timedOut : Bool) (out err : FvaRecheck.Stream) :
     KernelStatus × Option String :=
   if timedOut then (.timeout, none) else
   match rc with
   | none => (.crash, none)
   | some n =>
     let (rules, fallback) := rulesOf spec
-    let o : FvaRecheck.Obs := { «end» := .exited n, out := { bytes := [], complete := true },
-                                err := { bytes := stderr.toUTF8.toList, complete := true } }
-    match FvaRecheck.classifyWhy FvaRecheck.Regex.searchBytes rules o with
-    | (some s, pv) => judged fallback s pv
+    match FvaRecheck.classifyWhy FvaRecheck.Regex.searchBytes rules
+        { «end» := .exited n, out, err } with
+    | (some s, pv) => judged spec fallback ⟨err.bytes.toArray⟩ s pv
     | (none, _) => (.crash, none)
 
 /-- A profile path as the package locates it: `{lean_prefix}/…` = below the sysroot. -/
@@ -136,25 +141,31 @@ def loc (path : String) : FvaRecheck.Loc :=
   if path.startsWith "{lean_prefix}/" then .sysroot ("{lean_prefix}/".length |> path.drop).toString
   else .absolute path
 
-/-- The package's data for profile kernel `k` (+ its fallback rule indices). -/
-def kernelOf (p : Profile) (axioms : List String) (k : KernelSpec) :
-    FvaRecheck.Kernel × List Nat :=
-  let (rules, fallback) := rulesOf k
+/-- The package's data for profile kernel `k`. -/
+def kernelOf (p : Profile) (axioms : List String) (k : KernelSpec) : FvaRecheck.Kernel :=
   let limits : FvaRecheck.Limits :=
     { deadlineMs := k.timeoutMs, graceMs := some graceMs, asBytes := p.memoryBytes,
-      stack := .default, outputBytes := p.outputBytes, keepBytes := p.keepBytes,
-      tmpBytes := p.tmpBytes }
-  ({ id := k.id.name, lineage := lineageName k.id.lineage, exe := loc k.pinned.executable,
-     pins := (k.pinned :: k.libraries).map fun l => (loc l.executable, l.sha256),
-     argv := argPieces axioms k.args, config := k.configTemplate.map (templatePieces axioms),
-     env := k.env, capture := .split, proof := limits, canary := limits, rules }, fallback)
+      stack := if k.unlimitedStack then .unlimited else .default, outputBytes := p.outputBytes,
+      keepBytes := p.keepBytes, tmpBytes := p.tmpBytes }
+  { id := k.id.name, lineage := lineageName k.id.lineage, exe := loc k.pinned.executable,
+    pins := (k.pinned :: k.libraries).map fun l => (loc l.executable, l.sha256),
+    argv := argPieces axioms k.args, config := k.configTemplate.map (templatePieces axioms),
+    env := k.env, capture := .split, proof := limits, canary := limits, rules := (rulesOf k).1 }
+
+/-- One attempt on a claim as fvapi reads it: what was seen, the status, a cause of its own; none
+where the run left no status (it did not start). -/
+def readAttempt (spec : KernelSpec) (attempt : FvaRecheck.Attempt) :
+    Option (FvaRecheck.Observation × KernelStatus × Option String) :=
+  match attempt.origin, attempt.status, attempt.provenance with
+  | .run seen, some status, some why =>
+    some (seen, judged spec (rulesOf spec).2 seen.err.bytes status why)
+  | _, _, _ => none
 
 /-- One kernel alone: no policy of its own (fvapi judges the runs together), no canaries. -/
 def request (p : Profile) (axioms : List String) (sysroot work : System.FilePath)
     (export? : Option FvaRecheck.Given) (ks : List KernelSpec) : FvaRecheck.Request :=
   { sysroot := sysroot.toString
-    profile := { kernels := ks.map (fun k => (kernelOf p axioms k).1), proofJobs := 1,
-                 canaryJobs := 1 }
+    profile := { kernels := ks.map (kernelOf p axioms), proofJobs := 1, canaryJobs := 1 }
     selected := ks.map (·.id.name), exportFile := export?
     policy := { required := [], independentOf := none, declines := .allow }, canaries := none
     mode := modeOf p.recheck.mode, work := work.toString }
