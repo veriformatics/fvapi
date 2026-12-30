@@ -518,7 +518,7 @@ probe store-leak plant_store_leak "LeakSanitizer" bash tests/store/native/lifecy
 # file keeps its number: each failure names its input. A read one
 # byte past the input that leaves the digest right = AddressSanitizer's alone.
 fuzz_target() { FVAPI_FUZZ_TARGET="$1" bash -c 'source tools/gate.sh; fuzz_replay'; }
-plant_fuzz_json() { sed -i 's/let out := if n < 0 then out.push 0x2D else out$/let out := out/' Fvapi/Json/Print.lean; }
+plant_fuzz_json() { sed -i 's/pushNat (if n < 0 then out.push 0x2D else out) n.natAbs/pushNat out n.natAbs/' Fvapi/Json/Print.lean; }
 plant_fuzz_request() { sed -i 's/pairBytes pair ++ 0x26 ::/pairBytes pair ++ 0x3b ::/' Fvapi/Wire/Query.lean; }
 plant_fuzz_response() {
     sed -i '/^def encodeResponse/,/^$/s/Fvapi.Json.print v/(Fvapi.Json.print v).push 0x7d/' Fvapi/Wire/Decide.lean
