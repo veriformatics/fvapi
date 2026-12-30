@@ -211,6 +211,10 @@ lean_exe «fvapi-store-engine-probe» where
 lean_exe «fvapi-store-bench» where
   root := `tests.store.cost.Bench
 
+/-- A store under the load of two years. -/
+lean_exe «fvapi-store-load» where
+  root := `tests.store.cost.Load
+
 lean_exe «fvapi-store-engine-host» where
   root := `TestsU4N.EngineHost
 
@@ -221,7 +225,8 @@ lean_exe «fvapi-store-native-walk» where
 /-- What several store tests share. -/
 lean_lib TestsStoreShared where
   roots := #[`tests.store.model.LiveCheck, `tests.store.native.Commands, `tests.store.native.Kernel,
-    `tests.store.native.Rig]
+    `tests.store.native.Library, `tests.store.native.Rig, `tests.store.cost.Gauge,
+    `tests.store.cost.Limits]
 
 lean_exe «fvapi-store-model-smoke» where
   root := `tests.store.model.Smoke

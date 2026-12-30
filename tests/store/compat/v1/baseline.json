@@ -1,0 +1,54 @@
+{
+ "plain": {
+  "sha256": "a0e4e7a2769e1c40119de890ef0f3bb7414e6f0b209d666e7f6bbb000439b71f",
+  "files": 3979,
+  "bytes": 11918068,
+  "reached": 2434,
+  "kinds": {
+   "admission-receipt": 17,
+   "answer": 174,
+   "challenge": 8,
+   "delivery-receipt": 88,
+   "entry-revision": 17,
+   "evidence": 38,
+   "generation": 271,
+   "history-node": 1446,
+   "request-content": 146,
+   "request-record": 147,
+   "row-attempt": 139,
+   "row-origin": 27,
+   "row-revision": 200,
+   "segment": 1055,
+   "verification-profile": 1
+  },
+  "generation": 270,
+  "operation": 403
+ },
+ "checkpoints": {
+  "sha256": "31f7fcc0d1a472f97ed4ee061507388bbb93e6445f97b62a54219e496d24c643",
+  "files": 2951,
+  "bytes": 5753205,
+  "reached": 2486,
+  "kinds": {
+   "admission-receipt": 11,
+   "answer": 58,
+   "challenge": 4,
+   "delivery-receipt": 30,
+   "entry-revision": 11,
+   "evidence": 1040,
+   "generation": 105,
+   "history-node": 399,
+   "index-checkpoint": 24,
+   "index-chunk": 19,
+   "request-content": 62,
+   "request-record": 63,
+   "row-attempt": 43,
+   "row-origin": 13,
+   "row-revision": 70,
+   "segment": 383,
+   "verification-profile": 1
+  },
+  "generation": 104,
+  "operation": 145
+ }
+}

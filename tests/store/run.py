@@ -22,6 +22,7 @@ HERE = ROOT / "tests/store"
 BIN = ".lake/build/bin/"
 DRIVER, PROBE, WITNESS = BIN + "fvapi", BIN + "fvapi-store-active-probe", BIN + "fvapi-store-native-conform"
 ENGINE = BIN + "fvapi-store-engine-probe"
+LOAD = BIN + "fvapi-store-load"
 SUITE = "."  # the blind suite's oracle + fixtures: TestsU4/ beside verify/profile.json
 LIMIT = 900  # seconds, one test
 
@@ -40,6 +41,10 @@ SCRIPTS: dict[str, list[str]] = {
     "tierb/c-diff.py": ["--self-test"],
     # Each cost cell that U4A left open names a check that exists (docs/contracts/U4B-cost-cells.tsv).
     "cost/cells.py": [],
+    # A store under load, small, with every window + plant; the campaign: docs/contracts/U4C-load.md § 1.
+    "cost/load.py": [LOAD, "dry"],
+    # A store written by one build read + gone on with by another; until a release exists both are this one.
+    "compat/compat.py": [DRIVER, DRIVER, SUITE],
     # The memory rule's own terms on short histories; every scenario, seed + the native peaks: .claude/rules/active-work.md.
     "model/active-terms.py": [PROBE, SUITE, "--seed", "1", "first", "first-cross", "equal", "share", "reopened"],
 }
@@ -50,8 +55,8 @@ BINARIES = ("index-parts-probe", "n26-batch-probe", "n26-writer-probe", "formats
 SHELL = ("native/lifecycle.sh",)
 # Interpreted: a main over production modules.
 PROGRAMS = ("model/Demand.lean", "model/Descriptions.lean", "model/Sources.lean")
-FIRST = ("index-parts-probe", "n26-batch-probe", "model/exit-latency.py", "model/active-terms.py", "engine-probe")  # the long ones
-TARGETS = ("fvapi", "TestsStoreControls", "fvapi-store-active-probe", "fvapi-store-native-conform", "fvapi-store-snapshot-smoke",
+FIRST = ("cost/load.py", "compat/compat.py", "index-parts-probe", "n26-batch-probe", "model/exit-latency.py", "model/active-terms.py", "engine-probe")  # the long ones
+TARGETS = ("fvapi", "TestsStoreControls", "fvapi-store-active-probe", "fvapi-store-load", "fvapi-store-native-conform", "fvapi-store-snapshot-smoke",
            *(f"fvapi-store-{name}" for name in BINARIES))
 
 

@@ -121,5 +121,6 @@ Sessionx.vim
 !.vscode/*.code-snippets
 .lake/
 .tools/
-# tracked red records of the blind suites (a user-level ignore of archives would drop them)
+# tracked archives (a user-level ignore would drop them): red records of the blind suites, the store format's baseline
 !TestsU4/evidence/*.jsonl.gz
+!/tests/store/compat/v1/*.tar.xz

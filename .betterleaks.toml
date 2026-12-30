@@ -15,3 +15,13 @@ condition = "AND"
 paths = ['''^vendor/fvaRecheck/lock\.json$''', '''^verify/profile\.json$''']
 regexTarget = "line"
 regexes = ['''^\+?\s*"(source_key|FvaRecheck/SourceKey\.lean)": "[0-9a-f]{64}",?\s*$''']
+
+# The store that an earlier build wrote (tests/store/compat/v1, made-up content): its profile + its world name digests
+# `source_key`, `challenge_ref`; stage `tests-store` (compat.py) opens that store, which recomputes them. Exempt = rule +
+# archive + a value that is a digest.
+[[allowlists]]
+description = "digests in the compatibility baseline"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/store/compat/v1/(plain|checkpoints)\.tar\.xz!''']
+regexes = ['''^[0-9a-f]{64}$''']

@@ -1,4 +1,5 @@
 import FvapiRef.Store.ReadValues
+import tests.store.native.Library
 import tests.store.native.Rig
 
 /-! The engine under a test's hand (contract `docs/contracts/U4B-native.md` § 5): many callers, a
@@ -911,6 +912,35 @@ private def sources (root : Files.RootPath) : IO Unit := do
   check s!"{(← rig.at_.get).1 - run} runs" (run + 2 ≤ (← rig.at_.get).1)
   ended engine
 
+/-- An entry, then what it answers, one after another. -/
+private def library (root : Files.RootPath) : IO Unit := do
+  let rig ← Rig.new root
+  let engine ← begun rig
+  for provision in provisions do expect "a descriptor" "provisioned" (← ask engine provision)
+  let shelve (tag id : String) (revision count : Nat) : IO Shelved := do
+    expect tag "admitted" (← answerOf (← sendAlone engine fun now generation =>
+      (admit tag id revision count now generation).1))
+    return (admit tag id revision count 0 0).2
+  let old ← shelve "a" "entry.a" 1 2
+  let new ← shelve "b" "entry.a" 2 256
+  let state : IO State := return (← rootOf engine).state
+  let found := hit "c" (← state) old
+  expect "a hit" "answer" (← ask engine found)
+  expect "by its artifact" "answer" (← ask engine
+    (hit "d" (← state) new (.object [("artifact_sha256", .str new.artifact)])))
+  expect "a check" "answer" (← ask engine (checked "e" (← state) new "input".toUTF8))
+  expect "of as much as a body may hold" "answer"
+    (← ask engine (checked "f" (← state) new ⟨Array.replicate 65536 7⟩ false))
+  expect "its bundle once more" "issued" (← ask engine (issue found old 1))
+  expect "the same receipt" "error duplicate" (← ask engine (issue found old 1))
+  let .settled row _ ← ask engine (miss "g" "spec.g" (← state)) | throw (IO.userError "g")
+  let row := textAt (rowOf row) "id"
+  let claim : Attempt := ⟨1, 1, 1, .active, 0, 10, none⟩
+  expect "a claim" "updated" (← ask engine (attempt "h" row 1 claim))
+  expect "given up" "updated" (← ask engine (attempt "i" row 2
+    { claim with version := 2, event := 2, state := .released, ended := some 5 }))
+  ended engine
+
 /-- What was refused, cancelled, settled or read leaves nothing in memory: every submission brings a
 megabyte that nothing names. -/
 private def leaks (root : Files.RootPath) : IO Unit := do
@@ -1130,8 +1160,8 @@ def cases : List (String × (Files.RootPath → IO Unit)) := [
   ("poison", poison), ("leftover", leftover), ("suffix", suffix), ("close", closing),
   ("one-step", oneStep),
   ("cursors", cursors), ("draws", draws), ("handover", handover), ("views", views),
-  ("sources", sources), ("leaks", leaks), ("turns", turns), ("completions", completions),
-  ("tails", tails),
+  ("sources", sources), ("library", library), ("leaks", leaks), ("turns", turns),
+  ("completions", completions), ("tails", tails),
   ("apart", apart), ("clock", clocks), ("one-engine", alone), ("broken", broken)]
 
 /-! A session of the driver, recorded by `engine-kinds.py`. -/

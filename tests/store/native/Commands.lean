@@ -5,7 +5,8 @@ namespace tests.store.native
 
 open Fvapi.Json Fvapi.Store
 
-def founder : String := "founder"
+/-- As long as an id that `fvapi admin init` draws: it stands in every record. -/
+def founder : String := "9f3c1e7a5b2d48f6a1c07e93d5b8246f"
 def storeId : String := fixedHex 0xf0
 
 structure Submission where
@@ -14,31 +15,35 @@ structure Submission where
   sources : List Session.Source
   command : Value
 
-private def blobOf (bytes : ByteArray) : Value := blobValue ⟨sha256 bytes, bytes.size⟩
+def blobOf (bytes : ByteArray) : Value := blobValue ⟨sha256 bytes, bytes.size⟩
 
-/-- A command's context + the objects it brings. -/
-private def context (tag route : String) (body : Value) (row : Option String := none)
-    (received : Nat := 0) : List Session.Source × Value :=
+/-- A command's context + the objects it brings; `id` = the one that its route names. -/
+def context (tag route : String) (body : ByteArray) (id : Option String := none)
+    (query : ByteArray := .empty) (received : Nat := 0) : List Session.Source × Value :=
   let scope := "synthetic scope snapshot".toUTF8
   let policy := "synthetic policy snapshot".toUTF8
   let captures := Fvapi.Json.print (.object [("format", .str "fvapi.captures.v1"),
-    ("version", .int 1), ("captures", .object (row.map (("id", Value.str ·))).toList)])
-  let body := Fvapi.Json.print body
+    ("version", .int 1), ("captures", .object (id.map (("id", Value.str ·))).toList)])
   let content := encodeRecord .requestContent (.object [("caller_id", .str founder),
-    ("route", .str route), ("body_mode", .str "json"), ("captures", blobOf captures),
-    ("query", blobOf .empty), ("body", blobOf body)])
-  let actor := Value.object [("caller_id", .str founder), ("principal", .str "founder.principal"),
+    ("route", .str route), ("body_mode", .str (bodyMode route)), ("captures", blobOf captures),
+    ("query", blobOf query), ("body", blobOf body)])
+  let actor := Value.object [("caller_id", .str founder), ("principal", .str founder),
     ("credential_id", .str tag), ("scope", blobOf scope), ("policy", blobOf policy)]
-  ([.blob body, .blob scope, .blob policy, .blob captures, .blob .empty,
+  ([.blob body, .blob scope, .blob policy, .blob captures, .blob query,
       .record .requestContent content],
     .object [("actor", actor), ("received_ms", .int received),
       ("content", refValue ⟨.requestContent, sha256 content, content.size⟩)])
 
+def requestOf (tag : String) (fields : List (String × Value)) (received : Nat := 0) :
+    Submission :=
+  let (sources, context) :=
+    context tag "request" (Fvapi.Json.print (.object fields)) (received := received)
+  ⟨tag, sources, .object ([("type", .str "request"), ("context", context)] ++ fields)⟩
+
 def request (tag statement : String) (key : Option String := none) (received : Nat := 0) :
     Submission :=
-  let fields := ("statement", Value.str statement) :: optionalValue "idempotency_key" Value.str key
-  let (sources, context) := context tag "request" (.object fields) none received
-  ⟨tag, sources, .object ([("type", .str "request"), ("context", context)] ++ fields)⟩
+  requestOf tag (("statement", .str statement) :: optionalValue "idempotency_key" Value.str key)
+    received
 
 /-- A statement like no other. -/
 def small (tag : String) (key : Option String := none) : Submission :=
@@ -59,19 +64,26 @@ def Submission.naming (submission : Submission) (reference : Value) : Submission
   let context := set "content" reference (field submission.command "context")
   { submission with command := set "context" context submission.command }
 
-/-- A lookup that found nothing in `state`; its place among the others is the store's to tell
-(E-A80), as the failure's below. -/
-def miss (tag spec : String) (state : State) : Submission :=
-  let keys := Value.object [("spec_id", .str spec)]
-  let (sources, context) := context tag "lookup" keys
+/-- What an answer rests on: `state`; its place among the others is the store's to tell (E-A80), as
+the failure's below. -/
+def basisOf (state : State) : List (String × Value) :=
   let counters := state.counters
-  ⟨tag, sources, .object [("type", .str "lookup-miss"), ("context", context), ("keys", keys),
-    ("basis", .object [("store_id", .str state.store), ("generation", .int state.generation),
+  [("basis", .object [("store_id", .str state.store), ("generation", .int state.generation),
       ("operation", .int counters.operation), ("catalog_revision", .int counters.catalog)]),
-    ("expected_catalog_revision", .int counters.catalog)]⟩
+    ("expected_catalog_revision", .int counters.catalog)]
+
+/-- A lookup that found nothing in `state`. -/
+def missOf (tag : String) (keys : Value) (state : State) : Submission :=
+  let (sources, context) := context tag "lookup" (Fvapi.Json.print keys)
+  ⟨tag, sources, .object ([("type", .str "lookup-miss"), ("context", context), ("keys", keys)] ++
+    basisOf state)⟩
+
+def miss (tag spec : String) (state : State) : Submission :=
+  missOf tag (.object [("spec_id", .str spec)]) state
 
 def failure (tag : String) : Submission :=
-  let (sources, context) := context tag "decline" (.object []) (some (fixedHex 0xff))
+  let (sources, context) := context tag "decline" (Fvapi.Json.print (.object []))
+    (some (fixedHex 0xff))
   ⟨tag, sources, .object [("type", .str "semantic-failure"), ("context", context),
     ("route", .str "decline"), ("status", .int 404), ("outcome", .str "unknown_row")]⟩
 
@@ -79,18 +91,20 @@ def failure (tag : String) : Submission :=
 def timely (tag : String) (now generation : Nat) : Submission :=
   request tag s!"example : \"{tag}\" ≠ \"{generation}\" := by decide" none now
 
-private def update (tag action state row : String) (revision : Nat)
-    (more : List (String × Value)) : Submission :=
-  let (sources, context) := context tag action (.object more) (some row)
+def update (tag action state row : String) (revision : Nat) (more : List (String × Value))
+    (body : List (String × Value) := more) : Submission :=
+  let (sources, context) := context tag action (Fvapi.Json.print (.object body)) (some row)
   ⟨tag, sources, .object ([("type", .str "row-update"), ("context", context), ("row", .str row),
     ("expected_revision", .int revision), ("action", .str action), ("state", .str state)] ++ more)⟩
 
-def decline (tag row : String) (revision : Nat) : Submission :=
-  update tag "decline" "declined" row revision [("reason", .str "no longer wanted")]
+def decline (tag row : String) (revision : Nat) (reason : String := "no longer wanted") :
+    Submission :=
+  update tag "decline" "declined" row revision [("reason", .str reason)]
 
 /-- A challenge for a row that a lookup made; `also` brings it. -/
-def resolve (tag row : String) (revision : Nat) : Submission :=
-  update tag "resolve" "queued" row revision []
+def resolve (tag row : String) (revision : Nat) (statement : Option String := none) :
+    Submission :=
+  update tag "resolve" "queued" row revision [] (optionalValue "statement" Value.str statement)
 
 def nothing : Submission :=
   ⟨"", [], .object [("type", .str "noop"), ("caller_id", .str founder)]⟩

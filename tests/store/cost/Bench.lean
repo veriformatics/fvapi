@@ -1,4 +1,4 @@
-import tests.store.native.Rig
+import tests.store.cost.Gauge
 
 /-! What the engine's operations cost (`docs/contracts/U4B-cost.md` § 1), on the running system, in
 `FVAPI_NATIVE_DIR`, else `/dev/shm` or `/tmp`; its bars: `bars.py`.
@@ -11,13 +11,6 @@ import tests.store.native.Rig
 namespace tests.store.cost
 
 open Fvapi.Json Fvapi.Sys Fvapi.Store tests.store.native tests.store.native.Engine
-
-private def percentile (sorted : Array Nat) (percent : Nat) : Nat :=
-  sorted[(sorted.size * percent / 100).min (sorted.size - 1)]?.getD 0
-
-private def ms (nanos : Nat) : String :=
-  let tenths := nanos / 100000
-  s!"{tenths / 10}.{tenths % 10}"
 
 /-- Every caller sends the next one when the last is answered; a run takes what has come in. -/
 private def crowd (callers count : Nat) (one : (who n : Nat) → IO Unit) : IO Unit := do
@@ -43,25 +36,6 @@ def latency (count : Nat) (root : Files.RootPath) : IO Unit := do
       p50={ms (percentile sorted 50)}ms p99={ms (percentile sorted 99)}ms \
       max={ms (percentile sorted 100)}ms per_second={sorted.size * 1000000000 / whole}"
     ended engine
-
-/-- The CPU of this process' threads in ns; a thread that has ended is no longer in it. -/
-private def cpu : IO Nat := do
-  let mut sum := 0
-  for thread in ← System.FilePath.readDir "/proc/self/task" do
-    let text ← try IO.FS.readFile (thread.path / "schedstat") catch _ => pure ""
-    sum := sum + ((text.splitOn " ").head?.bind String.toNat?).getD 0
-  return sum
-
-/-- Waits until the process does nothing more: an answer leaves its batch before the owner has given
-the memory of that batch + of the state before it back. -/
-private def atRest : IO Unit := do
-  let mut last ← cpu
-  let mut busy := true
-  while busy do
-    IO.sleep 100
-    let now ← cpu
-    busy := now > last + 2000000
-    last := now
 
 /-- In four parts, each read at rest: the first also pays for the room that a run takes + the
 allocator keeps. -/
@@ -92,13 +66,6 @@ def resident (count : Nat) (root : Files.RootPath) : IO Unit := do
     stored := health.bytes
     objects := health.objects
   ended engine
-
-/-- The CPU of this process in ms, threads that have ended included; in steps of 10 ms. -/
-private def ticks : IO Nat := do
-  let text ← IO.FS.readFile "/proc/self/stat"
-  let rest := ((text.splitOn ") ").getLast?.getD "").splitOn " "
-  let nth (n : Nat) := (rest[n]?.bind String.toNat?).getD 0
-  return (nth 11 + nth 12) * 10
 
 /-- The children of the nodes on a directory's last path = of those that its last append wrote. -/
 private partial def lastPath : Directory → Nat
@@ -182,41 +149,13 @@ def reopen (root : Files.RootPath) (kind : String) : IO Unit := do
     above_the_start={(peak - base) * 100 / health.bytes}%"
   ended engine
 
-/-- A first + a next page of each collection at a fixed number of items, in a store that `fill`
-left: the mean CPU of eight. -/
+/-- A first + a next page of each collection in a store that `fill` left. -/
 def pages (root : Files.RootPath) (kind : String) : IO Unit := do
   let engine ← told "open" (← Engine.open' {
     root, inboxEntries := 4096, inboxBytes := 268435456, limits := { limitsOf kind with
       cursorHandles := 4096, cursorBytes := maxNumber, pinnedBytes := maxNumber } }
     (← Engine.Outside.system))
-  let state ← view engine fun pin => pin.root.state
-  let some row := state.revisions.getLast? | throw (IO.userError "no row")
-  let since (n : Nat) := Value.object [("since", .int n)]
-  let queries : List (String × String × Value) := [("rows", "rows", .object []),
-    ("rows queued", "rows", .object [("state", .str "queued")]),
-    ("answers", "answers", .object []), ("requests", "requests", .object []),
-    ("changes from 0", "changes", since 0),
-    ("the last 10 changes", "changes", since (state.revisions.length - 10)),
-    ("attempts", "attempts", .object [("row", .str row.id), ("revision", .int row.revision)]),
-    ("catalog", "catalog", .object [])]
-  let timed (act : IO Value) : IO (Value × Nat) := do
-    let first ← cpu
-    let mut last := Value.null
-    for _ in [0:8] do last ← act
-    return (last, ((← cpu) - first) / 8000)
-  for (name, collection, filter) in queries do
-    for limit in [10, 1000] do
-      let query : Engine.Query :=
-        { caller := founder, collection, filter, limit, budget := 1048576 }
-      let (page, first) ← timed do must name (← engine.page query)
-      let items := arrayAt page (if collection == "changes" then "rows" else "items")
-      let next ← match member page "next_cursor" with
-        | some (.str cursor) => do
-          let (_, next) ← timed do must name (← engine.continuePage cursor query)
-          pure s!" next_us={next}"
-        | _ => pure ""
-      IO.println s!"page of={name} revisions={state.revisions.length} limit={limit} \
-        items={items.length} first_us={first}{next}"
+  pageCosts engine
   ended engine
 
 def run (args : List String) : IO UInt32 := do
