@@ -113,7 +113,7 @@ private def Owner.worn (owner : Owner) (session : SessionOf Held) (name : String
 private def control (n : Nat) : String := "".pushn '\x01' n
 
 /-- The most that an entry says of its functions' code (E-A86). -/
-private def widestCode : Value :=
+def widestCode : Value :=
   let numbers := ["imports", "data_bytes", "start", "call_ctors", "apply_data_relocs", "initialize"]
   .object (numbers.map (·, .int 9007199254740991) ++ [("segments", .str ("".pushn '1' 1024)),
     ("functions", .arr (List.replicate 32 (.object [("name", .str (control 256)),
@@ -121,7 +121,7 @@ private def widestCode : Value :=
       ("things", .str (String.join (List.replicate 1024 "f1 ")))])))])
 
 /-- The longest name of a declaration in print. -/
-private def quotes : String := "".pushn '"' 1024
+def quotes : String := "".pushn '"' 1024
 
 /-- `open_` = a queued row, `worn` = another, each behind as many steps of attempts as one may have:
 id + revision. The last three go on with the second one's row, in this order. -/

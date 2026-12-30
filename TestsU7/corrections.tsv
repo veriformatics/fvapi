@@ -1,0 +1,4 @@
+id	ruling	old	new
+http.first-empty	reviewer-75: U7 B4/B11, delimiter = CRLF CRLF	initial CRLF → 400 malformed + close	initial CRLF → say nothing, receive head
+http.inapplicable	U7 F: empty and oversized pieces are inert	wrong command and excess over missing → same want	also assert empty and 65,537-byte pieces → same want
+events.malformed	U7 C8: body_bytes of no message = 0	body_bytes present, natural	body_bytes present, 0

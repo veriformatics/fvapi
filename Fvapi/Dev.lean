@@ -1,3 +1,4 @@
+import Fvapi.Http.Dev
 import Fvapi.Lookup.Dev
 import Fvapi.Verify.Replay
 import Fvapi.Sys.Fsync.Dev
@@ -74,6 +75,7 @@ def run : List String → IO UInt32
   | "wire" :: rest => Fvapi.Wire.Dev.run rest
   | "store" :: rest => Fvapi.Store.Dev.run rest
   | "lookup" :: rest => Fvapi.Lookup.Dev.run rest
+  | ["http"] => Fvapi.Http.Dev.run
   | "replay" :: rest => do
     match replayFlags rest with
     | none => IO.eprint usage; return 2

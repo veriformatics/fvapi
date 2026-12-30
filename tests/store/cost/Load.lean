@@ -7,7 +7,7 @@ system; `load.py` runs one process a step + reads the disk.
   fvapi-store-load read DIR                  what the store says
   fvapi-store-load limits DIR EVENTS         the service's limits over it (`Limits.lean`)
   fvapi-store-load WINDOW DIR SIZE           open | first | alone | together | steady | flood |
-                                             pages | both
+                                             pages | both | crowd
 Each answer is checked against what was asked; what the answers told (`Ledger`) is what every
 collection holds in the end. FVAPI_LOAD_TRIAL=1: few cursors that live for 3 s. -/
 namespace tests.store.cost
@@ -181,9 +181,10 @@ private partial def asked (load : Load) (tag : String) (made : State → Submiss
     return (submission, field (recordIn result "answer") "result" |> fun value =>
       .object [("result", value), ("row", recordIn result "row")])
 
-private def admitted (load : Load) (tag id : String) (revision count : Nat) : IO Unit := do
+private def admitted (load : Load) (tag id : String) (revision count : Nat)
+    (name : String := "Synthetic") (code : Option Value := none) : IO Unit := do
   let ticket ← sendAlone load.engine fun now generation =>
-    (admit tag id revision count now generation).1
+    (admit tag id revision count now generation (name := name) (code := code)).1
   let entry := (admit tag id revision count 0 0).2
   let result ← said tag "admitted" (← answerOf ticket)
   check s!"{tag}: admitted {shown result}" (field result "entry" == entry.identity)
@@ -677,6 +678,14 @@ private def stock (root : Files.RootPath) (count : Nat) (seed : String) : IO Uni
   settled load
   ended engine
 
+/-- What the service's own load asks for beside the stock (`tests/serve/strain.py`): an entry with
+so many revisions, every one a match of the same key; one with every field as wide as the wire lets
+it be. -/
+private def crowded (load : Load) (revisions : Nat) : IO Unit := do
+  for n in [0:revisions] do admitted load s!"crowd.{n + 1}" "crowd" (n + 1) 1
+  admitted load "widest" "widest" 1 256 (name := quotes) (code := some widestCode)
+  load.ledger.modify fun all => { all with operations := all.operations + revisions + 1 }
+
 /-- On with the mix until `cycles` of it are on record, + what each stretch of them took. -/
 private def grown (load : Load) (callers cycles : Nat) : IO Unit := do
   let to := load.stocked + cycles * 256
@@ -716,6 +725,7 @@ def loadMain (args : List String) : IO Unit := do
     let (root, size) := (← named path, ← number size)
     match window with
     | "limits" => limitsOf root size
+    | "crowd" => opened' root true (crowded · size)
     | "open" => opened' root false fun _ => return
     | "first" => opened' root true (firsts · size)
     | "alone" => opened' root true (alone · size)

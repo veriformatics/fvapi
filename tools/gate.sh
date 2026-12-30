@@ -104,6 +104,9 @@ tests-u4    blind
 tests-u4-native blind-native
 tests-u4n   blind-native
 tests-u5    blind-native
+tests-u7    blind-native
+acceptance  blind-native
+serve       blind-native
 fsync       lean
 wire        lean
 fuzz-replay lean
@@ -335,6 +338,39 @@ tests_u5() {
     python3 -I -B TestsU5/suite.py .lake/build/bin/fvapi
 }
 
+# The blind suite of the running service, its wrong references first; then all that waits for minutes, at once: its
+# deadlines + the cases of tests/serve/live.py over a disk that hangs.
+tests_u7() {
+    local hangs rc
+    lake build fvapi >/dev/null || return 1
+    python3 -I -B TestsU7/suite.py .lake/build/bin/fvapi --controls || return 1
+    python3 -I tests/serve/live.py .lake/build/bin/fvapi owner hung &
+    hangs=$!
+    python3 -I -B TestsU7/suite.py .lake/build/bin/fvapi --case '^time' --slow
+    rc=$?
+    wait "$hangs" && return "$rc"
+}
+
+# The product from outside, written before its code: the cases of the units that are built (tests/acceptance/units.tsv).
+acceptance() {
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
+    bash tests/acceptance/run.sh --units U7 .lake/build/bin/fvapi
+}
+
+# The running service (docs/contracts/U7-server.md F): its loops over a scripted system, the socket
+# shim under sanitizers, the program from outside, its reader beside Go's, then behind the proxy;
+# every window of its load for seconds (docs/contracts/U7-load.md).
+serve() {
+    local caddy
+    lake build fvapi «fvapi-serve-loops» «fvapi-store-load» >/dev/null || return 1
+    timeout 120 .lake/build/bin/fvapi-serve-loops || return 1
+    bash tests/serve/net.sh || return 1
+    python3 -I tests/serve/live.py .lake/build/bin/fvapi || return 1
+    caddy="$(pinned caddy)" || return 1
+    python3 -I tests/serve/proxy.py .lake/build/bin/fvapi "$caddy" || return 1
+    python3 -I tests/serve/strain.py .lake/build/bin/fvapi .lake/build/bin/fvapi-store-load dry
+}
+
 # Real external-object lifetime + guard under sanitizers, then the package-boundary filesystem IO.
 fsync() { bash tests/fsync/native.sh && bash tests/fsync/driver.sh; }
 
@@ -503,6 +539,14 @@ meta() {
         printf 'meta: Fvapi/Version.lean version "%s" != lakefile.lean version "%s"\n' "$lean" "$lake" >&2
         rc=1
     fi
+    for f in toolchain profile; do
+        lean="$(sed -n "/^def $f : String :=/,/^$/p" Fvapi/Version.lean | grep -o '"[^"]*"')"
+        if [[ "$f" == toolchain ]]; then lake="$(cat lean-toolchain)"; else lake="$(jq -r .id verify/profile.json)"; fi
+        if [[ "$lean" != "\"$lake\"" ]]; then
+            printf 'meta: Fvapi/Version.lean %s %s != "%s"\n' "$f" "$lean" "$lake" >&2
+            rc=1
+        fi
+    done
     for f in .claude/rules/*.md; do
         [[ -e "$f" ]] || continue
         awk -v f="$f" '

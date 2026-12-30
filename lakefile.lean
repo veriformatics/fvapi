@@ -77,6 +77,13 @@ target fvapi_store.o pkg : FilePath := do
   buildO (pkg.buildDir / "c" / "fvapi_store.o") (← fvapi_store.c.fetch) (← cWeakArgs pkg)
     #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
 
+input_file fvapi_net.c where
+  path := "c" / "fvapi_net.c"
+
+target fvapi_net.o pkg : FilePath := do
+  buildO (pkg.buildDir / "c" / "fvapi_net.o") (← fvapi_net.c.fetch) (← cWeakArgs pkg)
+    #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
+
 input_file fvapi_fixture.c where
   path := "c" / "fvapi_fixture.c"
 
@@ -87,7 +94,8 @@ target fvapi_fixture.o pkg : FilePath := do
 target libfvapinative pkg : FilePath := do
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "fvapinative")
     #[← hacl_sha2.o.fetch, ← fvapi_sha256_core.o.fetch, ← fvapi_sha256.o.fetch,
-      ← fvapi_fsync.o.fetch, ← fvapi_store.o.fetch, ← fvapi_fixture.o.fetch]
+      ← fvapi_fsync.o.fetch, ← fvapi_store.o.fetch, ← fvapi_fixture.o.fetch,
+      ← fvapi_net.o.fetch]
 
 /-! ## Lean targets -/
 
@@ -222,6 +230,10 @@ lean_exe «fvapi-lookup-probe» where
 /-- The nearest entry over WebAssembly files. -/
 lean_exe «fvapi-code-near» where
   root := `tests.code.Near
+
+/-- The service's loops over a scripted system. -/
+lean_exe «fvapi-serve-loops» where
+  root := `tests.serve.Loops
 
 /-- What a lookup costs, by the shape of the library. -/
 lean_exe «fvapi-lookup-bench» where

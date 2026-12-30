@@ -1,0 +1,154 @@
+# U6 + U7: who may ask, the HTTP origin, the running service
+
+`fvapi serve` = the store engine (`docs/contracts/U4B-native.md`) + the lookup (`U5-lookup.md`) behind a private form of HTTP/1.1 on loopback, for one reverse proxy (Caddy, U15: TLS). Tier kernel: A, B, C + the socket shim (memory-unsafe). Judged: consultant-112 (v1), consultant-113 (v2, rows 3, 5, 6, 7), the advisor (0); rulings that differ from them = § H.
+
+## 0 Own origin, not `Std.Http` (`Decisions` → Server runtime)
+
+- Ground: a user of a verified service takes from it that what he sent is what was judged, run, recorded + answered. That needs one proved statement from the bytes of a connection to the calls of the service (E: `Carries`). `Std.Http` has none, in 4.35.0 or 4.37.0; a checking front that proves it already is this parser + brings a second one to agree with. Beside it: 4.35.0 lacks fixes that touch this service (its event loop's memory per connection + cancellation, a reply that needs the time-zone table: lean4 #15174, #15192, #15443, #15469, in 4.36.0; targets + trailers split between two reads: #15841, #16080, in 4.37.0; read off GitHub's comparison of each merge commit with the three tags), + another toolchain moves the whole proof corpus.
+- The need is small: one proxy, methods GET + POST, bodies with a length, replies whose size is known. One pure machine, blocking waits that all end, one thread a connection, 64 of them.
+- Reversal: a verified origin upstream, or a need that the profile cannot carry (HTTP/2 to the origin, uploads without a length).
+
+## A Access (U6)
+
+- A1 Key text = `fvapi_` + id (12 lowercase hex digits) + `_` + secret (64 lowercase hex digits = 32 random bytes of the kernel): 83 bytes. The whole text is the key; the id is no secret, it names the credential in the store + in events.
+- A2 STATE = one directory: `keys.json` (mode 0600) + the store's directory, whose name = the store's id. `keys.json` = the canonical print of exactly `{"caller_id": id, "created_ms": ms, "format": "fvapi.keys.v1", "id": 12 hex, "key_sha256": sha256, "store_id": id}` (id = 32 lowercase hex digits), 512 bytes at most; any other text = no key file. One founder, one active key. SHA-256 of 256 random bits: no slow hash, salt or pepper; the digests are compared as they are (time tells at most where a digest of the attacker's own choice differs: nothing that leads to the key). Never the text at rest.
+- A3 Commands on the server's machine, as the service's user:
+  - `fvapi admin init --state DIR [--output FILE]`: DIR made where its parent alone is there (0700) → new ids → `Engine.init` at DIR/STORE_ID → close → keys.json = the one step that makes the state exist → the key told. One that fails before that takes its store away again; one that a signal or a power loss ends leaves a directory that nothing opens (the store takes over no incomplete one, E-A75) or a whole store without a key; the next init has ids of its own. Refused, nothing touched: a keys.json is there | a store that is whole (its CURRENT) without one: the text says to bring the key file back or to move the store away.
+  - `fvapi admin key replace --state DIR [--output FILE]`: a new id + secret for the same caller + store; the old one ends with the next request. Needs keys.json alone ⇒ also the way out where a key was made but never told.
+  - Publication = temporary file beside it, write, sync, rename, directory sync (U3 F). Ends, each with its own message + exit: nothing changed (5) | changed, but a power loss now may bring the old one back (5; the new key is told) | changed, the key could not be told (5; run replace again) | done (0). FILE is made first (new, 0600), so an unusable one changes nothing (2); it goes again where nothing changed. The key goes to stdout (its text, a line) or FILE (the same) alone; `--json` = `{"id": …, "key": …}`, with FILE `{"id": …}`; a failure = `{"detail": …, "error": "usage" | "internal", …}` with the `id` (+ `key`) that is good now.
+  - `serve` makes no store + no key: a lost mount is an error, no fresh service.
+- A4 `grant` (pure): of the head's fields exactly one is `authorization` (names without case); its value = `Bearer` (without case), one or more spaces, a key text whose id is the file's + whose SHA-256 is the file's digest → that caller. Else nobody. For each request that needs a caller the file is read anew (513 bytes at most: a longer one is none): a replaced key counts at once, nothing is cached; one request = one reading, its actor stays through every retry. A file that is absent, unreadable, no A2 text, or of another caller or store than the running one = nobody (+ event `keys`).
+- A5 One 401 for every reason. Health (GET + the path `/v1/health`, whatever its query) asks for none.
+- A6 Actor (P00e): principal = caller_id = the file's, credential_id = the id, scope = the bytes `{"format":"fvapi.scope.v1","role":"founder"}`, policy = `{"feeds_library":true,"format":"fvapi.policy.v1","retained":true}` (`Decisions` → Request data; ZDR brings another).
+
+## B HTTP/1.1, a private profile (reviewed text `FvapiSpec/Http.lean`; RFC 9112, 9110)
+
+- B1 head = `method SP target SP HTTP/1.1 CRLF`, field lines, CRLF; at most 16,384 bytes with the empty line. method = 1+ token bytes, case counts. target = `/` + bytes 21–7E but `#` (wider than RFC 3986's: what it lets in more names nothing here). Field line = name (1+ token bytes) `:` blanks value blanks CRLF; value = empty, or bytes 09, 20–7E, 80–FF whose first + last are no blank.
+- B2 Fields that the origin reads (names without case): `host` exactly once, 1–255 bytes of letters, digits, `.-_:[]`; `content-length` at most once, 1+ digits, absent = 0; `transfer-encoding` never; `connection`, every line, members between commas: `close` ends the connection behind the reply; `expect`: a member `100-continue` (B5), others are passed over; `authorization` (A4). Every other field is passed over.
+- B3 Message = head + content-length bytes. One request at a time, in order.
+- B4 The first CRLF CRLF ends a head (an empty line before the request line does not: B11). One within 16,384 bytes: the text up to it is a head by B1 + B2, or 400 `malformed`. None there: more is waited for below 16,384 bytes, at them 413 `too_large`. Both refusals are said as to a GET; the connection ends behind them.
+- B5 `HTTP/1.1 100 Continue` + empty line = said right behind the verdict that lets a body in, iff the request expects it + its length is not 0, also where the body is there already.
+- B6 Reply = `HTTP/1.1 STATUS REASON`, `content-type: application/json` (U8: `application/octet-stream`), `content-length`, `cache-control: no-store`, then `www-authenticate: Bearer realm="fvapi"` (401), `retry-after: 1` (503), `connection: close` (the connection's last), empty line, body. Every value = a constant or a decimal number ⇒ no byte of a request or of the store in a head. To `HEAD`: no `content-length`, no body.
+- B7 The connection goes on behind a reply iff no `close` was asked, the service is not stopping + the message is used up: a request that was run, or a refused one of length 0. A refusal uses up no byte of a body: with a length above 0 it ends the connection, also where the body has come.
+- B8 Machine (pure): bytes held + stage. Each step = text to say whole, then one want: receive (≤ 65,536 B; for a body never more than is missing) | judge this head | run this request | close. What came behind a head is held, never looked at before the reply to that head is made.
+- B9 Ends that the adapter brings, none of them told to the machine: the peer shuts its side or a deadline passes while something is waited for, a text cannot be said whole, a stop while no byte of a request is there → the connection ends, nothing more is said or run. A peer that sent a whole message + then shut its side gets its reply: nothing is waited for. Deadlines, absolute: first byte of a request 150 s (longer than the proxy keeps an idle connection), its head 10 s from there (from the end of the reply before it, where it is there already), its body 60 s from the verdict; a reply: 60 s without progress, 300 s in all.
+- B10 The orderly end: write side shut, what still comes thrown away (1 s, 1 MiB at most; never parsed), closed. A reply's delivery is never promised.
+- B11 Departures from a general HTTP/1.1 server, all on the private hop: no `date` (the proxy adds it), HTTP/1.0 + an empty line before a request → 400, no chunked bodies (400, through the proxy too: Caddy 2.11.9 hands an HTTP/1.1 client's chunks on as chunks though it has read them whole, `tests/serve/proxy.py`; `docs/api.md` asks clients for a length), no absolute-form or `*` target, 400 | 413 | 404 where the RFCs offer 411, 414, 431, 501, 505, 405 (so that every reply is one that `docs/api.md` lists).
+
+## C Service
+
+- C1 Routes = the page's table; those whose unit has landed. Path = target up to its first `?`; literal segments go before captures (`/v1/rows/changes`), a capture = one nonempty segment as its bytes; no decoding, no case folding, no trailing slash. A capture outside its field's domain names nothing: the route's own 404. No route → 404 `unknown_route` (new code of the page; no client asks for one).
+- C2 Order, the first that fails answers: B → health passes, else grant (401) → route (404) → what the head already decides of W (`early`: the query's syntax, then a name twice; then a body that the route's mode refuses by its length: none → over 0 = 400, bytes → over 65,536 = 413, JSON → over 1,048,576 = 413, a rule of this service before W's own) → room (503: a refusal by the machine's state, it says nothing about the stages behind it) → the body is taken → W (`decideRequest`) → the operation. Health skips the grant alone.
+- C3 Replies: (1) to what is no message + to no route: fixed texts of the reviewed file; (2) every other one belongs to a route: a failure of C2 as the route's own error (`renderError`), an operation's outcome as C4 maps it. Of (2) status + value are checked before they are sent: the value is a valid one in memory (J1: distinct names in order, sizes in bounds) + a client of the page takes its print for that route + status (`decideResponse` = ok; he finds in it the members that he knows) → exactly that print; else 500 `internal` + event `reply` (a finding: it blocks a release).
+- C4 Operations now: health (`catalog_revision` from the root; a poisoned or closing engine → 503), me, catalog, entry, lookup, matches. Outcomes: no room, closing, no entropy, a deadline or stale lists before anything was submitted → 503 `busy`; `invalid` cursor → 400 `malformed`; an outcome that the store does not know, an answer that cannot be told any more → 500 `internal`, its detail says that the operation may be on record: no word that invites a repetition. Nothing repeats by itself an operation that may have had its effect.
+- C5 A lookup: at most 3 attempts, a further one on `stale_basis` alone. One deadline over all, 60 s from before its first cursor, looked at before each attempt, before each submission + before the answer is told (U5 erratum: `Fvapi.Lookup.lookup` takes `still : IO Bool`). The wait for a ticket itself ends with the owner: it answers every ticket, C9 ends a process whose owner does not ⇒ no work is ever abandoned.
+- C6 What a lookup records of the request (P10) = exactly what was judged: captures = the canonical object of the route's captures `{"format":"fvapi.captures.v1"}` (a route with captures names them when it lands), query = the target's bytes behind the first `?`, body = the message's; actor = A6 of the one reading; received_ms = the engine's clock behind the body's last byte, once for all attempts. The ask is `Proper` (U5).
+- C7 Room, counted places, no queue: 64 connections = the threads (the next one waits in the kernel's queue): each covers its descriptor, stack, head, key file, a body up to 65,536 B with all that W makes of it, a reply to that; 4 requests at a time with a longer body; 16 at a time that read collections or entries (lookup, matches, catalog, entry): each covers lists, cursors' roots, the reply of at most 4 MiB (the tables bound an entry's by 4,174,005 B; the widest that the page lets be printed has 1.8 MB). A request takes its places together, behind the verdict, or none; they are given back when its reply is out or its connection has ended, on every path (one `finally`). The figures are arms until F's experiment has run.
+- C8 Events: a JSON object a line on standard error or `--events FILE`, by one writer behind a list of 1,024: a sink that blocks or fails never holds a request, a stop or an end; what was dropped is counted in the next line. Every line: `event`, `at_ms`, `lost` where some before it were dropped. Events: `start` (`version`), `listening` (`port`), `ready` (`ms` since the start), `request`, `keys` (`usable`: told where it changes), `reply` (C3), `trouble` (`errno`; D3), `stopping`, `stopped` (`cut`), `stalled`, `failed` (`what`: `events file` `ready file` `key file` `store` `signals` `port` `accept` `thread` `poisoned` `close` `exception`; `errno`, `error` = the store's own, or `detail`). `request`, once for each head that came to a verdict + for what was no message: `status` + `code` (none where the connection ended before a reply was made), `route`, `caller_id`, `credential_id` (behind the grant alone, from its reading, never from the request), `body_bytes` (as the head has it; 0 of what was no message), `reply_bytes`, `us`, `sent` (all of the text that the reply went out with is out: a refusal of what came behind the request can be in the same text), `cause` with a 500 (the store's error: tags + numbers). No body, query, capture, digest, key text.
+- C9 Life: `fvapi serve --state DIR [--listen 127.0.0.1:PORT] [--events FILE] [--ready-file FILE]`, each flag once, in any order. Loopback alone; without a port, or with 0, a free one. An old ready file goes first; key file + store belong together; the store opens (minutes on a large one); then the signals are taken, the port, the ready file `{"url"}`, `READY=1` to `$NOTIFY_SOCKET`.
+  - The first thread supervises: it waits for the stop alone, a second at a time, + takes no lock, file or answer of another thread. Every 10 s the pulse, a thread of its own, reads the key file + has one `noop` settled by the owner (`Engine.pulse`); each full round = one `WATCHDOG=1`. No round for 120 s (a disk that hangs gives no error: `docs/qualification/storage-vflab.md`; an owner that no longer comes round) → `stalled`, exit 70.
+  - Stop = SIGTERM | SIGINT, for good: the ready file goes; no new connection; one without a byte of a request ends at once; every request that has begun is finished, its reply the last, 20 s at most; then the engine closes (it settles what it has taken on); what is not finished by then is cut + counted. So a client that sends or reads no more makes no stop a failure. 30 s for all of it.
+
+| End | Exit | Event |
+|---|---|---|
+| a signal before the signals are taken | by the signal; never ready | – |
+| a stop, the engine closed without an error | 0 | `stopping` `stopped` |
+| wrong arguments | 2 | – |
+| no start: key file, store, port, ready file | 70, never ready | `failed` |
+| the engine poisoned, its close failed, accept fails for 60 s without a connection between, a thread that serves is gone, a stop's 30 s passed | 70 | `failed` |
+| the engine broken (its own check of itself) | 70 | none: a line on standard error |
+| no round of the pulse for 120 s | 70 | `stalled` |
+
+  The ready file goes at each of these ends, as at any that runs `exit(3)` (the broken engine's); a kill leaves it, + the next start takes it away. An end with 70 waits for no thread that serves; its event + the ready file have a second. A process stuck in the kernel may stay: its missing pulse is what the supervisor outside sees (U15).
+
+## D Shim + adapter
+
+- D1 `c/fvapi_net.c`: one system call a function; `Fvapi/Sys/Net.lean`: every wait, repetition + deadline, over an interface that a test scripts. Descriptors nonblocking, close-on-exec from their making, each closed once by its one owner; no thread touches another's. Each wait = `poll` against an absolute monotonic deadline, worked out anew behind EINTR + false alarms. Received bytes go before an end of the peer's side. Sending: `MSG_NOSIGNAL`, on by what went out; none of a nonempty text = broken.
+- D2 Stop = an `eventfd` that a process-wide handler writes to + nobody reads: raised for good (a mask set in `main` comes too late: the runtime's threads are there before it).
+- D3 Accept, one thread at a time: EINTR, EAGAIN, an aborted connection, a network error that waited on the new socket (accept(2)) → on; no descriptors or memory → event `trouble` where it begins, 100 ms, on; 60 s of that without a connection → C9.
+- D4 Trusted, named in `docs/obligations.md`: the shim, the adapter's loop (it carries out wants, B9's ends), the kernel's sockets, the proxy in front (it parses first, ends TLS), the kernel's random bytes, the key file's permissions, SHA-256 (U3).
+- D5 Environment of the service: `MIMALLOC_PURGE_DELAY=0`, `MIMALLOC_PAGE_RECLAIM_ON_FREE=-1` (`U4B-cost.md` C5), `MIMALLOC_ALLOW_THP=0`: with huge pages each thread that has served once keeps 2–3 MiB (64 threads: 176 MiB at rest against 25).
+
+## E Claims
+
+Reviewed story (`FvapiSpec/Http.lean`, `Story`): a relation between all the bytes that a connection received, the answers that the service gave (a head: let in | refused; a request: its reply; each with "this is the last"), all the text to be said + what stands next (more bytes: idle | head | body, how many | judge this head | run this head with this body | close), written request by request, as if everything had been there at once. Ends that the machine is not told of (B9) cut a story short: what was said + run until then is its beginning.
+Domain `Http`:
+- `Heads`: the reader returns a head + what it says of its message exactly where the grammar has one, that one; a text is one head at most; no head is the beginning of another; a head ends with its first CRLF CRLF. It knows no limit of length: B1's is the story's.
+- `Follows`: for every history of the machine — bytes cut into any pieces, any answers that fit what it asked — what it said + what it wants = the story's for the bytes + answers so far, and the story has exactly one for each. So: cuts change nothing; a head is judged on itself alone, + no byte behind it changes what is said to it (`docs/api.md`'s "never read before auth" = this); a body is asked for behind a verdict that takes it alone, never past its length, never 0 bytes, never bytes that are there; one reply for each request in order; nothing behind a close; what is due is wanted.
+- `Replies`: from any stream that begins with a reply's text, given that the request was a HEAD or none, exactly its status, its body (none to a HEAD) + the rest are read back.
+- `Holds`: of the bytes that came a connection holds at most 81,920, or less than the length that the verdict on the head in hand let in, while it waits for the rest; beside a body that is run max(81,920, its length) together. (Bytes that are kept, not capacities, the head's own form, a reply or the process.)
+Domain `Serve` (the production functions are generic in the monad of their calls; the claims run them over a recorded world: which calls, in which order, with what):
+- `Keys`: a key's text + the file's are read back as printed; every text that is taken is such a print.
+- `Grants`: A4 for any hash: a caller iff the file is readable, whole, of the running caller + store, and exactly that field with that id + digest is there.
+- `Routes`: a request finds exactly the row of C1's table that its method + path fit, literal before capture, with the segments as they are, or none iff none fits.
+- `Refuses`: `early` decides exactly the query's stages + the length's. But for a JSON body above C2's own limit each of its refusals is W's own, on every body of that length. (Behind a verdict that lets a body in, W's whole decision = `request-exact` + `Dispatches`.)
+- `Dispatches`: for every head, body, key file, state of the places, time + outcome of the operation: the calls + the reply are C2's. The first refusal of the head answers, no call behind it. A request that W refuses makes no call; any other one takes the time once; `me` + a capture that can be no entry's name are answered at once, the rest by exactly their route's operation, once, with W's normalized arguments; its outcome alone makes the reply, by C4's table. What a lookup asks for + records is told by a relation of its own (`Brings`: keys, limit, A6's actor, the time, the record of what came byte by byte, the very objects that go along), not by the program's constructor.
+- `Conforms`: a mapped status + value goes out as C3 has it: iff it conforms, else the service's own failure; what goes out then is read by a client of the page, for its route. A route's own refusals conform with any detail of 4,096 bytes at most, but the two that say more than an error does. The one text to who has no key (C3 (1)) is read on every route that wants one; to what is no message + to no route no client of a route listens.
+- `Carries`: § 0's statement. For every history of one connection — bytes cut into any pieces, for each head whatever the key file, the places, the clock, the store + a stop do — (1) what was said + what is wanted = the story of the answers that `Judges` + `Runs` have for the requests in those bytes, one for each time that the service was wanted (none is passed over in silence, none answers twice), each request run on the admission that its own head got + on its own body; every call that was made = theirs, in the order of the requests, no other. (2) Of all that came at most 1 MiB is held, a body that is run included. (3) Each lookup that is performed is `Proper`, for a hash of the right shape + times below 2^53: the claims of domain Lookup speak of it. The program's step (`Service.answer` over `plain`) is the one that the adapter's loop runs; the loop itself (B9) + what `House` puts around it are tested.
+Tested, not claimed: deadlines, linger, places given back, events, signals, pulse, the shim, that a thread always ends.
+
+## S Spike of what only the runtime decides (vflab, load 20–35 of other work beside it)
+
+The shim + the loop of D with a constant reply behind the real key check, 64 dedicated threads, D5's environment (`tests/serve/{Spike.lean,spike.py}`).
+- 65,536-byte bodies at 20 a second, 25 windows of 400: p50 0.3–0.4 ms, p99 6–18 ms (bar 50 in each), 112 ms at most, 0 wrong.
+- 64 bodies of 1 MiB less a byte at once: +65 MiB, 1 MiB of it left behind them (bars 128, 32). With huge pages allowed 2–3 MiB a thread stay ⇒ D5.
+- The 65th connection waits until one ends. SIGTERM with 64 idle connections: exit 0 within 21–39 ms (bar 1 s); one before the handler is set ends the process by the signal.
+- `IO.Process.exit` + `_exit` both end within 35 ms a process with a thread that never ends ⇒ `Engine.broken` stays as it is; C9's ends take `_exit`: it runs no handler that could wait.
+- The engine under `Settings.service` beside it: 20 `noop`s 200 ms apart, each settled within 12 ms; stop + close: exit 0 within 64 ms.
+- An init that a signal cut short bars the next one at that path (`exists`) ⇒ A2's names, A3's order.
+
+## F Tests + measurements
+
+- Driver of the machine: `fvapi dev http`. Commands on standard input, a line each, words between single spaces: `received N` + N raw bytes behind the line · `take` · `reply STATUS on|last N` + N raw bytes (the body). At the start + behind each command one JSON line: `say` (hex) + `want` = `{"receive": "idle" | "head"}` | `{"receive": "body", "missing": n}` | `{"judge": HEAD, "length": n}` | `{"run": HEAD, "body": hex}` | `{"close": true}`; HEAD = `{"method": hex, "target": hex, "fields": [[name hex, value hex], …]}`. A command that is no answer to what is wanted (another word; a piece that is empty or longer than B8 has it) changes nothing: `say` = "", the same `want`. Its end: end of input → 0, another line → 2.
+- Blind suite `TestsU7/` from this contract, over TCP + through that driver: a sequential reference of its own; generated messages + every spoiled neighbour, all cuts of short ones, random cuts of long ones, pipelines, HEAD, expectations; key files + commands with each fault between their steps; the acceptance cases OP01–03, OP05, IF01, IF04, IF05, IF07, IF08, IF12, LO09 (their A1–A4 take A3 + C9's spelling; the others go to the unit of their route).
+- Differential (`tests/serve/proxy.py`): Go's `net/http` server in the pinned Caddy = the one reader that ever stands before this service: each accepted request read alike (method, target, host, length, body, the other fields by lowercased name); what ours takes + they refuse or read otherwise = a finding.
+- Through a pinned Caddy with U15's draft configuration: known lengths, a body without one, an idle connection used again, a client that goes away.
+- Fuzz target `http-machine` (bytes + cuts: the outcome of one piece; replies read back). Shim under ASan + UBSan + TSan, its byte arrays in the sanitizer's heap (`tests/fuzz/heap.h`: the runtime's own shows no overrun): lifetime, closed twice, a peer that vanishes, a full buffer, a stop in each wait; the loops over a scripted system: EINTR, false alarms, partial sends, late ones.
+- Life, each end of C9's table from outside: exit, events in order, no ready file; a stop before + right behind the signals are taken, in a wait for a place, in the backoff of accept, in a half-sent reply, between two requests that are there; an owner, a key file, a sink that blocks; a poisoned engine; a close that fails; a client that never sends its body or never reads its reply. Faults of system calls: `strace -f -e inject=`.
+- Load: `U7-load.md` (judged by scientist-41 before the runs): C7's places, the memory that U15 must give, latency by kind, effects behind a stop + a kill, a day without growth. Bars: what reads alone 50 ms p99 at 20 requests a second; a lookup, on record before it is told (34–36 waits for the disks a commit), 1,000 ms, the store's own bar (`U4C-load.md` B-steady).
+- Plants, each red once: a cut-dependent reader, a body wanted before the verdict, a lax length (`+4`, two of them), a body kept for the next request, a request's byte in a reply's head, a wrong reply that conforms, a missing check of C3, a key file cached, a place never given back, an event with content, a pulse that asks nobody, a stop that one waiter uses up.
+
+## G Hand-overs
+
+U8 `bundle` (a file as a reply's body) · U9 its client reads the public hop (Caddy's fields, `date`, 1xx, its own errors), never B6 · U10 check + its workers · U12–U14 their routes, `me` + the rest of the CLI · U15 Caddy: idle time below 150 s, bodies with a length alone, head budget below 16 KiB with its own fields, `admin off`, at most 64 connections to the origin (`U7-load.md` W3 decides: 64 that are never idle have every thread, a 65th waits), `response_buffers` ≥ 5 MiB (who reads slowly holds a reader's place); the journal's cap (an event of 200 B for each refused request too); ready + events file in a directory that the service's user alone can write; while the service is down another local account could take its port + be handed keys: none on vflab, else a port below 1024 with `CAP_NET_BIND_SERVICE`; the unit's start limit, watchdog (from `READY=1` on) + failure mail, D5's environment, F's sum · U17 the console's files stay the proxy's · `docs/api.md`: `unknown_route`, C2's place of room + the JSON limit, a walk by cursors may meet `busy` + goes on behind it.
+
+## H Left of the judges' texts
+
+- Host against a configured name: nothing here depends on it (one service, a bearer key that no browser adds by itself).
+- Python's `h11` as another reader beside Go's (F had it): it never stands before this service; the reading that is independent of ours = the blind suite's reference. Row in `.agent/deferred.md`.
+- 405, 411, 414, 417, 431, 501, 505, `Allow`, `date`: B11. A fixed-work comparison of digests: A2.
+- Ends of the peer, deadlines, stops + partial sends as events of the reviewed story: B9 says each in a line, none of them makes the service say or run anything; the adapter that carries them is tested.
+- A stop drops a request that is there but not yet judged: C9 finishes it, its reply says `close`.
+- A byte ledger for admission, a timeout on a ticket's wait: places have a worst case that one can multiply out + measure; C5.
+- The lifecycle cases in the spike: they are F's tests; what the runtime decides of them (§ S) is measured.
+
+## I Held by
+
+Clause → claims (E) | blind cases of `TestsU7/cases.tsv` that name it + our own checks | what is left to trust (D4).
+
+| Clause | Claims | Tests | Left |
+|---|---|---|---|
+| A1 | `Keys` `Grants` | `access.*` `keys.*` (29) | – |
+| A2 | `Keys` (the file's text) | `keys.*` (27) | the file's permissions, SHA-256 |
+| A3 | the replacement = U3's F claims | `admin.*` (40), acceptance OP01 OP02 | the kernel's random bytes |
+| A4 | `Grants`; one reading a request: `Dispatches` | `access.*` `keys.*` (31), probe `serve-cached` | – |
+| A5 | `Dispatches` `Conforms` | `access.*` (2) | – |
+| A6 | `Dispatches` (`Brings`) | `store.record` | – |
+| B1 B2 B4 B11 | `Heads` `Follows` | `http.*` (180), generated streams + cuts, fuzz `http-machine`, `proxy.py` | the proxy's own reader |
+| B3 B5 B7 B8 | `Follows` `Holds` | `http.*` `routes.early` (66), plants `early-body` `kept-body` | – |
+| B6 | `Replies` | `http.*` (16), plant `echo` | – |
+| B9 | none: ends that the machine is not told of | `time.*`, `fvapi-serve-loops`, plants `patient-send` `slow-body` | the adapter's loop |
+| B10 | none | `stop.*` `life.*` (9), loops | a reply's delivery, never promised |
+| C1 | `Routes` | `routes.*` | – |
+| C2 | `Refuses` `Dispatches` `Carries` | `routes.*` `room.*` (4) | – |
+| C3 | `Conforms` | no case can reach it from outside: plant `unchecked` (the proof is red) | – |
+| C4 | `Dispatches` (the table); what the engine gives: domain Lookup | `time.poison-10`, acceptance | `House.perform` |
+| C5 | domain Lookup (`Bounded`, `Settled`) | `fvapi-lookup-probe late` | the clock |
+| C6 | `Dispatches` (`Brings`), `Carries` (3) | `store.record` | – |
+| C7 | none | `room.*`, loops, plant `kept-place`, `strain.py places` | `House` |
+| C8 | none | `events.*` (44), plant `told-query` | `House`, `Events` |
+| C9 | none | `life.*` `stop.*` `time.*` (28), `live.py`, plants `lone-pulse` `kept-file` | `Life` |
+| D1 | none | `net.sh` (ASan, UBSan, TSan), fuzz `net-actions`, loops | the shim, the kernel |
+| D2 | none | `stop.*` (9), `net.sh`, plant `used-up-stop` | the same |
+| D3 | none | `time.accept-60`, loops | the same |
+| D5 | none | § S, `U7-load.md` W4 | U15 sets it |

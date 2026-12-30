@@ -2195,6 +2195,251 @@
       "shipped_call_paths": [
         "Fvapi.Code.nearest"
       ]
+    },
+    {
+      "id": "http-heads",
+      "domain": "Http",
+      "spec_module": "FvapiSpec.Http",
+      "claim_module": "FvapiSelf.Http",
+      "claim": "FvapiSelf.Http.Heads",
+      "proof": "FvapiProof.Http.Claims.heads",
+      "proof_module": "FvapiProof.Http.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Head",
+        "Fvapi.Http.Types"
+      ],
+      "reviewed_surface_budget": 146,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Http.readHead"
+      ]
+    },
+    {
+      "id": "http-follows",
+      "domain": "Http",
+      "spec_module": "FvapiSpec.Http",
+      "claim_module": "FvapiSelf.Http",
+      "claim": "FvapiSelf.Http.Follows",
+      "proof": "FvapiProof.Http.Claims.follows",
+      "proof_module": "FvapiProof.Http.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Machine",
+        "Fvapi.Http.Types"
+      ],
+      "reviewed_surface_budget": 146,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Http.start",
+        "Fvapi.Http.Turn.received",
+        "Fvapi.Http.Turn.answered"
+      ]
+    },
+    {
+      "id": "http-replies",
+      "domain": "Http",
+      "spec_module": "FvapiSpec.Http",
+      "claim_module": "FvapiSelf.Http",
+      "claim": "FvapiSelf.Http.Replies",
+      "proof": "FvapiProof.Http.Claims.replies",
+      "proof_module": "FvapiProof.Http.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Machine",
+        "Fvapi.Http.Types"
+      ],
+      "reviewed_surface_budget": 146,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Http.replyText"
+      ]
+    },
+    {
+      "id": "http-holds",
+      "domain": "Http",
+      "spec_module": "FvapiSpec.Http",
+      "claim_module": "FvapiSelf.Http",
+      "claim": "FvapiSelf.Http.Holds",
+      "proof": "FvapiProof.Http.Claims.holds",
+      "proof_module": "FvapiProof.Http.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Machine",
+        "Fvapi.Http.Types"
+      ],
+      "reviewed_surface_budget": 146,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Http.Turn.received",
+        "Fvapi.Http.Turn.answered"
+      ]
+    },
+    {
+      "id": "serve-keys",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Keys",
+      "proof": "FvapiProof.Serve.Claims.keys",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Types",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.Key.read",
+        "Fvapi.Serve.Founder.read",
+        "Fvapi.Serve.Founder.text"
+      ]
+    },
+    {
+      "id": "serve-grants",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Grants",
+      "proof": "FvapiProof.Serve.Claims.grants",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Types",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types",
+        "Fvapi.Store.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.grant"
+      ]
+    },
+    {
+      "id": "serve-routes",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Routes",
+      "proof": "FvapiProof.Serve.Claims.routes",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Types",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types",
+        "Fvapi.Wire.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.find"
+      ]
+    },
+    {
+      "id": "serve-refuses",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Refuses",
+      "proof": "FvapiProof.Serve.Claims.refuses",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Serve.Core",
+        "Fvapi.Wire.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.early"
+      ]
+    },
+    {
+      "id": "serve-dispatches",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Dispatches",
+      "proof": "FvapiProof.Serve.Claims.dispatches",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Types",
+        "Fvapi.Json.Print",
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Session",
+        "Fvapi.Wire.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.judge",
+        "Fvapi.Serve.run"
+      ]
+    },
+    {
+      "id": "serve-conforms",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Conforms",
+      "proof": "FvapiProof.Serve.Claims.conforms",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Types",
+        "Fvapi.Json.Print",
+        "Fvapi.Json.Value",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types",
+        "Fvapi.Wire.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.send"
+      ]
+    },
+    {
+      "id": "serve-carries",
+      "domain": "Serve",
+      "spec_module": "FvapiSpec.Serve",
+      "claim_module": "FvapiSelf.Serve",
+      "claim": "FvapiSelf.Serve.Carries",
+      "proof": "FvapiProof.Serve.Claims.carries",
+      "proof_module": "FvapiProof.Serve.Claims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Http.Machine",
+        "Fvapi.Http.Types",
+        "Fvapi.Json.Print",
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Serve.Core",
+        "Fvapi.Serve.Types",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Session",
+        "Fvapi.Wire.Schema"
+      ],
+      "reviewed_surface_budget": 26400,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Serve.Service.answer",
+        "Fvapi.Serve.plain",
+        "Fvapi.Http.Turn.received"
+      ]
     }
   ]
 }

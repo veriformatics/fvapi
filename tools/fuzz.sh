@@ -22,7 +22,7 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root"
 
-TARGETS=(json-decode wire-request wire-response store-object code-listing sha256 fsync-actions files-actions)
+TARGETS=(json-decode wire-request wire-response store-object code-listing http-machine sha256 fsync-actions files-actions net-actions)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -46,6 +46,7 @@ lean_target() {
     wire-response) echo "FvapiFuzz.Wire fvapi_fuzz_wire_response" ;;
     store-object) echo "FvapiFuzz.Store fvapi_fuzz_store_object" ;;
     code-listing) echo "FvapiFuzz.Code fvapi_fuzz_code_listing" ;;
+    http-machine) echo "FvapiFuzz.Http fvapi_fuzz_http_machine" ;;
     *) return 1 ;;
     esac
 }
@@ -156,7 +157,8 @@ build_lean() {
 }
 
 # build_c TARGET MODE FLAGS… -- SRC… → a C target over the Lean runtime alone (its IO errors are
-# Init's exports: both archives in one group). replay = host gcc, ASan + UBSan. cov = each SRC by
+# Init's exports: both archives in one group). replay = host gcc, ASan + UBSan, byte arrays in ASan's
+# heap (tests/fuzz/heap.h). cov = each SRC by
 # the toolchain clang (`leanc`: it carries clang's builtin headers) with SanCov + UBSan trap
 # (rebuilt every time: small, so a header change always counts), linked by the host gcc against the
 # engine.
@@ -175,7 +177,8 @@ build_c() {
     case "$mode" in
     replay)
         gcc -std=gnu11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -fno-sanitize-recover=all "${flags[@]}" "$@" tests/fuzz/replay.c -o "$bin" \
+            -fno-sanitize-recover=all "${flags[@]}" -include tests/fuzz/heap.h "$@" \
+            tests/fuzz/heap.c "$(obj gcc tests/fuzz/replay.c -O2)" -o "$bin" \
             "${rt[@]}" >&2 || die "$t: build failed"
         ;;
     cov)
@@ -214,6 +217,8 @@ build() {
         build_c "$1" "$2" -I "$tc/include" -- tests/fuzz/fsync_actions.c c/fvapi_fsync.c
     elif [[ $1 == files-actions ]]; then
         build_c "$1" "$2" -I "$tc/include" -- tests/fuzz/files_actions.c c/fvapi_store.c
+    elif [[ $1 == net-actions ]]; then
+        build_c "$1" "$2" -I "$tc/include" -- tests/fuzz/net_actions.c c/fvapi_net.c
     else
         die "unknown target $1 (${TARGETS[*]})"
     fi

@@ -2,6 +2,8 @@ import Fvapi.Version
 import Fvapi.Dev
 import Fvapi.DigestAnswer
 import Fvapi.Code.Report
+import Fvapi.Serve.Admin
+import Fvapi.Serve.Life
 
 namespace Fvapi.Cli
 
@@ -28,7 +30,15 @@ def usage : String :=
   "  fingerprint FILE [FUNCTION]...\n" ++
   "                           Print a fingerprint of the code of each function in a\n" ++
   "                           WebAssembly file. FUNCTION is an exported name, or # and\n" ++
-  "                           an index.\n\n" ++
+  "                           an index.\n" ++
+  "  serve --state DIR [--listen 127.0.0.1:PORT] [--events FILE] [--ready-file FILE]\n" ++
+  "                           Run the service on this machine, for a proxy in front of it.\n" ++
+  "                           Without a port it takes a free one.\n" ++
+  "  admin init --state DIR [--output FILE]\n" ++
+  "                           Make the state of a service. Print the key of its caller, or\n" ++
+  "                           write it to a new FILE.\n" ++
+  "  admin key replace --state DIR [--output FILE]\n" ++
+  "                           Make a new key. The old one ends at once.\n\n" ++
   "fvapi --json <command>: standard output holds exactly one JSON object, failures included.\n"
 
 /-- Exit codes follow `docs/api.md`: 0 success, 2 usage. -/
@@ -112,6 +122,14 @@ def fingerprint (json : Bool) (args : List String) : IO UInt32 := do
       else put (String.join (rows.map Code.Row.line)).toUTF8
       return Code.status asked rows
 
+/-- `fvapi serve`. -/
+def serve (args : List String) : IO UInt32 := do
+  match Serve.Options.read args with
+  | some options => Serve.serve options
+  | none =>
+    IO.eprint usage
+    return 2
+
 /-- An IO error of the CLI itself ends with 5: an uncaught one would end with 1, which means a
 failed verification (`docs/api.md` § CLI). -/
 def orInternal (act : IO UInt32) : IO UInt32 := do
@@ -128,6 +146,9 @@ def run (args : List String) : IO UInt32 :=
   | "--json" :: "digest" :: rest => orInternal (digest true rest)
   | "fingerprint" :: rest => orInternal (fingerprint false rest)
   | "--json" :: "fingerprint" :: rest => orInternal (fingerprint true rest)
+  | "serve" :: rest => orInternal (serve rest)
+  | "admin" :: rest => orInternal (Serve.Admin.run false rest)
+  | "--json" :: "admin" :: rest => orInternal (Serve.Admin.run true rest)
   | "--json" :: rest => orInternal do
     let (answer, code) := dispatchJson rest
     put ((Json.print answer).push 10)

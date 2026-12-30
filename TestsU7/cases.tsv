@@ -1,0 +1,285 @@
+id	clause	defect
+http.minimal	B1/B4/B11	request line or field grammar: minimal
+http.empty-method	B1/B4/B11	request line or field grammar: empty-method
+http.empty-target	B1/B4/B11	request line or field grammar: empty-target
+http.token-punctuation	B1/B4/B11	request line or field grammar: token-punctuation
+http.tab	B1/B4/B11	request line or field grammar: tab
+http.two-spaces	B1/B4/B11	request line or field grammar: two-spaces
+http.version	B1/B4/B11	request line or field grammar: version
+http.absolute	B1/B4/B11	request line or field grammar: absolute
+http.star	B1/B4/B11	request line or field grammar: star
+http.hash	B1/B4/B11	request line or field grammar: hash
+http.all-target	B1/B4/B11	request line or field grammar: all-target
+http.bare-lf	B1/B4/B11	request line or field grammar: bare-lf
+http.bare-cr	B1/B4/B11	request line or field grammar: bare-cr
+http.mixed-lf	B1/B4/B11	request line or field grammar: mixed-lf
+http.mixed-cr	B1/B4/B11	request line or field grammar: mixed-cr
+http.leading-empty	B1/B4/B11	request line or field grammar: leading-empty
+http.first-empty	B1/B4/B11	request line or field grammar: first-empty
+http.empty-name	B1/B4/B11	request line or field grammar: empty-name
+http.no-colon	B1/B4/B11	request line or field grammar: no-colon
+http.space-colon	B1/B4/B11	request line or field grammar: space-colon
+http.fold-space	B1/B4/B11	request line or field grammar: fold-space
+http.fold-tab	B1/B4/B11	request line or field grammar: fold-tab
+http.blank	B1/B4/B11	request line or field grammar: blank
+http.empty	B1/B4/B11	request line or field grammar: empty
+http.ows	B1/B4/B11	request line or field grammar: ows
+http.value-ranges	B1/B4/B11	request line or field grammar: value-ranges
+http.method-09	B1	method byte 0x09
+http.method-20	B1	method byte 0x20
+http.method-21	B1	method byte 0x21
+http.method-22	B1	method byte 0x22
+http.method-2f	B1	method byte 0x2f
+http.method-30	B1	method byte 0x30
+http.method-39	B1	method byte 0x39
+http.method-3a	B1	method byte 0x3a
+http.method-40	B1	method byte 0x40
+http.method-41	B1	method byte 0x41
+http.method-5a	B1	method byte 0x5a
+http.method-5b	B1	method byte 0x5b
+http.method-60	B1	method byte 0x60
+http.method-61	B1	method byte 0x61
+http.method-7a	B1	method byte 0x7a
+http.method-7b	B1	method byte 0x7b
+http.method-7e	B1	method byte 0x7e
+http.method-7f	B1	method byte 0x7f
+http.method-80	B1	method byte 0x80
+http.method-ff	B1	method byte 0xff
+http.target-20	B1	target byte 0x20
+http.target-21	B1	target byte 0x21
+http.target-22	B1	target byte 0x22
+http.target-23	B1	target byte 0x23
+http.target-24	B1	target byte 0x24
+http.target-7e	B1	target byte 0x7e
+http.target-7f	B1	target byte 0x7f
+http.target-80	B1	target byte 0x80
+http.target-ff	B1	target byte 0xff
+http.name-09	B1	name byte 0x09
+http.name-20	B1	name byte 0x20
+http.name-21	B1	name byte 0x21
+http.name-22	B1	name byte 0x22
+http.name-2f	B1	name byte 0x2f
+http.name-30	B1	name byte 0x30
+http.name-39	B1	name byte 0x39
+http.name-40	B1	name byte 0x40
+http.name-41	B1	name byte 0x41
+http.name-5a	B1	name byte 0x5a
+http.name-5b	B1	name byte 0x5b
+http.name-60	B1	name byte 0x60
+http.name-61	B1	name byte 0x61
+http.name-7a	B1	name byte 0x7a
+http.name-7b	B1	name byte 0x7b
+http.name-7e	B1	name byte 0x7e
+http.name-7f	B1	name byte 0x7f
+http.name-80	B1	name byte 0x80
+http.name-ff	B1	name byte 0xff
+http.value-00	B1	value byte 0x00
+http.value-08	B1	value byte 0x08
+http.value-09	B1	value byte 0x09
+http.value-0a	B1	value byte 0x0a
+http.value-0d	B1	value byte 0x0d
+http.value-1f	B1	value byte 0x1f
+http.value-20	B1	value byte 0x20
+http.value-21	B1	value byte 0x21
+http.value-7e	B1	value byte 0x7e
+http.value-7f	B1	value byte 0x7f
+http.value-80	B1	value byte 0x80
+http.value-ff	B1	value byte 0xff
+http.no-host	B2	cardinality or field-specific value: no-host
+http.empty-host	B2	cardinality or field-specific value: empty-host
+http.two-hosts	B2	cardinality or field-specific value: two-hosts
+http.other-host	B2	cardinality or field-specific value: other-host
+http.host-255	B2	cardinality or field-specific value: host-255
+http.host-256	B2	cardinality or field-specific value: host-256
+http.host-chars	B2	cardinality or field-specific value: host-chars
+http.host-space	B2	cardinality or field-specific value: host-space
+http.host-obs	B2	cardinality or field-specific value: host-obs
+http.host-slash	B2	cardinality or field-specific value: host-slash
+http.two-lengths	B2	cardinality or field-specific value: two-lengths
+http.conflicting-length	B2	cardinality or field-specific value: conflicting-length
+http.transfer	B2	cardinality or field-specific value: transfer
+http.empty-transfer	B2	cardinality or field-specific value: empty-transfer
+http.identity-transfer	B2	cardinality or field-specific value: identity-transfer
+http.other-fields	B2	cardinality or field-specific value: other-fields
+http.connection-list	B2	cardinality or field-specific value: connection-list
+http.connection-text	B2	cardinality or field-specific value: connection-text
+http.length-empty	B2/B8	decimal content length: empty
+http.length-leading	B2/B8	decimal content length: leading
+http.length-zero	B2/B8	decimal content length: zero
+http.length-zeros	B2/B8	decimal content length: zeros
+http.length-plus	B2/B8	decimal content length: plus
+http.length-minus	B2/B8	decimal content length: minus
+http.length-hex	B2/B8	decimal content length: hex
+http.length-comma	B2/B8	decimal content length: comma
+http.length-embedded	B2/B8	decimal content length: embedded
+http.length-ows	B2/B8	decimal content length: ows
+http.length-max64	B2/B8	decimal content length: max64
+http.length-over64	B2/B8	decimal content length: over64
+http.length-huge	B2/B8	decimal content length: huge
+http.length-huge-zeros	B2/B8	decimal content length: huge-zeros
+http.head-16383	B4	empty line ends at 16383
+http.unfinished-16383	B4	no empty line by 16383
+http.head-16384	B4	empty line ends at 16384
+http.unfinished-16384	B4	no empty line by 16384
+http.head-16385	B4	empty line ends at 16385
+http.unfinished-16385	B4	no empty line by 16385
+http.bad-at-limit	B4	400 before 413 at the bound
+http.expect-member	B5	continue by member: member
+http.expect-twice	B5	continue by member: twice
+http.expect-other	B5	continue by member: other
+http.expect-0	B5/B8	body bytes already waiting: 0
+http.expect-1	B5/B8	body bytes already waiting: 1
+http.expect-3	B5/B8	body bytes already waiting: 3
+http.expect-4	B5/B8	body bytes already waiting: 4
+http.expect-zero	B5	no continue at zero
+http.get-200	B6/B7	fixed reply lines and last: get
+http.head-200	B6/B7	fixed reply lines and last: head
+http.get-400	B6/B7	fixed reply lines and last: get
+http.head-400	B6/B7	fixed reply lines and last: head
+http.get-401	B6/B7	fixed reply lines and last: get
+http.head-401	B6/B7	fixed reply lines and last: head
+http.get-404	B6/B7	fixed reply lines and last: get
+http.head-404	B6/B7	fixed reply lines and last: head
+http.get-413	B6/B7	fixed reply lines and last: get
+http.head-413	B6/B7	fixed reply lines and last: head
+http.get-500	B6/B7	fixed reply lines and last: get
+http.head-500	B6/B7	fixed reply lines and last: head
+http.get-503	B6/B7	fixed reply lines and last: get
+http.head-503	B6/B7	fixed reply lines and last: head
+http.head-malformed	B4/B6	bad HEAD uses GET reply
+http.head-lower	B6	case matters for HEAD
+http.refused-zero	B5/B7	reject without a body: zero
+http.refused-close	B5/B7	reject without a body: close
+http.refused-partial	B5/B7	reject without a body: partial
+http.refused-waiting	B5/B7	reject without a body: waiting
+http.refused-complete	B5/B7	reject without a body: complete
+http.refused-last	B7	forced last even when refused
+http.pipeline	B3/B8	held body is not a prefix of the next head
+http.bad-behind	B3/B8	wait until first reply before diagnosing second
+http.body-cut	B8	missing count beyond one read
+http.inapplicable	F	commands that answer another want are inert
+http.first-empty-cut	B4/B11	initial CRLF waits; following request completes a malformed head
+http.no-line	F	EOF at the start
+http.line-unknown	F	invalid command: unknown
+http.line-double-space	F	invalid command: double-space
+http.line-suffix	F	invalid command: suffix
+access.fields	A1/A4/A5	authorization cardinality, scheme, key and one 401; health exempt
+access.replace	A4	cache across calls on one connection
+keys.absent	A1/A2/A4/C8	file absent: denial and change events
+keys.unreadable	A1/A2/A4/C8	file unreadable: denial and change events
+keys.fifo	A1/A2/A4/C8	file fifo: denial and change events
+keys.directory	A1/A2/A4/C8	file directory: denial and change events
+keys.512	A1/A2/A4/C8	file 512: denial and change events
+keys.513	A1/A2/A4/C8	file 513: denial and change events
+keys.lf	A1/A2/A4/C8	file lf: denial and change events
+keys.space	A1/A2/A4/C8	file space: denial and change events
+keys.order	A1/A2/A4/C8	file order: denial and change events
+keys.not-json	A1/A2/A4/C8	file not-json: denial and change events
+keys.not-object	A1/A2/A4/C8	file not-object: denial and change events
+keys.duplicate	A1/A2/A4/C8	file duplicate: denial and change events
+keys.extra	A1/A2/A4/C8	file extra: denial and change events
+keys.missing	A1/A2/A4/C8	file missing: denial and change events
+keys.negative	A1/A2/A4/C8	file negative: denial and change events
+keys.bool	A1/A2/A4/C8	file bool: denial and change events
+keys.over-ms	A1/A2/A4/C8	file over-ms: denial and change events
+keys.wrong-format	A1/A2/A4/C8	file wrong-format: denial and change events
+keys.id-length	A1/A2/A4/C8	file id-length: denial and change events
+keys.hash-case	A1/A2/A4/C8	file hash-case: denial and change events
+keys.hash-length	A1/A2/A4/C8	file hash-length: denial and change events
+keys.caller-width	A1/A2/A4/C8	file caller-width: denial and change events
+keys.store-hex	A1/A2/A4/C8	file store-hex: denial and change events
+keys.other-caller	A1/A2/A4/C8	file other-caller: denial and change events
+keys.other-store	A1/A2/A4/C8	file other-store: denial and change events
+keys.digest-only	A1/A2/A4/C8	file digest-only: denial and change events
+keys.key-shape	A1/A2/A4/C8	file key-shape: denial and change events
+routes.order	A5/C1/C2	adjacent failing stages and exact method, path, query, capture
+routes.body	C2/J1–J4	mode, size, depth, syntax, duplicate, member, type and digest order
+routes.early	B5/B7/C2	head refusals before unsent body, or with pipeline already there
+admin.success	A1–A3	canonical file, mode, identity and key destination
+admin.refused	A3	CURRENT or keys already present; replacement with keys alone
+admin.output	A3	output unavailable but publication started
+admin.stdout	A3/CLI	stdout failure before telling a published key
+admin.usage	A3/CLI	invalid admin and JSON command lines
+admin.live	A3/A4	rotated key cached by a standing connection
+admin.init-reserve	A3	EIO during reserve: exit, telling, disk, next command
+admin.init-entropy	A3	EIO during entropy: exit, telling, disk, next command
+admin.init-mkdir	A3	EIO during mkdir: exit, telling, disk, next command
+admin.init-store	A3	EIO during store: exit, telling, disk, next command
+admin.init-store-sync	A3	EIO during store-sync: exit, telling, disk, next command
+admin.init-store-close	A3	EIO during store-close: exit, telling, disk, next command
+admin.init-temp-openat	A3	EIO during temp-openat: exit, telling, disk, next command
+admin.init-temp-write	A3	EIO during temp-write: exit, telling, disk, next command
+admin.init-temp-fsync	A3	EIO during temp-fsync: exit, telling, disk, next command
+admin.init-temp-close	A3	EIO during temp-close: exit, telling, disk, next command
+admin.init-publish	A3	EIO during publish: exit, telling, disk, next command
+admin.init-dir-open	A3	EIO during dir-open: exit, telling, disk, next command
+admin.init-dir-sync	A3	EIO during dir-sync: exit, telling, disk, next command
+admin.init-tell-write	A3	EIO during tell-write: exit, telling, disk, next command
+admin.init-tell-fsync	A3	EIO during tell-fsync: exit, telling, disk, next command
+admin.init-tell-close	A3	EIO during tell-close: exit, telling, disk, next command
+admin.init-kill-publish	A3	kill before publish then recovery
+admin.init-kill-dir-sync	A3	kill before dir-sync then recovery
+admin.init-kill-store-sync	A3	kill before store-sync then recovery
+admin.replace-reserve	A3	EIO during reserve: exit, telling, disk, next command
+admin.replace-entropy	A3	EIO during entropy: exit, telling, disk, next command
+admin.replace-read	A3	EIO during read: exit, telling, disk, next command
+admin.replace-temp-openat	A3	EIO during temp-openat: exit, telling, disk, next command
+admin.replace-temp-write	A3	EIO during temp-write: exit, telling, disk, next command
+admin.replace-temp-fsync	A3	EIO during temp-fsync: exit, telling, disk, next command
+admin.replace-temp-close	A3	EIO during temp-close: exit, telling, disk, next command
+admin.replace-publish	A3	EIO during publish: exit, telling, disk, next command
+admin.replace-dir-open	A3	EIO during dir-open: exit, telling, disk, next command
+admin.replace-dir-sync	A3	EIO during dir-sync: exit, telling, disk, next command
+admin.replace-tell-write	A3	EIO during tell-write: exit, telling, disk, next command
+admin.replace-tell-fsync	A3	EIO during tell-fsync: exit, telling, disk, next command
+admin.replace-tell-close	A3	EIO during tell-close: exit, telling, disk, next command
+admin.replace-kill-publish	A3	kill before publish then recovery
+admin.replace-kill-dir-sync	A3	kill before dir-sync then recovery
+stop.idle	B7–B10/C9/D2	stop during idle
+stop.interrupt	B7–B10/C9/D2	stop during interrupt
+stop.head	B7–B10/C9/D2	stop during head
+stop.body	B7–B10/C9/D2	stop during body
+stop.two-signals	B7–B10/C9/D2	stop during two-signals
+stop.pipeline	B7–B10/C9/D2	stop during pipeline
+stop.queued	B7–B10/C9/D2	stop during queued
+stop.backoff	B7–B10/C9/D2	stop during backoff
+life.listen	C9	argument order, stale ready, dynamic and explicit ports
+life.usage	C9	invalid listen addresses and duplicate flags
+life.absent	C8/C9	false readiness on absent
+life.key-file	C8/C9	false readiness on key file
+life.store	C8/C9	false readiness on store
+life.ready-file	C8/C9	false readiness on ready file
+life.port	C8/C9	false readiness on port
+life.signals	C9/D2	stop between taking signals and listening
+life.close	C8/C9	report success after close failed
+life.broken	C9/F	impossible store acknowledgement, exit, diagnostic and ready file
+life.killed	C9	stale ready file survives a failed restart after SIGKILL
+life.no-memory	C9	runtime memory limit exit, diagnostic and ready file
+life.before	C9	SIGTERM before signal handling
+life.retry	D3	interrupted, transient and resource-refused accept
+store.pages	C4/L1–L10	wrong revision, order, cross-target, miss rows, page context or restart
+store.record	A4/A6/C5/C6	key changes during body; audit, timing and exact content after reopen
+events.content	C8	closed schema, verdict metadata and no request bytes
+events.stopped	C8	terminal cut count when nothing was cut
+events.malformed	C8	missing event or metrics on malformed head
+events.combined	C8	request followed by a framing refusal loses an event or counts a body
+events.fifo	C8	blocked or failed event writer: fifo
+events.failed	C8	blocked or failed event writer: failed
+events.pipe	C8	blocked or failed event writer: pipe
+events.lost	C8	blocked or failed event writer: lost
+room.connections	C7	64th peer waits, or 65th runs before a prior peer leaves
+room.places	C2/C7	4 long, 16 readers, two-place refusal rollback and release on all paths
+room.readers-first	C7	denied reader reserves a long-body place
+room.eof	B9/B10/C7/C8	abort by phase and half-close after two complete requests
+time.head-10	B9	absolute head deadline
+time.body-60	B9	absolute body deadline
+time.idle-150	B9	absolute idle deadline
+time.write-60	B9/D1	lack of send progress
+time.write-300	B9/D1	absolute send limit despite progress
+time.poison-10	C4/C8/C9	poison signal, no repeat, unhealthy engine
+time.close-30	C9	stop fails to bound engine shutdown
+time.unread-20	C9	nonreading peer turns orderly stop into failure
+time.cut-20	C9	incomplete request held past the stop budget or not counted
+time.pulse-10	C8/C9	pulse reported without key read
+time.stalled-120	C9	supervisor waits on a stuck key read
+time.accept-60	C9/D3	permanent acceptance error retains the listener

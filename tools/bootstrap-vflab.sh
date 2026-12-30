@@ -40,7 +40,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now fvapi_gate.slice
 [ "$(systemctl is-enabled fvapi_gate.slice)" = enabled ] || { echo "fvapi_gate.slice not enabled" >&2; exit 1; }
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-    shellcheck jq rsync curl bubblewrap python3 gcc libc6-dev >/dev/null
+    shellcheck jq rsync curl bubblewrap python3 gcc libc6-dev strace >/dev/null
 # needrestart (unattended upgrades) restarts every service that maps an upgraded library, the
 # transient run-*.service units of tools/vflab-run included: a restart kills the running job and
 # re-runs it on its consumed stdin (rc 125). Gate jobs are never restarted.

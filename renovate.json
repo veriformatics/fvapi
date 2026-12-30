@@ -25,12 +25,13 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Lean toolchain (lean-toolchain)",
+      "description": "Lean toolchain (lean-toolchain, what health says of it)",
       "managerFilePatterns": [
-        "/^lean-toolchain$/"
+        "/^lean-toolchain$/",
+        "/^Fvapi/Version\\.lean$/"
       ],
       "matchStrings": [
-        "leanprover/lean4:v(?<currentValue>\\S+)"
+        "leanprover/lean4:v(?<currentValue>[^\\s\"]+)"
       ],
       "depNameTemplate": "leanprover/lean4",
       "datasourceTemplate": "github-releases",

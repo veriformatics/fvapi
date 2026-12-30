@@ -50,7 +50,7 @@ jobs:
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck jq
+          sudo apt-get install -y --no-install-recommends shellcheck jq strace
 
       - name: Restore the public verifier capsule
         if: matrix.shard == 'audit'

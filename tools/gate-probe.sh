@@ -334,6 +334,60 @@ probe code-blind plant_code_blind "FAIL cli/control-plain" blind_code
 plant_code_unlisted() { sed -i '/^cli\/control-plain\t/d' TestsU5/code_cases.tsv; }
 probe code-unlisted plant_code_unlisted "code_cases.tsv inventory drift" blind_code
 
+# serve: a place that nobody gives back; a send past the end of its bytes; a key file that is read
+# once; a body in chunks that is taken for none.
+serve_loops() {
+    lake build «fvapi-serve-loops» >/dev/null 2>&1 && timeout 120 .lake/build/bin/fvapi-serve-loops
+}
+plant_serve_places() { sed -i 's/⟨rooms\.bodies - need\.body\.toNat,/⟨rooms.bodies,/' Fvapi/Serve/House.lean; }
+probe serve-loops plant_serve_places "FAIL given back" serve_loops
+plant_serve_net() {
+    sed -i 's/lean_alloc_sarray(1, (size_t)size, sizeof piece)/lean_alloc_sarray(1, (size_t)size, (size_t)size - 1)/' c/fvapi_net.c
+}
+probe serve-net plant_serve_net "AddressSanitizer" bash tests/serve/net.sh
+serve_live() {
+    lake build fvapi >/dev/null 2>&1 && python3 -I tests/serve/live.py .lake/build/bin/fvapi replies
+}
+plant_serve_cached() {
+    sed -i -e 's/^def House\.file /initialize firstText : IO.Ref (Option ByteArray) ← IO.mkRef none\n\ndef House.file /' \
+        -e 's/^  let text ← KeyFile\.read house\.state$/  let text ← if (← firstText.get).isSome then firstText.get else KeyFile.read house.state\n  firstText.set text/' \
+        Fvapi/Serve/House.lean
+}
+probe serve-cached plant_serve_cached "FAIL the old key" serve_live
+serve_proxy() {
+    local caddy
+    lake build fvapi >/dev/null 2>&1 || return 1
+    caddy="$(bash -c 'source tools/gate.sh; pinned caddy')" || return 1
+    python3 -I tests/serve/proxy.py .lake/build/bin/fvapi "$caddy" --count 400
+}
+serve_effects() {
+    lake build fvapi «fvapi-store-load» >/dev/null 2>&1 &&
+        python3 -I tests/serve/strain.py .lake/build/bin/fvapi .lake/build/bin/fvapi-store-load dry ends
+}
+plant_serve_early() {
+    sed -i 's/^    | \.ok ticket => match ← IO\.wait ticket\.answer with$/    | .ok ticket =>\n     let early := plan.reply ask cursors .null\n     if early.status = 200 then return .ok early\n     match ← IO.wait ticket.answer with/' \
+        Fvapi/Lookup.lean
+}
+probe serve-effects plant_serve_early "nothing on record" serve_effects
+plant_serve_chunks() { sed -i 's/head\.values "transfer-encoding"/head.values "transfer-encodings"/' Fvapi/Http/Head.lean; }
+probe serve-proxy plant_serve_chunks "FAIL two readings" serve_proxy
+
+# tests-u7: a reply that names the store for the caller, and a case that the inventory does not list; acceptance: another
+# toolchain told, and a case of no unit.
+blind_service() {
+    lake build fvapi >/dev/null 2>&1 &&
+        python3 -I -B TestsU7/suite.py .lake/build/bin/fvapi --case '^access\.fields$'
+}
+plant_u7_red() { sed -i 's/("caller_id", \.str founder\.caller)/("caller_id", .str founder.store)/' Fvapi/Serve/Core.lean; }
+probe tests-u7-red plant_u7_red "FAIL access.fields" blind_service
+plant_u7_unlisted() { sed -i '/^access\.fields\t/d' TestsU7/cases.tsv; }
+probe tests-u7-unlisted plant_u7_unlisted "cases.tsv" blind_service
+accepted() { lake build fvapi >/dev/null 2>&1 && bash tests/acceptance/run.sh --units U7 .lake/build/bin/fvapi; }
+plant_accepted_red() { sed -i 's/lean4:v4\.35\.0/lean4:v4.35.1/' Fvapi/Version.lean; }
+probe acceptance-red plant_accepted_red "FAIL IF01" accepted
+plant_accepted_unlisted() { sed -i '/^LO09\t/d' tests/acceptance/units.tsv; }
+probe acceptance-unlisted plant_accepted_unlisted "No units.tsv row for LO09" accepted
+
 # tests-store: a test that fails, and a script that no row or rule places, are named.
 store_tests() { lake build fvapi >/dev/null 2>&1 && python3 -I tests/store/run.py pin-selected; }
 plant_store_red() { printf 'raise SystemExit("planted")\n' >tests/store/model/pin-selected.py; }
@@ -513,7 +567,7 @@ probe fanout-unbound plant_unbound "SHARD bound" fanout_stage
 plant_failfast() { sed -i 's/^      fail-fast: false$/      fail-fast: true/' .github/workflows/gate.yml; }
 probe fanout-failfast plant_failfast "fail-fast false" fanout_stage
 # fanout: a fuzz target without its weekly campaign.
-plant_fuzz_matrix() { sed -i 's/, files-actions\]$/]/' .github/workflows/fuzz.yml; }
+plant_fuzz_matrix() { sed -i 's/, net-actions\]$/]/' .github/workflows/fuzz.yml; }
 probe fanout-fuzz plant_fuzz_matrix "fuzz.yml matrix targets" fanout_stage
 
 # deps: a pinned tool without a dependency-table row.
@@ -581,6 +635,10 @@ probe fuzz-store-object plant_fuzz_object "store-object: a record taken in anoth
 plant_fuzz_code() { sed -i 's/"data_bytes", nat own\.data)/"data_bytes", nat (own.data + 1))/' Fvapi/Code/Record.lean; }
 probe fuzz-code-listing plant_fuzz_code "code-listing: a record read back as another one" \
     fuzz_target code-listing
+# An empty line that two pieces bring is looked for behind the first one alone.
+plant_fuzz_http() { sed -i 's/emptyLine held (scanned - 3)/emptyLine held scanned/' Fvapi/Http/Machine.lean; }
+probe fuzz-http-machine plant_fuzz_http "http-machine: another story where the stream is cut" \
+    fuzz_target http-machine
 probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c
@@ -589,6 +647,13 @@ probe fuzz-asan plant_fuzz_asan "AddressSanitizer" fuzz_target sha256
 probe fuzz-fsync plant_fsync_lifecycle "rc 134 at tests/fuzz/fsync-actions/" \
     fuzz_target fsync-actions
 probe fuzz-files plant_store_close "rc 134 at tests/fuzz/files-actions/" fuzz_target files-actions
+plant_fuzz_send() { sed -i 's/ + offset, size - offset,/ + offset, size - offset + 64,/' c/fvapi_net.c; }
+probe fuzz-net plant_fuzz_send "AddressSanitizer: heap-buffer-overflow" fuzz_target net-actions
+# A connection cut short that reads as an orderly end.
+plant_net_silent() {
+    sed -i 's/^    ssize_t size = recv(.*$/&\n    if (size < 0 \&\& errno == ECONNRESET)\n        size = 0;/' c/fvapi_net.c
+}
+probe fuzz-net-silent plant_net_silent "net-actions: line" fuzz_target net-actions
 
 # fuzz-replay: an input past the per-input CPU bound fails, named (the harness spins 1.5 s of CPU on
 # it); so does one that blocks without spending CPU, past the wall bound (lowered to 2 s; it sleeps
@@ -690,6 +755,10 @@ plant_version() {
     sed -i 's/^def version : String := ".*"$/def version : String := "9.9.9"/' Fvapi/Version.lean
 }
 probe meta-version plant_version 'version "9.9.9" !=' meta_stage
+plant_toolchain() { printf 'leanprover/lean4:v9.9.9\n' >lean-toolchain.next && mv lean-toolchain.next lean-toolchain; }
+probe meta-toolchain plant_toolchain '!= "leanprover/lean4:v9.9.9"' meta_stage
+plant_profile() { sed -i 's/"id": "sha256:./"id": "sha256:x/' verify/profile.json; }
+probe meta-profile plant_profile '!= "sha256:x' meta_stage
 plant_rule() {
     mkdir -p .claude/rules
     printf -- '---\npaths:\n  - Fvapi/**\n---\n\n# planted\n' >.claude/rules/planted.md

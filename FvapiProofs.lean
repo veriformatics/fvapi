@@ -5,6 +5,9 @@ import FvapiProof.Json.Print
 import FvapiProof.Json.Access
 import FvapiProof.Json.Corollaries
 import FvapiProof.Json.Valid
+import FvapiProof.Json.ValidIff
+import FvapiProof.Http.Claims
+import FvapiProof.Serve.Claims
 import FvapiProof.Hash
 import FvapiProof.Code
 import FvapiProof.Digest
