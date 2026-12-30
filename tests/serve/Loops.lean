@@ -133,11 +133,11 @@ def recorded (log : IO.Ref (List String)) (stopping : Bool := false) (breaks : B
   judge head length := do
     let path := String.ofList (head.target.map fun b => Char.ofNat b.toNat)
     log.modify (s!"judge {path} {length}" :: ·)
-    return (path, if path = "/no" then some ⟨401, "no".toUTF8, false⟩ else none)
+    return (path, if path = "/no" then some { status := 401, body := "no".toUTF8 } else none)
   run held body := do
     log.modify (s!"run {held} {body.size}" :: ·)
     if breaks then throw (IO.userError "broken")
-    return (held, ⟨200, "yes".toUTF8, false⟩)
+    return (held, { status := 200, body := "yes".toUTF8 })
   settle held sent := log.modify (s!"settle {held} {sent}" :: ·)
   strange reply := return s!"{reply.status}"
   stopping := return stopping
@@ -163,8 +163,8 @@ def gone : List Step' := [(.polled socket, 0), (.received (.ok .empty), 0)]
 
 def out (count : Nat) : Step' := (.sent (.ok count), 0)
 
-def yes (close : Bool) : Nat := (replyText [] ⟨200, "yes".toUTF8, false⟩ close).size
-def no : Nat := (replyText [] ⟨401, "no".toUTF8, false⟩ true).size
+def yes (close : Bool) : Nat := (replyText [] { status := 200, body := "yes".toUTF8 } close).size
+def no : Nat := (replyText [] { status := 401, body := "no".toUTF8 } true).size
 def bad : Nat := (replyText [] malformed true).size
 
 def conversations : IO Unit := do
@@ -219,18 +219,21 @@ def conversations : IO Unit := do
 /-! ## Places, events, the key file -/
 
 def places : IO Unit := do
-  let long : Need := ⟨true, false⟩
-  let reader : Need := ⟨false, true⟩
-  let both : Need := ⟨true, true⟩
+  let long : Need := ⟨true, false, false⟩
+  let reader : Need := ⟨false, true, false⟩
+  let both : Need := ⟨true, true, false⟩
+  let transfer : Need := ⟨false, false, true⟩
   let take (need : Need) (count : Nat) (rooms : Rooms) : Option Rooms :=
     (List.replicate count need).foldlM Rooms.take rooms
   check "four long bodies" ((take long 4 {}).isSome ∧ (take long 5 {}).isNone)
   check "sixteen readers" ((take reader 16 {}).isSome ∧ (take reader 17 {}).isNone)
+  check "eight transfers" ((take transfer 8 {}).isSome ∧ (take transfer 9 {}).isNone)
   check "all or none" (((take long 4 {}).bind (·.take both)).isNone)
-  check "the others go on" (((take long 4 {}).bind (·.take reader)).isSome)
-  let back := (take both 4 {}).map fun rooms =>
-    ((rooms.back both).bodies, (rooms.back both).readers)
-  check "given back" (back = some (3, 3))
+  check "the others go on" (((take long 4 {}).bind (·.take reader)).isSome ∧
+    ((take transfer 8 {}).bind (·.take reader)).isSome)
+  let back := ((take both 4 {}).bind (·.take transfer)).map fun rooms =>
+    ((rooms.back both).bodies, (rooms.back both).readers, (rooms.back transfer).transfers)
+  check "given back" (back = some (3, 3, 0))
 
 /-- A sink that takes lines while its gate is open + fails for those that name `bad`. -/
 def sinkOf (gate : IO.Ref Bool) (lines : IO.Ref (List String)) : IO.FS.Stream where

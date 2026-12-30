@@ -141,8 +141,29 @@ inductive Means (hash : Fvapi.Store.Hash) (request : Admitted) (body : ByteArray
       request.founder = some founder → wire.query.get? "cursor" = some (.str cursor) →
       wire.query.get? "limit" = some (.int limit) → 1 ≤ limit → limit ≤ 1000 →
       Means hash request body wire now (.ask (.matches founder.caller cursor limit))
+  | archive {archive : String} : request.route = .bundle → request.captures = [ascii archive] →
+      Hex 64 archive → Means hash request body wire now (.ask (.bundle archive none))
+  | piece {archive piece : String} : request.route = .bundle →
+      request.captures = [ascii archive, ascii piece] → Hex 64 archive → Hex 64 piece →
+      Means hash request body wire now (.ask (.bundle archive (some piece)))
+  /-- What is no SHA-256 in small hex digits is the name of no bytes. -/
+  | noBundle {segment : Bytes} : request.route = .bundle → segment ∈ request.captures →
+      (∀ name, Hex 64 name → ascii name ≠ segment) →
+      Means hash request body wire now
+        (.tell (refusal .bundle .missingBundle).1 (refusal .bundle .missingBundle).2)
 
-/-! ## What an outcome means for the one who asked (C4) -/
+/-! ## What an outcome means for the one who asked (C4; `docs/contracts/U8-bundles.md` C2) -/
+
+/-- The bytes that a name stands for go out as they are where their SHA-256 is that name, the last
+one of the path; else none of them does: the service's own failure. -/
+inductive Hands (hash : Fvapi.Store.Hash) (request : Admitted) (bytes : ByteArray) : Told → Prop
+  | own {before : List Bytes} : request.route = .bundle →
+      request.captures = before ++ [ascii (hash bytes).hex] →
+      Hands hash request bytes
+        { reply := { status := 200, body := bytes, kind := .octets }, code := "ok" }
+  | finding : (request.route = .bundle →
+        ∀ before, request.captures ≠ before ++ [ascii (hash bytes).hex]) →
+      Hands hash request bytes { reply := broken, code := "internal", sound := false }
 
 /-- The store's refusals behind which the same request may go through later. -/
 def Passing (error : Value) : Prop :=
@@ -153,7 +174,8 @@ def Passing (error : Value) : Prop :=
 inductive Concludes (route : Route) (cursor : Prop) : Outcome → Nat × Value → Prop
   | told {status : Nat} {value : Value} :
       Concludes route cursor (.told status value) (status, value)
-  | nothing : Concludes route cursor .nothing (refusal route .missingEntry)
+  | nothing : route ≠ .bundle → Concludes route cursor .nothing (refusal route .missingEntry)
+  | noBundle : route = .bundle → Concludes route cursor .nothing (refusal route .missingBundle)
   /-- No word that invites a repetition. -/
   | unsure {error : Value} : Concludes route cursor (.failed error true)
       (refusal route .internal "the service failed; the operation may be on record")
@@ -266,6 +288,11 @@ inductive Runs (hash : Fvapi.Store.Hash) (script : Script) (request : Admitted)
       Means hash request body wire script.clock (.ask operation) →
       Concludes request.route ((wire.query.get? "cursor").isSome) script.outcome made →
       Sends request.route made told →
+      Runs hash script request body told [.clock, .perform operation]
+  | handed {wire : Fvapi.Wire.Request} {operation : Operation} {bytes : ByteArray} {told : Told} :
+      FvapiSpec.Wire.RequestOutcome request.route request.query body (.ok wire) →
+      Means hash request body wire script.clock (.ask operation) →
+      script.outcome = .object bytes → Hands hash request bytes told →
       Runs hash script request body told [.clock, .perform operation]
 
 /-! ## From the bytes of a connection to the calls (§ 0) -/

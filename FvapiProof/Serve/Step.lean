@@ -1,4 +1,5 @@
 import FvapiProof.Json.Access
+import FvapiProof.Serve.Access
 import FvapiProof.Serve.Brought
 
 /-! What a request comes to is what the reviewed text says that it means. -/
@@ -128,47 +129,69 @@ end
 
 /-! ## What it comes to -/
 
+theorem read_iff {segment : Bytes} {text : String} :
+    String.fromUTF8? segment.toByteArray = some text ↔ text.toUTF8.data.toList = segment := by
+  constructor
+  · intro found
+    simp only [String.fromUTF8?] at found
+    split at found
+    · cases found
+      exact List.toList_data_toByteArray
+    · cases found
+  · rintro rfl
+    have same : text.toUTF8.data.toList.toByteArray = text.toUTF8 :=
+      ByteArray.ext (Array.ext' List.toList_data_toByteArray)
+    rw [same]
+    simp [String.fromUTF8?, String.fromUTF8, text.isValidUTF8]
+
 theorem named_iff {segment : Bytes} {id : String} : named? [segment] = some id ↔
     id.toUTF8.data.toList = segment ∧ ScalarAccepts .ident (.str id) := by
-  by_cases ok : segment.toByteArray.IsValidUTF8
-  · have read : String.fromUTF8? segment.toByteArray =
-        some (String.fromUTF8 segment.toByteArray ok) := by
-      simp only [String.fromUTF8?, ok, dite_true]
-    have back : (String.fromUTF8 segment.toByteArray ok).toUTF8.data.toList = segment := by
-      change segment.toByteArray.data.toList = segment
-      exact List.toList_data_toByteArray
-    simp only [named?, read, bind, Option.bind]
-    constructor
-    · intro found
+  simp only [named?, bind, Option.bind]
+  constructor
+  · intro found
+    split at found
+    · cases found
+    · rename_i read
+      dsimp only at found
       split at found
       · cases found
-        exact ⟨back, ‹_›⟩
+        exact ⟨read_iff.mp read, ‹_›⟩
       · cases found
-    · rintro ⟨is, fits⟩
-      have same : String.fromUTF8 segment.toByteArray ok = id := by
-        refine String.toByteArray_inj.mp (ByteArray.ext (Array.ext' ?_))
-        exact back.trans is.symm
-      rw [same, ite_eq_left fits]
-  · have read : String.fromUTF8? segment.toByteArray = none := by
-      simp only [String.fromUTF8?, ok, dite_false]
-    simp only [named?, read, bind, Option.bind]
-    constructor
-    · intro found
-      cases found
-    · rintro ⟨is, _⟩
-      refine absurd ?_ ok
-      have same : segment.toByteArray = id.toByteArray := by
-        refine ByteArray.ext (Array.ext' ?_)
-        rw [List.toList_data_toByteArray, ← is]
-        rfl
-      rw [same]
-      exact id.isValidUTF8
+  · rintro ⟨is, fits⟩
+    rw [read_iff.mpr is]
+    exact ite_eq_left fits
+
+theorem digest_iff {segment : Bytes} {name : String} : digest? segment = some name ↔
+    ascii name = segment ∧ Hex 64 name := by
+  simp only [digest?, bind, Option.bind]
+  constructor
+  · intro found
+    split at found
+    · cases found
+    · rename_i read
+      dsimp only at found
+      split at found
+      · rename_i hex
+        cases found
+        exact ⟨(hex_utf8 hex).symm.trans (read_iff.mp read), hex⟩
+      · cases found
+  · rintro ⟨is, hex⟩
+    rw [read_iff.mpr ((hex_utf8 hex).trans is)]
+    exact ite_eq_left hex
+
+theorem digest_none {segment : Bytes} (never : ∀ name, Hex 64 name → ascii name ≠ segment) :
+    digest? segment = none := by
+  cases found : digest? segment with
+  | none => rfl
+  | some name => exact (never name (digest_iff.mp found).2 (digest_iff.mp found).1).elim
 
 /-- What a judge makes sure of in what it lets in. -/
 structure Fine (request : Admitted) : Prop where
-  route : request.route ∈ [.health, .me, .catalog, .entry, .lookup, .matches]
+  route : request.route ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle]
   founder : request.route ≠ .health → ∃ founder, request.founder = some founder
   capture : request.route = .entry → ∃ segment, request.captures = [segment]
+  names : request.route = .bundle → (∃ archive, request.captures = [archive]) ∨
+    ∃ archive piece, request.captures = [archive, piece]
 
 theorem means_step (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteArray}
     {wire : Fvapi.Wire.Request} {now : Nat} {step : Step} (fine : Fine request)
@@ -199,6 +222,28 @@ theorem means_step (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteAr
     simp [stepOf, route, founder, body_, numberOf?, limit, Value.asInt?]
   | «matches» route founder cursor limit low high =>
     simp [stepOf, route, founder, textOf?, numberOf?, cursor, limit, Value.asInt?, Value.asStr?]
+  | archive route captures hex =>
+    obtain ⟨founder, is⟩ := fine.founder (by simp [route])
+    simp only [stepOf, route, is, captures, List.map_cons, List.map_nil,
+      digest_iff.mpr ⟨rfl, hex⟩]
+  | piece route captures hex hex_ =>
+    obtain ⟨founder, is⟩ := fine.founder (by simp [route])
+    simp only [stepOf, route, is, captures, List.map_cons, List.map_nil,
+      digest_iff.mpr ⟨rfl, hex⟩, digest_iff.mpr ⟨rfl, hex_⟩]
+  | noBundle route inside never =>
+    obtain ⟨founder, is⟩ := fine.founder (by simp [route])
+    have none_ := digest_none never
+    rcases fine.names route with ⟨archive, captures⟩ | ⟨archive, piece, captures⟩
+    · rw [captures, List.mem_singleton] at inside
+      subst inside
+      simp only [stepOf, route, is, captures, List.map_cons, List.map_nil, none_]
+    · rw [captures] at inside
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
+      simp only [stepOf, route, is, captures, List.map_cons, List.map_nil]
+      rcases inside with rfl | rfl
+      · rw [none_]
+      · rw [none_]
+        cases digest? archive <;> rfl
 
 /-- Every request that the page's relation takes means something. -/
 theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteArray}
@@ -208,7 +253,7 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
   obtain ⟨route, captures, query, founder⟩ := request
   have listed := fine.route
   simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl
+  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨_, .health rfl⟩
   · obtain ⟨own, is⟩ := fine.founder (by simp)
     exact ⟨_, .me rfl is⟩
@@ -239,6 +284,25 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
     obtain ⟨cursor, cursor_, must⟩ := cursor_text (required := true) told (.head _)
     obtain ⟨text, rfl⟩ := Option.isSome_iff_exists.mp (must rfl)
     exact ⟨_, .matches rfl is cursor_ limit_ low high⟩
+  · have never : ∀ {segment : Bytes}, digest? segment = none →
+        ∀ name, Hex 64 name → ascii name ≠ segment := fun none_ name hex same => by
+      rw [digest_iff.mpr ⟨same, hex⟩] at none_
+      cases none_
+    rcases fine.names rfl with ⟨first, is⟩ | ⟨first, second, is⟩
+    · cases one : digest? first with
+      | none => exact ⟨_, .noBundle rfl (is ▸ .head _) (never one)⟩
+      | some archive =>
+        obtain ⟨same, hex⟩ := digest_iff.mp one
+        exact ⟨_, .archive rfl (is.trans (by rw [same])) hex⟩
+    · cases one : digest? first with
+      | none => exact ⟨_, .noBundle rfl (is ▸ .head _) (never one)⟩
+      | some archive =>
+        obtain ⟨same, hex⟩ := digest_iff.mp one
+        cases other : digest? second with
+        | none => exact ⟨_, .noBundle rfl (is ▸ .tail _ (.head _)) (never other)⟩
+        | some piece =>
+          obtain ⟨same_, hex_⟩ := digest_iff.mp other
+          exact ⟨_, .piece rfl (is.trans (by rw [same, same_])) hex hex_⟩
 
 theorem step_iff (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteArray}
     {wire : Fvapi.Wire.Request} {now : Nat} {step : Step} (fine : Fine request)
@@ -282,13 +346,15 @@ theorem invalid_iff (error : Value) :
       | null | bool _ | int _ | arr _ | obj _ =>
         rw [is] at same; exact absurd (show "" = "invalid" from same) (by decide)
 
-theorem conclude_iff (route : Route) (cursor : Bool) (outcome : Outcome) (made : Nat × Value) :
+theorem conclude_iff (route : Route) (cursor : Bool) {outcome : Outcome} (made : Nat × Value)
+    (other : ∀ bytes, outcome ≠ .object bytes) :
     Concludes route (cursor = true) outcome made ↔ conclude route cursor outcome = made := by
   constructor
   · intro concludes
     cases concludes with
     | told => rfl
-    | nothing => rfl
+    | nothing own => rw [conclude, ite_eq_right own]
+    | noBundle own => rw [conclude, ite_eq_left own]
     | unsure => rfl
     | passing own =>
       have own := (passing_iff _).mp own
@@ -306,7 +372,13 @@ theorem conclude_iff (route : Route) (cursor : Bool) (outcome : Outcome) (made :
   · rintro rfl
     cases outcome with
     | told status value => exact .told
-    | nothing => exact .nothing
+    | object bytes => exact (other bytes rfl).elim
+    | nothing =>
+      by_cases own : route = .bundle
+      · rw [conclude, ite_eq_left own]
+        exact .noBundle own
+      · rw [conclude, ite_eq_right own]
+        exact .nothing own
     | failed error unsure =>
       cases unsure with
       | true => exact .unsure

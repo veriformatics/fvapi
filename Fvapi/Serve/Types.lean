@@ -64,6 +64,8 @@ def routes : List (String × List (Option String) × Route) := [
   ("GET", [some "v1", some "me"], .me),
   ("GET", [some "v1", some "catalog"], .catalog),
   ("GET", [some "v1", some "entries", none], .entry),
+  ("GET", [some "v1", some "bundles", none], .bundle),
+  ("GET", [some "v1", some "bundles", none, some "pieces", none], .bundle),
   ("POST", [some "v1", some "lookup"], .lookup),
   ("GET", [some "v1", some "lookup", some "matches"], .matches)]
 
@@ -89,6 +91,7 @@ def explained : Failure → String
   | .unsupportedDigest => "this service does not know the digest's tag"
   | .busy => "there is no room for it now"
   | .missingEntry => "there is no such entry"
+  | .missingBundle => "there is no such bundle or piece of one"
   | _ => "the service failed"
 
 /-- A failure as the route's own error. -/
@@ -117,6 +120,8 @@ structure Need where
   body : Bool
   /-- It reads collections or entries. -/
   reads : Bool
+  /-- Its reply is a file. -/
+  transfer : Bool
   deriving DecidableEq
 
 inductive Operation where
@@ -125,11 +130,15 @@ inductive Operation where
   | entry (id : String) (revision : Option Nat)
   | lookup (ask : Fvapi.Lookup.Ask)
   | matches (caller cursor : String) (limit : Nat)
+  /-- An archive by its name, or the piece of this name that its manifest speaks of. -/
+  | bundle (archive : String) (piece : Option String)
 
 /-- What became of an operation. -/
 inductive Outcome where
   /-- The reply of its route. -/
   | told (status : Nat) (body : Value)
+  /-- The bytes that a name stands for. -/
+  | object (bytes : ByteArray)
   /-- There is nothing of that name. -/
   | nothing
   /-- `unsure`: it may be on record all the same. -/
@@ -141,7 +150,7 @@ inductive Step where
   | ask (operation : Operation)
 
 def needOf (route : Route) (length : Nat) : Need :=
-  ⟨65536 < length, route ∈ [.catalog, .entry, .lookup, .matches]⟩
+  ⟨65536 < length, route ∈ [.catalog, .entry, .lookup, .matches], route = .bundle⟩
 
 structure World (m : Type → Type) where
   /-- The file of the state, read anew. -/

@@ -334,6 +334,28 @@ probe code-blind plant_code_blind "FAIL cli/control-plain" blind_code
 plant_code_unlisted() { sed -i '/^cli\/control-plain\t/d' TestsU5/code_cases.tsv; }
 probe code-unlisted plant_code_unlisted "code_cases.tsv inventory drift" blind_code
 
+# bundle: device numbers as GNU tar writes them for devices; a member of the entry that nobody compares; an export taken
+# by its pieces alone; a name given over an empty directory; every way walked from its top; a bar that nothing keeps.
+bundle_check() {
+    lake build fvapi-bundle-probe >/dev/null 2>&1 &&
+        python3 -I tests/bundle/bundle_check.py .lake/build/bin/fvapi-bundle-probe --count 12
+}
+plant_bundle_devices() {
+    sed -i 's/ascii "00" ++ zeros 247/ascii "00" ++ zeros 64 ++ field (ascii "0000000") 8 ++ field (ascii "0000000") 8 ++ zeros 167/' \
+        Fvapi/Bundle/Archive.lean
+}
+probe bundle-devices plant_bundle_devices "GNU tar writes other bytes: 0" bundle_check
+plant_bundle_member() { sed -i 's/^  Manifest\.entryFields\.all /  (Manifest.entryFields.filter (·.1 != "claim")).all /' Fvapi/Bundle/Take.lean; }
+probe bundle-member plant_bundle_member "entry against" bundle_check
+plant_bundle_sum() { sed -i 's/ && hash whole == each\.sha256$//' Fvapi/Bundle/Take.lean; }
+probe bundle-sum plant_bundle_sum "an export with another sum" bundle_check
+plant_bundle_over() { sed -i 's/match ← tell (\.renameNew folder temporary name) with/match ← tell (.replace folder temporary name) with/' Fvapi/Bundle/Unpack.lean; }
+probe bundle-over plant_bundle_over "a directory is at the path already" bundle_check
+plant_bundle_walk() { sed -i 's/trail\.take (shared trail way)/trail.take 0/' Fvapi/Bundle/Unpack.lean; }
+probe bundle-walk plant_bundle_walk "files + directories" bundle_check
+plant_bundle_cost() { sed -i 's/^SECONDS, BYTES = 5\.0/SECONDS, BYTES = 0.0/' tests/bundle/bundle_check.py; }
+probe bundle-cost plant_bundle_cost "above 0.0 s" bundle_check
+
 # serve: a place that nobody gives back; a send past the end of its bytes; a key file that is read
 # once; a body in chunks that is taken for none.
 serve_loops() {
@@ -382,6 +404,15 @@ plant_u7_red() { sed -i 's/("caller_id", \.str founder\.caller)/("caller_id", .s
 probe tests-u7-red plant_u7_red "FAIL access.fields" blind_service
 plant_u7_unlisted() { sed -i '/^access\.fields\t/d' TestsU7/cases.tsv; }
 probe tests-u7-unlisted plant_u7_unlisted "cases.tsv" blind_service
+# tests-u8: one file more than an archive may have, and a case that the inventory does not list.
+blind_bundles() {
+    lake build fvapi fvapi-bundle-probe >/dev/null 2>&1 &&
+        python3 -I -B TestsU8/suite.py .lake/build/bin/fvapi-bundle-probe .lake/build/bin/fvapi --case '^a1\.files-4096-4097-pack$'
+}
+plant_u8_red() { sed -i 's/^def most : Nat := 4096$/def most : Nat := 4097/' Fvapi/Bundle/Archive.lean; }
+probe tests-u8-red plant_u8_red "FAIL a1.files-4096-4097-pack" blind_bundles
+plant_u8_unlisted() { sed -i '/^a1\.files-4096-4097-pack\t/d' TestsU8/cases.tsv; }
+probe tests-u8-unlisted plant_u8_unlisted "cases.tsv" blind_bundles
 accepted() { lake build fvapi >/dev/null 2>&1 && bash tests/acceptance/run.sh --units U7 .lake/build/bin/fvapi; }
 plant_accepted_red() { sed -i 's/lean4:v4\.35\.0/lean4:v4.35.1/' Fvapi/Version.lean; }
 probe acceptance-red plant_accepted_red "FAIL IF01" accepted
@@ -639,6 +670,12 @@ probe fuzz-code-listing plant_fuzz_code "code-listing: a record read back as ano
 plant_fuzz_http() { sed -i 's/emptyLine held (scanned - 3)/emptyLine held scanned/' Fvapi/Http/Machine.lean; }
 probe fuzz-http-machine plant_fuzz_http "http-machine: another story where the stream is cut" \
     fuzz_target http-machine
+# What fills up a file's last block is not looked at.
+plant_fuzz_bundle() {
+    sed -i 's/else if bytes.extract stop next ≠ zeros (padding size) then .error .padding/else if false then .error .padding/' Fvapi/Bundle/Archive.lean
+}
+probe fuzz-bundle-read plant_fuzz_bundle "bundle-read: an archive that the writer does not make" \
+    fuzz_target bundle-read
 probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c

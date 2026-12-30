@@ -1,3 +1,4 @@
+import Fvapi.Bundle.Read
 import Fvapi.Hash.Sha256
 import Fvapi.Store.Discovery
 import Fvapi.Store.Engine
@@ -206,5 +207,33 @@ def SealedRoot.revision? (root : SealedRoot) (id : String) (number : Option Nat)
 def entry (engine : Engine) (id : String) (number : Option Nat) :
     IO (Except RuntimeError (Option Value)) :=
   engine.withRoot fun root _ => (SealedRoot.revision? root id number).map (described ·.payload)
+
+/-! ### Bundles (`docs/contracts/U8-bundles.md` C1) -/
+
+/-- The archive of this name, where a revision of an entry has it: no other blob is given. -/
+def SealedRoot.archive? (root : SealedRoot) (sha256 : String) : Option Store.Bytes :=
+  let has (entry : Entry) := textAt (field entry.payload "archive") "sha256" == sha256
+  if root.state.entries.any has then match root.data.observe ⟨.blob, ⟨sha256⟩⟩ with
+    | .bytes bytes => some bytes
+    | _ => none
+  else none
+
+/-- What is known of a piece before its file is touched. -/
+inductive Piece where
+  /-- There is no such archive, or none that speaks of it. -/
+  | missing
+  /-- The archive is no bundle. -/
+  | damaged
+  | found (size : Nat)
+
+/-- The piece of this name in that archive. -/
+def SealedRoot.piece (hash : Hash) (root : SealedRoot) (archive sha256 : String) : Piece :=
+  match SealedRoot.archive? root archive with
+  | none => .missing
+  | some bytes => match Bundle.read (hash · |>.hex) bytes with
+    | .error _ => .damaged
+    | .ok bundle => match Bundle.Manifest.pieceSize? bundle.manifest sha256 with
+      | none => .missing
+      | some size => .found size
 
 end Fvapi.Lookup

@@ -153,7 +153,7 @@ theorem serves_proper {input : Bytes} {moments : List Moment} {answers : List An
       cases runs with
       | refused => cases now
       | told => simp at now
-      | asked outcome means _ _ =>
+      | asked outcome means _ _ | handed outcome means _ _ =>
         simp only [List.mem_cons, Call.perform.injEq, List.not_mem_nil, or_false, reduceCtorEq,
           false_or] at now
         subst now

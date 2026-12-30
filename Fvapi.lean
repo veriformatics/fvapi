@@ -27,4 +27,7 @@ import Fvapi.Store.Handoff
 import Fvapi.Store.GraphChecks
 import Fvapi.Store.Engine
 import Fvapi.Code.Near
+import Fvapi.Bundle.Plan
+import Fvapi.Bundle.Take
+import Fvapi.Bundle.Unpack
 import Fvapi.Store.Profile

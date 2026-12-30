@@ -1,0 +1,53 @@
+id	clause	defect
+a1.files-0	A1	0-file archive accepted
+a1.files-1	A1	manifest-only 1-file archive refused
+a1.files-4096-4097-archive	A1	archive file count boundary 4096 vs 4097
+a1.files-4096-4097-pack	A1	pack file count boundary 4096 vs 4097
+a1.manifest-position	A1	manifest.json missing, moved, cased, or duplicated
+a1.path-lengths	A1	path length bounds 0, 1, 100, 101 flat and nested
+a1.size-bounds-archive	A1	archive 16 MiB cap to the exact byte
+a1.size-bounds-pack	A1	pack 16 MiB cap to the exact byte
+a1.block-edges	A1/A2	file sizes 0, 1, 511, 512, 513, 1023, 1024, 1025
+a1.slashes-segments	A1	slashes and segment start/end rules
+a1.char-ranges	A1	every allowed character class at both ends and neighbours
+a1.windows-devices	A1	all 24 Windows device names bare, ext, caps, dir + neighbours
+a1.case-and-prefix	A1	case collisions (file, dir, file-vs-dir), prefix, duplicate
+a1.order-byte-vs-locale	A1	strict byte order vs locale/case order
+a2.gnu-tar	A2/A3	exact byte equality with GNU tar A2 options
+a2.every-header-byte	A2/A3	every header offset 0..511 spoiled one byte at a time
+a2.octal-forgiven	A2/A3	spaces, missing NUL, base-256, negative, wrong/signed checksum
+a2.types-and-fields	A2/A3	type NUL, links, dirs, GNU/pax/sparse, uid/gid/mtime/mode/dev/prefix
+a2.framing-padding-ends	A2/A3	empty, 0/1/3/4 zero blocks, 10240 pad, trailing, nonzero fill, EOF
+b1.baseline	B1	minimal and full valid manifests
+b1.noncanonical-ws-order	B1/J4	whitespace, BOM, invalid UTF-8, key order at every depth
+b1.escapes-and-ints	B1/J2/J4	non-canonical escapes, DEL, surrogates, integer spellings
+b1.duplicate-keys	B1/J3	duplicate keys (literal and escaped alias) at every depth
+b1.missing-members	B1	every required member missing at every depth
+b1.wrong-types-nulls	B1	wrong type for every member and null for every optional
+b1.unknown-members	B1	unknown member at every depth plus EntryRevision-only fields
+b1.scalar-bounds	B1	both sides of every scalar grammar and length bound
+b1.array-bounds	B1	both sides of every array cardinality bound
+b1.piece-counts-lookup	B1	piece counts at 1, 4MiB, 4MiB+1, 8MiB, 8MiB+1 and piece lookup
+b1.ordering-rules	B1	targets, axioms, exports, pieces, third_party order/dup/unused/skip
+b1.max-manifest-size	B1	exact 4,194,304-byte manifest accepted, 4,194,305 refused
+b2.bundle-checks	B2	more/less/wrong bytes/size/path/order and packed/unpacked bytes
+d1.object-bounds	D1	archive 1..16MiB and piece 1..4MiB size, hash and case bounds
+d1.export	D1	1/2/3-piece export assembly, order, whole-hash and place checks
+d1.export-pieces-strict	D1	right bytes cut elsewhere, equal-size pieces swapped, piece given twice
+d2.unpack-clean	D2	nested, empty, binary, 100B paths, modes 0600/0700, tar -xf match
+d2.unpack-refusals	D2	existing file/dir/links, missing/ro parent, bad archive, clean parent
+d2.unpack-over-a1-bounds	A1/D2	unpack over A1 bounds (4097 files, >16MiB, device, case) makes nothing
+d3.hit	D3	lookup hit agreement, additive tolerance and every nearest neighbour
+d3.entry	D3	entry revision agreement on all 12 E members + sizes + optionals
+d3.entry-nested-additive	D3/api	response ignores unknown additive members inside subject/target/checker/code
+d3.bundle-other-archive	D3	well-formed bundle of another archive with equal sizes fails hit and entry
+d3.entry-twelve-members	D3	each of E's 12 members varied alone to another valid value; checker/code absent on one side
+d3.wire-invalid	D3	non-JSON and W-refused answers return false for hit and entry
+c.archive-and-piece-routes	C1/C2/C4	both routes exact bytes, content-type, revisions, Range, shared piece
+c.auth-query-routing	C1/C2	key/no-key/bad-key, queries, body mode, non-GET, route shapes
+c.unknown-captures	C1	bad hex, store non-archive blobs, other entry piece, orphan piece, archive-as-piece
+c.damaged-pieces	C2/C8	missing, cut, empty, longer, digest, dir, link, fifo, unreadable -> 500 + damaged
+c.damaged-shard-link	C2/C8	pieces/XX shard symlink not followed -> 500 + damaged(piece, kind)
+c.damaged-archive-form	C1/C2/C8	offered non-bundle archive: route 1 ok, route 2 -> 500 + damaged(archive, form)
+c.room-transfers	C2/C3/C7	8 transfers + 9th 503, departed readers, full drain, second wave
+c.beside-stuck-readers	C3/C7	both bundle routes succeed beside 8 and 16 stuck collection readers

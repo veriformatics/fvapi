@@ -115,6 +115,18 @@ def Catalogs : Prop :=
         Meant (toState root.state) id number entry) ∧
     ∀ payload, Fvapi.Lookup.described payload = entryText payload
 
+/-- Which bytes there are to give. An archive: exactly where a revision of an entry has one of that
+name, + then the store's own bytes of this SHA-256, as many as the entry says; no other blob. A
+piece: what such an archive says of it. -/
+def Gives : Prop :=
+  ∀ (hash : Fvapi.Store.Hash) (dir : Fvapi.Sys.Files.RootPath) (limits : Fvapi.Store.Limits)
+      (engine : String) (root : SealedRoot), Ground hash dir limits engine → Shown hash dir root →
+    (∀ sha256, ArchiveKnown (fun bytes => (hash bytes).hex) (Convert.world root.data.world)
+      (toState root.state).entries sha256 (Fvapi.Lookup.SealedRoot.archive? root sha256)) ∧
+    ∀ archive sha256, PieceKnown (fun bytes => (hash bytes).hex)
+      (Fvapi.Lookup.SealedRoot.archive? root archive) sha256
+      (Fvapi.Lookup.SealedRoot.piece hash root archive sha256)
+
 /-- A reply of the two match routes takes no more than 262,144 bytes, its cursors included, so its
 lists are cut at their number of entries alone: an answer shows the first ones (`Tells`), each page
 behind it as many as are asked for. A reply of the catalog takes no more than 1,048,576 bytes, or

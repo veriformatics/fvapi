@@ -136,8 +136,10 @@ theorem judge_iff {head : Head} {length : Nat} {verdict : Verdict} {calls : List
 /-! ## What is let in -/
 
 theorem listed {row : String × List (Option String) × Route} (inside : row ∈ routes) :
-    row.2.2 ∈ [.health, .me, .catalog, .entry, .lookup, .matches] ∧
-      (row.2.2 = .entry → row.2.1 = [some "v1", some "entries", none]) := by
+    row.2.2 ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle] ∧
+      (row.2.2 = .entry → row.2.1 = [some "v1", some "entries", none]) ∧
+      (row.2.2 = .bundle → row.2.1 = [some "v1", some "bundles", none] ∨
+        row.2.1 = [some "v1", some "bundles", none, some "pieces", none]) := by
   revert row
   decide
 
@@ -153,8 +155,8 @@ theorem admitted_fine {head : Head} {length : Nat} {request : Admitted} {calls :
     cases finds with
     | @found before after row captures all fits earlier =>
       have inside : row ∈ routes := by rw [all]; simp
-      obtain ⟨own, entry⟩ := listed inside
-      refine ⟨own, fun other => ?_, fun is => ?_⟩
+      obtain ⟨own, entry, bundle⟩ := listed inside
+      refine ⟨own, fun other => ?_, fun is => ?_, fun is => ?_⟩
       · cases enters with
         | founder _ _ => exact ⟨_, rfl⟩
         | health get path =>
@@ -175,8 +177,40 @@ theorem admitted_fine {head : Head} {length : Nat} {request : Admitted} {calls :
         | word fits => cases fits with
           | word fits => cases fits with
             | capture _ fits => cases fits; exact ⟨_, rfl⟩
+      · obtain ⟨_, segments, fits, _⟩ := fits
+        rcases bundle is with row_ | row_
+        · rw [row_] at fits
+          cases fits with
+          | word fits => cases fits with
+            | word fits => cases fits with
+              | capture _ fits => cases fits; exact .inl ⟨_, rfl⟩
+        · rw [row_] at fits
+          cases fits with
+          | word fits => cases fits with
+            | word fits => cases fits with
+              | capture _ fits => cases fits with
+                | word fits => cases fits with
+                  | capture _ fits => cases fits; exact .inr ⟨_, _, rfl⟩
 
 /-! ## The reply -/
+
+/-- What goes out behind an operation. -/
+def madeOf (hash : Fvapi.Store.Hash) (request : Admitted) (cursor : Bool) : Outcome → Told
+  | .object bytes => hand hash request bytes
+  | outcome => send request.route (conclude request.route cursor outcome)
+
+theorem made_other {request : Admitted} {cursor : Bool} {outcome : Outcome}
+    (other : ∀ bytes, outcome ≠ .object bytes) :
+    madeOf hash request cursor outcome =
+      send request.route (conclude request.route cursor outcome) := by
+  cases outcome with
+  | object bytes => exact (other bytes rfl).elim
+  | told _ _ | nothing | failed _ _ => rfl
+
+theorem concludes_other {route : Route} {cursor : Prop} {outcome : Outcome} {made : Nat × Value}
+    (concludes : Concludes route cursor outcome made) : ∀ bytes, outcome ≠ .object bytes := by
+  rintro bytes rfl
+  cases concludes
 
 theorem run_run (request : Admitted) (body : ByteArray) :
     (Fvapi.Serve.run hash (scripted script) request body).run [] =
@@ -184,16 +218,21 @@ theorem run_run (request : Admitted) (body : ByteArray) :
       | .error failure => (send request.route (refusal request.route failure), [])
       | .ok wire => match stepOf hash request wire body script.clock with
         | .tell status value => (send request.route (status, value), [.clock])
-        | .ask operation => (send request.route (conclude request.route
-            (wire.query.get? "cursor").isSome script.outcome), [.clock, .perform operation]) := by
+        | .ask operation => (madeOf hash request (wire.query.get? "cursor").isSome script.outcome,
+            [.clock, .perform operation]) := by
   unfold Fvapi.Serve.run
   cases decideRequest request.route request.query body with
   | error failure => rfl
   | ok wire =>
     dsimp only
-    cases step : stepOf hash request wire body script.clock <;>
+    cases step : stepOf hash request wire body script.clock with
+    | tell status value =>
       simp [scripted, StateT.run, bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, StateT.pure, step]
+    | ask operation =>
+      cases outcome : script.outcome <;>
+        simp [scripted, StateT.run, bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
+          StateT.modifyGet, pure, StateT.pure, step, outcome, madeOf]
 
 theorem runs_run {request : Admitted} {body : ByteArray} {told : Told} {calls : List Call}
     (fine : Fine request) (runs : Runs hash script request body told calls) :
@@ -215,7 +254,14 @@ theorem runs_run {request : Admitted} {body : ByteArray} {told : Told} {calls : 
     dsimp only
     rw [means_step hash fine means]
     dsimp only
-    rw [(conclude_iff ..).mp concludes, (send_iff ..).mp sends]
+    rw [made_other (concludes_other concludes),
+      (conclude_iff _ _ _ (concludes_other concludes)).mp concludes, (send_iff ..).mp sends]
+  | handed outcome means is hands =>
+    rw [Wire.request_complete outcome]
+    dsimp only
+    rw [means_step hash fine means]
+    dsimp only
+    rw [is, madeOf, (hand_iff ..).mp hands]
 
 theorem runs_there {request : Admitted} (body : ByteArray) (fine : Fine request) :
     ∃ told calls, Runs hash script request body told calls := by
@@ -230,7 +276,15 @@ theorem runs_there {request : Admitted} (body : ByteArray) (fine : Fine request)
     cases step with
     | tell status value => exact ⟨_, _, .told outcome means ((send_iff ..).mpr rfl)⟩
     | ask operation =>
-      exact ⟨_, _, .asked outcome means ((conclude_iff ..).mpr rfl) ((send_iff ..).mpr rfl)⟩
+      cases is : script.outcome with
+      | object bytes => exact ⟨_, _, .handed outcome means is ((hand_iff ..).mpr rfl)⟩
+      | told _ _ | nothing | failed _ _ =>
+        have other : ∀ bytes, script.outcome ≠ .object bytes := by
+          intro bytes same
+          rw [same] at is
+          cases is
+        exact ⟨_, _, .asked outcome means ((conclude_iff _ _ _ other).mpr rfl)
+          ((send_iff ..).mpr rfl)⟩
 
 theorem run_iff {request : Admitted} {body : ByteArray} {told : Told} {calls : List Call}
     (fine : Fine request) :

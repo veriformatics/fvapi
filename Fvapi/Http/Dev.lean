@@ -49,7 +49,7 @@ private def next (turn : Turn) (source : IO.FS.Stream) (command : List String) :
   | ["reply", status, last, count] => do
     let (some status, some count) := (status.toNat?, count.toNat?) | return none
     return (← exactly source count).map fun body =>
-      turn.answered (.reply ⟨status, body, last == "last"⟩)
+      turn.answered (.reply { status, body, last := last == "last" })
   | _ => return none
 
 partial def run : IO UInt32 := do

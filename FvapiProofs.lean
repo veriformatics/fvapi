@@ -255,3 +255,9 @@ import FvapiProof.StoreNative.CrashEnds
 import FvapiProof.StoreNative.ServeClaims
 import FvapiProof.StoreNative.ReadClaims
 import FvapiProof.Lookup
+import FvapiProof.Lookup.Gives
+import FvapiProof.Bundle.Claims
+import FvapiProof.Bundle.Manifest
+import FvapiProof.Bundle.Plan
+import FvapiProof.Bundle.Take
+import FvapiProof.Bundle.Witness

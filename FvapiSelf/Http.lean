@@ -26,13 +26,14 @@ def Follows : Prop :=
       ∀ told' want, Story input answers told' want → told' = told ∧ want = turn.want
 
 /-- Who reads what is said by the grammar finds the reply that was given, no other: its status, its
-body (none to a `HEAD`), whether the connection ends, + every byte behind it. The word for a peer
-that waits is a reply of its own. -/
+body (none to a `HEAD`), what the body is, whether the connection ends, + every byte behind it. The
+word for a peer that waits is a reply of its own. -/
 def Replies : Prop :=
   (∀ method reply close, (replyText method reply close).data.toList = said method reply close) ∧
   (∀ method reply (close : Bool) rest, 200 ≤ reply.status → reply.status < 1000 →
     reply.status ≠ 204 → reply.status ≠ 304 →
     ∃ fields, (Names (valuesOf fields "connection") "close" ↔ close) ∧
+      valuesOf fields "content-type" = [mediaType reply.kind] ∧
       ∀ status heard body behind,
         Hears (method = ascii "HEAD") (said method reply close ++ rest) status heard body behind ↔
           status = reply.status ∧ heard = fields ∧

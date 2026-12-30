@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The defects that contract U7 F names, planted in the service itself, on vflab from the repo root: each = exact replacements (anchor
 # count 1); then every check named beside it must end red: `blind:REGEX` = cases of TestsU7 (their clean pass comes first), `loops` =
-# tests/serve/Loops.lean, `live:CASE` = tests/serve/live.py, `proof` = the claims of domains Http + Serve still build = not seen. The files are restored. rc 0 = every
+# tests/serve/Loops.lean, `live:CASE` = tests/serve/live.py, `transfers` = tests/serve/transfers.py, `proof` = the claims of domains Http + Serve still build = not seen. The files are restored. rc 0 = every
 # plant was seen by each of its checks. The gate's probes hold the rest of the list: a cut-dependent reader (fuzz-http-machine), a key
 # file cached (serve-cached), a place never given back (serve-loops), an overrun of the shim (serve-net, fuzz-net).
 #   plants.sh [PLANT ...]
@@ -25,6 +25,7 @@ seen() {
   case $1 in
   blind:*) python3 -I -B TestsU7/suite.py "$2" --case "${1#blind:}" --slow ;;
   live:*) python3 -I tests/serve/live.py "$2" "${1#live:}" ;;
+  transfers) python3 -I tests/serve/transfers.py "$2" .tools/bin/caddy ;;
   loops) timeout 120 "$3" ;;
   proof) lake build FvapiProof.Http.Claims FvapiProof.Serve.Claims ;;
   esac
@@ -84,9 +85,9 @@ plant kept-body 'blind:^routes\.early$ proof' "$MA" \
   '    ⟨held.extract frame.length held.size, .running head frame, say,' \
   '    ⟨held.extract (frame.length - 1) held.size, .running head frame, say,'
 plant echo 'blind:^http\.minimal$ proof' "$MA" \
-  '  else (lead false reply.status reply.body.size close).toByteArray ++ reply.body' \
+  '  else (lead false reply.kind reply.status reply.body.size close).toByteArray ++ reply.body' \
   '  else (ascii "HTTP/1.1 200 " ++ method ++
-    (lead false reply.status reply.body.size close).drop 15).toByteArray ++ reply.body'
+    (lead false reply.kind reply.status reply.body.size close).drop 15).toByteArray ++ reply.body'
 plant wrong-me 'blind:^access\.fields$ proof' "$CO" \
   '.tell 200 (.obj [("caller_id", .str founder.caller)])' '.tell 200 (.obj [("caller_id", .str founder.store)])'
 plant unchecked proof "$CO" \
@@ -114,6 +115,16 @@ plant kept-file 'blind:^life\.broken$' "$LI" \
 plant slow-body loops "$LN" \
   '            if waited = kind phase then pure deadline' \
   '            if waited = kind phase ∧ waited ≠ 2 then pure deadline'
+plant any-blob transfers "$LK" \
+  '  if root.state.entries.any has then match' '  if root.state.entries.any has || true then match'
+plant any-piece transfers "$LK" \
+  '      | none => .missing
+      | some size => .found size' '      | none => .found 700
+      | some size => .found size'
+plant unhashed 'transfers proof' "$CO" \
+  'request.captures.getLast? = some (ascii (hash bytes).hex) then' '(hash bytes).hex.length = 64 then'
+plant kept-transfer 'transfers loops' "$HO" \
+  '    rooms.transfers - need.transfer.toNat⟩' '    rooms.transfers⟩'
 plant leaking keep "$HO" \
   '/-- The places go back, the record of the request goes out. -/' \
   'initialize kept : IO.Ref ByteArray ← IO.mkRef .empty

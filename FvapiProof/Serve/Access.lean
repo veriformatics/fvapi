@@ -47,6 +47,31 @@ theorem chars_ascii {text : String} (small : ∀ c ∈ text.toList, c.toNat < 25
   change Char.ofNat (c.toNat.toUInt8).toNat = c
   rw [UInt8.toNat_ofNat_of_lt' (small c h), Char.ofNat_toNat]
 
+private theorem encode_small : ∀ value : Fin 128,
+    String.utf8EncodeChar (Char.ofNat value.val) = [value.val.toUInt8] := by
+  decide
+
+/-- Hex digits are one byte each. -/
+theorem hex_utf8 {n : Nat} {text : String} (hex : Hex n text) :
+    text.toUTF8.data.toList = ascii text := by
+  have each : ∀ c ∈ text.toList, String.utf8EncodeChar c = [c.toNat.toUInt8] := fun c h => by
+    have bounds := hex_bounds (List.all_eq_true.mp hex.2 c h)
+    have one := encode_small ⟨c.toNat, by omega⟩
+    simpa only [Char.ofNat_toNat] using one
+  have all : ∀ chars : List Char, (∀ c ∈ chars, String.utf8EncodeChar c = [c.toNat.toUInt8]) →
+      chars.flatMap String.utf8EncodeChar = chars.map fun c => c.toNat.toUInt8 := by
+    intro chars
+    induction chars with
+    | nil => exact fun _ => rfl
+    | cons c rest ih =>
+      intro each
+      rw [List.flatMap_cons, List.map_cons, each c List.mem_cons_self,
+        ih fun d h => each d (List.mem_cons_of_mem _ h)]
+      rfl
+  change text.toByteArray.data.toList = _
+  rw [← String.utf8Encode_toList, List.utf8Encode, List.toList_data_toByteArray, all _ each]
+  rfl
+
 /-! ## The key -/
 
 theorem key_chars {key : Key} (fine : key.Fine) : charsOf key.text =

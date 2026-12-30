@@ -25,8 +25,8 @@ structure Turn where
   deriving DecidableEq
 
 def replyText (method : Bytes) (reply : Reply) (close : Bool) : ByteArray :=
-  if method = ascii "HEAD" then (lead true reply.status 0 close).toByteArray
-  else (lead false reply.status reply.body.size close).toByteArray ++ reply.body
+  if method = ascii "HEAD" then (lead true reply.kind reply.status 0 close).toByteArray
+  else (lead false reply.kind reply.status reply.body.size close).toByteArray ++ reply.body
 
 def ending (say : ByteArray) : Turn := ⟨ByteArray.empty, .over, say, .close⟩
 

@@ -71,11 +71,23 @@ structure Frame where
 
 /-! ## What is said -/
 
+/-- What a body is: the text of a JSON value | bytes under their name. -/
+inductive Kind
+  | json
+  | octets
+  deriving DecidableEq, Repr
+
+/-- Its media type. -/
+def Kind.text : Kind → String
+  | .json => "application/json"
+  | .octets => "application/octet-stream"
+
 /-- `last`: the service takes no other request on this connection. -/
 structure Reply where
   status : Nat
   body : ByteArray
   last : Bool := false
+  kind : Kind := .json
   deriving DecidableEq
 
 /-- RFC 9110 § 15. -/
@@ -87,9 +99,9 @@ def reason : Nat → String
 def headLine (text : String) : Bytes := ascii text ++ crlf
 
 /-- A reply's text up to its body: `HEAD` gets no more. -/
-def lead (toHead : Bool) (status length : Nat) (close : Bool) : Bytes :=
+def lead (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) : Bytes :=
   headLine ("HTTP/1.1 " ++ toString status ++ " " ++ reason status) ++
-  headLine "content-type: application/json" ++
+  headLine ("content-type: " ++ kind.text) ++
   (if toHead then [] else headLine ("content-length: " ++ toString length)) ++
   headLine "cache-control: no-store" ++
   (if status = 401 then headLine "www-authenticate: Bearer realm=\"fvapi\"" else []) ++
@@ -100,13 +112,17 @@ def lead (toHead : Bool) (status length : Nat) (close : Bool) : Bytes :=
 def goOn : Bytes := headLine "HTTP/1.1 100 Continue" ++ crlf
 
 /-- To what is no message. -/
-def malformed : Reply :=
-  ⟨400, "{\"detail\":\"these bytes are no request of HTTP/1.1 as this service reads it\",\
-    \"error\":\"malformed\"}".toUTF8, true⟩
+def malformed : Reply where
+  status := 400
+  body := "{\"detail\":\"these bytes are no request of HTTP/1.1 as this service reads it\",\
+    \"error\":\"malformed\"}".toUTF8
+  last := true
 
 /-- To a head without an end. -/
-def tooLarge : Reply :=
-  ⟨413, "{\"detail\":\"the head has more than 16384 bytes\",\"error\":\"too_large\"}".toUTF8, true⟩
+def tooLarge : Reply where
+  status := 413
+  body := "{\"detail\":\"the head has more than 16384 bytes\",\"error\":\"too_large\"}".toUTF8
+  last := true
 
 /-! ## What passes between the machine + the service -/
 

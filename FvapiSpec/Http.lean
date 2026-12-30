@@ -80,10 +80,15 @@ inductive Hears (toHead : Prop) : Bytes → Nat → List Field → Bytes → Byt
 
 /-! ## The story of a connection -/
 
+/-- What a body is, as the field `content-type` says it. -/
+def mediaType : Kind → Bytes
+  | .json => ascii "application/json"
+  | .octets => ascii "application/octet-stream"
+
 /-- The text of a reply to a request of this method. -/
 def said (method : Bytes) (reply : Reply) (close : Bool) : Bytes :=
-  if method = ascii "HEAD" then lead true reply.status 0 close
-  else lead false reply.status reply.body.size close ++ reply.body.data.toList
+  if method = ascii "HEAD" then lead true reply.kind reply.status 0 close
+  else lead false reply.kind reply.status reply.body.size close ++ reply.body.data.toList
 
 /-- Behind the verdict that lets a body in. -/
 def letsIn (frame : Frame) : Bytes := if frame.expects ∧ frame.length ≠ 0 then goOn else []

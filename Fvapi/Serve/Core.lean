@@ -98,6 +98,11 @@ def named? : List Bytes → Option String
     if ScalarAccepts .ident (.str id) then some id else none
   | _ => none
 
+/-- A capture that can be the name of bytes: a SHA-256 in small hex digits. -/
+def digest? (segment : Bytes) : Option String := do
+  let name ← String.fromUTF8? segment.toByteArray
+  if Hex 64 name then some name else none
+
 def stepOf (hash : Store.Hash) (request : Admitted) (wire : Wire.Request) (body : ByteArray)
     (now : Nat) : Step :=
   let limit := (numberOf? wire.query "limit").getD 100
@@ -109,6 +114,10 @@ def stepOf (hash : Store.Hash) (request : Admitted) (wire : Wire.Request) (body 
   | .entry, some _, _ => match named? request.captures with
     | some id => .ask (.entry id (numberOf? wire.query "revision"))
     | none => let (status, value) := refusal .entry .missingEntry; .tell status value
+  | .bundle, some _, _ => match request.captures.map digest? with
+    | [some archive] => .ask (.bundle archive none)
+    | [some archive, some piece] => .ask (.bundle archive (some piece))
+    | _ => let (status, value) := refusal .bundle .missingBundle; .tell status value
   | .lookup, some founder, .json keys =>
     .ask (.lookup (askOf hash founder request.query body keys limit now))
   | .matches, some founder, _ => .ask (.matches founder.caller (cursor.getD "") limit)
@@ -122,7 +131,8 @@ def passing : List String := ["busy", "closed", "unavailable", "entropy_unavaila
 /-- `cursor`: the request brought one. -/
 def conclude (route : Route) (cursor : Bool) : Outcome → Nat × Value
   | .told status value => (status, value)
-  | .nothing => refusal route .missingEntry
+  | .object _ => refusal route .internal
+  | .nothing => refusal route (if route = .bundle then .missingBundle else .missingEntry)
   | .failed error unsure =>
     let tag := (textOf? error "tag").getD ""
     if unsure then refusal route .internal "the service failed; the operation may be on record"
@@ -144,6 +154,12 @@ def conforms (route : Route) (status : Nat) (value : Value) : Bool :=
 def send (route : Route) (made : Nat × Value) : Told :=
   if conforms route made.1 made.2 then
     ⟨{ status := made.1, body := print made.2 }, (textOf? made.2 "error").getD "ok", true⟩
+  else { reply := broken, code := "internal", sound := false }
+
+/-- The bytes that a name stands for: any others are a finding. The name = the last capture. -/
+def hand (hash : Store.Hash) (request : Admitted) (bytes : ByteArray) : Told :=
+  if request.route = .bundle ∧ request.captures.getLast? = some (ascii (hash bytes).hex) then
+    { reply := { status := 200, body := bytes, kind := .octets }, code := "ok" }
   else { reply := broken, code := "internal", sound := false }
 
 /-! ## A request, in the order of C2 -/
@@ -184,7 +200,9 @@ def run (hash : Store.Hash) (world : World m) (request : Admitted) (body : ByteA
     | .tell status value => return send request.route (status, value)
     | .ask operation =>
       let cursor := (wire.query.get? "cursor").isSome
-      return send request.route (conclude request.route cursor (← world.perform operation))
+      match ← world.perform operation with
+      | .object bytes => return hand hash request bytes
+      | outcome => return send request.route (conclude request.route cursor outcome)
 
 end
 

@@ -47,6 +47,7 @@ theorem carries : FvapiSelf.Serve.Carries := by
 
 theorem conforms : FvapiSelf.Serve.Conforms := by
   refine ⟨fun _ _ _ => (send_iff ..).symm, fun route made => ?_,
+    fun _ _ _ _ => (hand_iff ..).symm, hand_reads,
     fun route failure detail short miss kept => ?_, fun route wants => ?_⟩
   · obtain ⟨read, told⟩ := told_reads route made
     exact ⟨read, told, read_listed told⟩

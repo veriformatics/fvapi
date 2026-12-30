@@ -134,6 +134,43 @@ theorem told_reads (route : Route) (made : Nat × Value) :
     exact ((conforms_iff ..).mp good).2
   · exact (broken_reads route).2
 
+/-! ## Bytes that a name stands for -/
+
+theorem hand_iff (hash : Fvapi.Store.Hash) (request : Admitted) (bytes : ByteArray) (told : Told) :
+    Hands hash request bytes told ↔ hand hash request bytes = told := by
+  unfold hand
+  constructor
+  · intro hands
+    cases hands with
+    | own route is => rw [ite_eq_left ⟨route, List.getLast?_eq_some_iff.mpr ⟨_, is⟩⟩]
+    | finding never =>
+      refine ite_eq_right fun own => ?_
+      obtain ⟨before, is⟩ := List.getLast?_eq_some_iff.mp own.2
+      exact never own.1 before is
+  · rintro rfl
+    split
+    · rename_i own
+      obtain ⟨before, is⟩ := List.getLast?_eq_some_iff.mp own.2
+      exact .own own.1 is
+    · rename_i no
+      exact .finding fun route before is =>
+        no ⟨route, List.getLast?_eq_some_iff.mpr ⟨before, is⟩⟩
+
+/-- A client of the page reads them as they are, or the service's own failure. -/
+theorem hand_reads (hash : Fvapi.Store.Hash) (request : Admitted) (bytes : ByteArray) :
+    FvapiSpec.Wire.ResponseOutcome request.route (hand hash request bytes).reply.status
+        (hand hash request bytes).reply.body (.ok (.bytes bytes)) ∧
+      (hand hash request bytes).reply.kind = .octets ∨
+    ∃ read, FvapiSpec.Wire.ResponseOutcome request.route (hand hash request bytes).reply.status
+        (hand hash request bytes).reply.body (.ok (.json read)) ∧
+      (hand hash request bytes).reply.kind = .json ∧ (hand hash request bytes).sound = false := by
+  unfold hand
+  split
+  · rename_i own
+    exact .inl ⟨.raw own.1 rfl, rfl⟩
+  · obtain ⟨read, told⟩ := (broken_reads request.route).2
+    exact .inr ⟨read, told, rfl, rfl⟩
+
 theorem status_listed {route : Route} {status : Nat} {table : ResponseTable}
     (named : responseTable route status = some table) :
     status ∈ [200, 202, 400, 401, 404, 409, 413, 422, 500, 503] := by

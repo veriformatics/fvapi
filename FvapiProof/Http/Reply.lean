@@ -110,8 +110,9 @@ instance (text : Bytes) : Decidable (Token text) := inferInstanceAs (Decidable (
 
 instance (text : Bytes) : Decidable (Value text) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
-def toldFields (toHead : Bool) (status length : Nat) (close : Bool) : List (String × String) :=
-  [("content-type", "application/json")] ++
+def toldFields (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) :
+    List (String × String) :=
+  [("content-type", kind.text)] ++
   (if toHead then [] else [("content-length", toString length)]) ++
   [("cache-control", "no-store")] ++
   (if status = 401 then [("www-authenticate", "Bearer realm=\"fvapi\"")] else []) ++
@@ -141,8 +142,9 @@ theorem lines_told {told : List (String × String)}
     exact .more (.line ⟨ascii name, ascii value⟩ (ascii " ") [] own.1 own.2 (by decide) rfl)
       (ih fun one h => fine one (List.mem_cons_of_mem _ h))
 
-theorem told_fine (toHead : Bool) (status length : Nat) (close : Bool) :
-    ∀ one ∈ toldFields toHead status length close, Token (ascii one.1) ∧ Value (ascii one.2) := by
+theorem told_fine (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) :
+    ∀ one ∈ toldFields toHead kind status length close,
+      Token (ascii one.1) ∧ Value (ascii one.2) := by
   have digits : Value (ascii (toString length)) := by
     have all := digits_all length
     rw [List.all_eq_true] at all
@@ -170,7 +172,7 @@ theorem told_fine (toHead : Bool) (status length : Nat) (close : Bool) :
   intro one h
   simp only [toldFields, List.mem_append, List.mem_singleton] at h
   rcases h with ((((rfl | h) | rfl) | h) | h) | h
-  · exact ⟨by decide, by decide⟩
+  · cases kind <;> exact ⟨by decide, by decide⟩
   · split at h
     · simp at h
     · obtain rfl := List.mem_singleton.mp h
@@ -182,12 +184,12 @@ theorem told_fine (toHead : Bool) (status length : Nat) (close : Bool) :
       exact ⟨by decide, by decide⟩
     · simp at h
 
-theorem lead_shape (toHead : Bool) (status length : Nat) (close : Bool) :
-    lead toHead status length close =
+theorem lead_shape (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) :
+    lead toHead kind status length close =
       ascii "HTTP/1.1 " ++ ascii (toString status) ++ ascii " " ++ ascii (reason status) ++ crlf ++
-        linesOf (toldFields toHead status length close) ++ crlf := by
-  have a : headLine "content-type: application/json" =
-    headLine ("content-type" ++ ": " ++ "application/json") := rfl
+        linesOf (toldFields toHead kind status length close) ++ crlf := by
+  have a : headLine ("content-type: " ++ kind.text) =
+    headLine ("content-type" ++ ": " ++ kind.text) := rfl
   have b : headLine ("content-length: " ++ toString length) =
     headLine ("content-length" ++ ": " ++ toString length) := rfl
   have c : headLine "cache-control: no-store" =
@@ -210,18 +212,26 @@ theorem reason_words (status : Nat) : (ascii (reason status)).all valueByte := b
   unfold reason
   split <;> decide
 
-theorem told_length (status length : Nat) (close : Bool) :
-    valuesOf (fieldsOf (toldFields false status length close)) "content-length" =
+theorem told_length (kind : Kind) (status length : Nat) (close : Bool) :
+    valuesOf (fieldsOf (toldFields false kind status length close)) "content-length" =
       [ascii (toString length)] ∧
-    valuesOf (fieldsOf (toldFields false status length close)) "transfer-encoding" = [] := by
+    valuesOf (fieldsOf (toldFields false kind status length close)) "transfer-encoding" = [] := by
   unfold toldFields
   cases close <;> by_cases s : status = 401 <;> by_cases t : status = 503 <;>
     simp only [s, t, ite_true, ite_false] <;> exact ⟨rfl, rfl⟩
 
-theorem told_close (toHead : Bool) (status length : Nat) (close : Bool) :
-    Names (valuesOf (fieldsOf (toldFields toHead status length close)) "connection") "close" ↔
+/-- What the body is stands there once, in the reply's own words. -/
+theorem told_kind (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) :
+    valuesOf (fieldsOf (toldFields toHead kind status length close)) "content-type" =
+      [mediaType kind] := by
+  unfold toldFields
+  cases toHead <;> cases kind <;> cases close <;> by_cases s : status = 401 <;>
+    by_cases t : status = 503 <;> simp only [s, t, ite_true, ite_false] <;> rfl
+
+theorem told_close (toHead : Bool) (kind : Kind) (status length : Nat) (close : Bool) :
+    Names (valuesOf (fieldsOf (toldFields toHead kind status length close)) "connection") "close" ↔
       close := by
-  have is : valuesOf (fieldsOf (toldFields toHead status length close)) "connection" =
+  have is : valuesOf (fieldsOf (toldFields toHead kind status length close)) "connection" =
       if close then [ascii "close"] else [] := by
     unfold toldFields
     cases toHead <;> cases close <;> by_cases s : status = 401 <;> by_cases t : status = 503 <;>
@@ -234,12 +244,13 @@ theorem told_close (toHead : Bool) (status length : Nat) (close : Bool) :
 theorem hears_said {method : Bytes} {reply : Reply} (close : Bool) (rest : Bytes)
     (lo : 200 ≤ reply.status) (hi : reply.status < 1000) (some : reply.status ≠ 204)
     (new : reply.status ≠ 304) : Hears (method = ascii "HEAD") (said method reply close ++ rest)
-      reply.status (fieldsOf (toldFields (method = ascii "HEAD")
+      reply.status (fieldsOf (toldFields (method = ascii "HEAD") reply.kind
         reply.status (if method = ascii "HEAD" then 0 else reply.body.size) close))
       (if method = ascii "HEAD" then [] else reply.body.data.toList) rest := by
   have status := number_digits reply.status
   have three := digits_three (n := reply.status) (by omega) hi
-  have lines := fun toHead length => lines_told (told_fine toHead reply.status length close)
+  have lines := fun toHead length =>
+    lines_told (told_fine toHead reply.kind reply.status length close)
   by_cases head : method = ascii "HEAD"
   · have := Hears.hears (toHead := method = ascii "HEAD") (ascii (toString reply.status))
       (ascii (reason reply.status)) _ _ [] rest three (digits_all _) (reason_words _)
@@ -258,7 +269,7 @@ theorem hears_said {method : Bytes} {reply : Reply} (close : Bool) (rest : Bytes
         · exact absurd h some
         · exact absurd h new)
       (fun _ => by
-        have own := told_length reply.status reply.body.size close
+        have own := told_length reply.kind reply.status reply.body.size close
         refine ⟨own.2, _, own.1, digits_some _, digits_all _, ?_⟩
         rw [number_digits, Array.length_toList]
         rfl)
@@ -270,14 +281,15 @@ theorem hears_said {method : Bytes} {reply : Reply} (close : Bool) (rest : Bytes
 theorem replies {method : Bytes} {reply : Reply} {close : Bool} {rest : Bytes}
     (lo : 200 ≤ reply.status) (hi : reply.status < 1000) (some : reply.status ≠ 204)
     (new : reply.status ≠ 304) : ∃ fields, (Names (valuesOf fields "connection") "close" ↔ close) ∧
+      valuesOf fields "content-type" = [mediaType reply.kind] ∧
       ∀ status heard body behind,
         Hears (method = ascii "HEAD") (said method reply close ++ rest) status heard body behind ↔
           status = reply.status ∧ heard = fields ∧
             body = (if method = ascii "HEAD" then [] else reply.body.data.toList) ∧
             behind = rest := by
-  refine ⟨fieldsOf (toldFields (method = ascii "HEAD") reply.status
-    (if method = ascii "HEAD" then 0 else reply.body.size) close), told_close _ _ _ close,
-    fun status heard body behind => ⟨fun h => ?_, ?_⟩⟩
+  refine ⟨fieldsOf (toldFields (method = ascii "HEAD") reply.kind reply.status
+    (if method = ascii "HEAD" then 0 else reply.body.size) close), told_close _ _ _ _ close,
+    told_kind _ _ _ _ close, fun status heard body behind => ⟨fun h => ?_, ?_⟩⟩
   · exact hears_one (hears_said close rest lo hi some new) h
   · rintro ⟨rfl, rfl, rfl, rfl⟩
     exact hears_said close behind lo hi some new

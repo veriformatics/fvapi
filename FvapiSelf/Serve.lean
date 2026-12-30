@@ -68,14 +68,20 @@ def Carries : Prop :=
       ∀ ask, .perform (.lookup ask) ∈ calls → FvapiSpec.Lookup.Proper ask)
 
 /-- What is sent is what was made where a client of the page reads it, else the service's own
-failure: each is read, with one of the page's statuses. No refusal turns into that failure, but the
-two that say more than an error does; one without a key reads his own refusal on every route that
-wants one. -/
+failure: each is read, with one of the page's statuses; bytes that a name stands for are read as
+they are, or as that failure. No refusal turns into it, but the two that say more than an error
+does; one without a key reads his own refusal on every route that wants one. -/
 def Conforms : Prop :=
   (∀ route made told, send route made = told ↔ Sends route made told) ∧
   (∀ route made, ∃ read, FvapiSpec.Wire.ResponseOutcome route (send route made).reply.status
     (send route made).reply.body (.ok (.json read)) ∧
     (send route made).reply.status ∈ [200, 202, 400, 401, 404, 409, 413, 422, 500, 503]) ∧
+  (∀ hash request bytes told, hand hash request bytes = told ↔ Hands hash request bytes told) ∧
+  (∀ hash request bytes, let told := hand hash request bytes
+    FvapiSpec.Wire.ResponseOutcome request.route told.reply.status told.reply.body
+      (.ok (.bytes bytes)) ∧ told.reply.kind = .octets ∨
+    ∃ read, FvapiSpec.Wire.ResponseOutcome request.route told.reply.status told.reply.body
+      (.ok (.json read)) ∧ told.reply.kind = .json ∧ told.sound = false) ∧
   (∀ route failure (detail : String), detail.utf8ByteSize ≤ 4096 → failure ≠ .lookupMiss →
     failure ≠ .notAdmitted → (send route (refusal route failure detail)).sound = true) ∧
   ∀ route, route ≠ .health → ∃ read,

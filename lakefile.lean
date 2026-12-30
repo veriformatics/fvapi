@@ -231,6 +231,10 @@ lean_exe «fvapi-lookup-probe» where
 lean_exe «fvapi-code-near» where
   root := `tests.code.Near
 
+/-- A bundle's functions over files. -/
+lean_exe «fvapi-bundle-probe» where
+  root := `tests.bundle.Probe
+
 /-- The service's loops over a scripted system. -/
 lean_exe «fvapi-serve-loops» where
   root := `tests.serve.Loops

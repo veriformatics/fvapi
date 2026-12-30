@@ -34,9 +34,9 @@ private partial def feed (turn : Turn) (pieces : List ByteArray) (seen : Seen) :
     let back := (readHead (spelled head)).map fun (head, frame) => (head, frame.length)
     let seen := { seen with fine := seen.fine && back == some (head, length) }
     if length ≤ 1048576 then feed (turn.answered .take) pieces seen
-    else feed (turn.answered (.reply ⟨413, "{}".toUTF8, false⟩)) pieces seen
+    else feed (turn.answered (.reply { status := 413, body := "{}".toUTF8 })) pieces seen
   | .run head body =>
-    let reply : Reply := ⟨200, (toString body.size).toUTF8, false⟩
+    let reply : Reply := { status := 200, body := (toString body.size).toUTF8 }
     feed (turn.answered (.reply reply)) pieces { seen with runs := (head, body) :: seen.runs }
   | .receive phase => match pieces with
     | [] => seen

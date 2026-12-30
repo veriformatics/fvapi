@@ -1,6 +1,7 @@
 import Fvapi.Serve.Events
 import Fvapi.Serve.KeyFile
 import Fvapi.Serve.Link
+import Fvapi.Serve.Pieces
 import Fvapi.Store.Pulse
 import Fvapi.Version
 
@@ -18,17 +19,21 @@ open Fvapi.Wire hiding Bytes
 structure Rooms where
   bodies : Nat := 0
   readers : Nat := 0
+  transfers : Nat := 0
 
-def Rooms.most : Rooms := ⟨4, 16⟩
+def Rooms.most : Rooms := ⟨4, 16, 8⟩
 
 /-- All that `need` names, or none. -/
 def Rooms.take (rooms : Rooms) (need : Need) : Option Rooms :=
-  let taken : Rooms := ⟨rooms.bodies + need.body.toNat, rooms.readers + need.reads.toNat⟩
-  if taken.bodies ≤ Rooms.most.bodies ∧ taken.readers ≤ Rooms.most.readers then some taken
+  let taken : Rooms := ⟨rooms.bodies + need.body.toNat, rooms.readers + need.reads.toNat,
+    rooms.transfers + need.transfer.toNat⟩
+  if taken.bodies ≤ Rooms.most.bodies ∧ taken.readers ≤ Rooms.most.readers ∧
+      taken.transfers ≤ Rooms.most.transfers then some taken
   else none
 
 def Rooms.back (rooms : Rooms) (need : Need) : Rooms :=
-  ⟨rooms.bodies - need.body.toNat, rooms.readers - need.reads.toNat⟩
+  ⟨rooms.bodies - need.body.toNat, rooms.readers - need.reads.toNat,
+    rooms.transfers - need.transfer.toNat⟩
 
 /-! ## The house -/
 
@@ -78,6 +83,10 @@ def healthValue (catalog : Nat) : Value := .object [
   ("status", .str "ok"), ("version", .str version), ("toolchain", .str toolchain),
   ("profile", .str profile), ("catalog_revision", .int catalog)]
 
+/-- An offered object that is not what it should be, for the record of events: never its name. -/
+private def damaged (piece : Bool) (why : String) : Value := .object [("tag", .str "damaged"),
+  ("what", .str (if piece then "piece" else "archive")), ("why", .str why)]
+
 /-- `still`: the request's time is not over. -/
 def House.perform (house : House) (still : IO Bool) : Operation → IO Outcome
   | .health => return made 200 (← house.engine.withRoot fun root _ =>
@@ -95,6 +104,21 @@ def House.perform (house : House) (still : IO Bool) : Operation → IO Outcome
     | .error failure => return .failed failure.error failure.unsure
   | .matches caller cursor limit =>
     return made 200 (← Fvapi.Lookup.further house.engine caller cursor limit)
+  | .bundle archive none => do
+    match ← house.engine.withRoot fun root _ => Fvapi.Lookup.SealedRoot.archive? root archive with
+    | .ok (some bytes) => return .object bytes
+    | .ok none => return .nothing
+    | .error error => return .failed (DevRender.runtimeError error) false
+  -- The root is let go before the file is touched.
+  | .bundle archive (some piece) => do
+    match ← house.engine.withRoot fun root _ =>
+        Fvapi.Lookup.SealedRoot.piece sha256 root archive piece with
+    | .ok (.found size) => match ← Pieces.read house.state piece size with
+      | .ok bytes => return .object bytes
+      | .error why => return .failed (damaged true why) false
+    | .ok .damaged => return .failed (damaged false "form") false
+    | .ok .missing => return .nothing
+    | .error error => return .failed (DevRender.runtimeError error) false
 
 /-- From its first cursor on a request has so many ms. -/
 def patience : Nat := 60000
@@ -144,6 +168,9 @@ def House.run (house : House) (held : Held) (body : ByteArray) : IO (Held × Rep
       let route := (held.request.map (·.route)).getD .health
       let told := send route (conclude route false (.failed what true))
       pure ({ held.toCase with told := some told }, told.reply)
+  let bundle := held.request.filter (·.route = .bundle)
+  if case.told.any (!·.sound) then if let some request := bundle then
+    cause.set (some (damaged (request.captures.length = 2) "digest"))
   return ({ held with toCase := case, cause := ← cause.get }, reply)
 
 private def optional {α : Type} (name : String) (value : Option α) (as : α → Value) :
@@ -155,7 +182,10 @@ def House.settle (house : House) (held : Held) (sent : Bool) : IO Unit := do
   if let some need := held.need then house.rooms.atomically <| modify (·.back need)
   let route := optional "route" held.route (.str ·.name)
   let status := optional "status" held.told (.int ·.reply.status)
-  if held.told.any (!·.sound) then
+  let wrong := held.cause.filter fun cause => textOf? cause "tag" = some "damaged"
+  if let some (.obj members) := wrong then
+    house.events.tell "damaged" (members.filter (·.1 != "tag"))
+  else if held.told.any (!·.sound) then
     house.events.tell "reply" (route ++ optional "cause" held.cause id)
   house.events.tell "request" (route ++ status ++ optional "code" held.told (.str ·.code) ++
     optional "caller_id" held.founder (.str ·.caller) ++

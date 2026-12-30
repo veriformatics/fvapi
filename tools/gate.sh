@@ -105,6 +105,7 @@ tests-u4-native blind-native
 tests-u4n   blind-native
 tests-u5    blind-native
 tests-u7    blind-native
+tests-u8    blind-native
 acceptance  blind-native
 serve       blind-native
 fsync       lean
@@ -112,6 +113,7 @@ wire        lean
 fuzz-replay lean
 digest      lean
 code        lean
+bundle      lean
 imports     checks
 spec        checks
 python      checks
@@ -351,14 +353,27 @@ tests_u7() {
     wait "$hangs" && return "$rc"
 }
 
+# The blind suite of bundles, its wrong references first: the probe's operations, the two routes of a running service.
+tests_u8() {
+    lake build fvapi fvapi-bundle-probe >/dev/null || return 1
+    python3 -I -B TestsU8/suite.py .lake/build/bin/fvapi-bundle-probe .lake/build/bin/fvapi --controls
+}
+
 # The product from outside, written before its code: the cases of the units that are built (tests/acceptance/units.tsv).
 acceptance() {
     lake build fvapi «fvapi-digest» >/dev/null || return 1
     bash tests/acceptance/run.sh --units U7 .lake/build/bin/fvapi
 }
 
+# A bundle (docs/contracts/U8-bundles.md F): archives byte for byte beside GNU tar's + Python's, ordinary readers over
+# them, whole bundles, what a hostile manifest costs, unpacking with a fault at each call.
+bundle() {
+    lake build fvapi-bundle-probe >/dev/null || return 1
+    python3 -I tests/bundle/bundle_check.py .lake/build/bin/fvapi-bundle-probe
+}
+
 # The running service (docs/contracts/U7-server.md F): its loops over a scripted system, the socket
-# shim under sanitizers, the program from outside, its reader beside Go's, then behind the proxy;
+# shim under sanitizers, the program from outside, its reader beside Go's, then behind the proxy, bundles;
 # every window of its load for seconds (docs/contracts/U7-load.md).
 serve() {
     local caddy
@@ -368,6 +383,7 @@ serve() {
     python3 -I tests/serve/live.py .lake/build/bin/fvapi || return 1
     caddy="$(pinned caddy)" || return 1
     python3 -I tests/serve/proxy.py .lake/build/bin/fvapi "$caddy" || return 1
+    python3 -I tests/serve/transfers.py .lake/build/bin/fvapi "$caddy" || return 1
     python3 -I tests/serve/strain.py .lake/build/bin/fvapi .lake/build/bin/fvapi-store-load dry
 }
 

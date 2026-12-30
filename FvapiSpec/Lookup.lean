@@ -1,4 +1,5 @@
 import Fvapi.Lookup
+import FvapiSpec.Bundle
 import FvapiSpec.StoreReads
 import FvapiSpec.StoreServe
 
@@ -163,6 +164,42 @@ def Meant (state : State) (id : String) (number : Option Nat) (entry : Entry) : 
     | some number => entry.identity.revision = number
     | none => ∀ other ∈ state.entries, other.identity.id = id →
         other.identity.revision ≤ entry.identity.revision
+
+/-! ## Bundles (`docs/contracts/U8-bundles.md` C1) -/
+
+/-- An entry's archive, by its name + its size. -/
+def archived (entry : Entry) : Value := field entry.payload "archive"
+
+/-- What there is under a name: nothing where no entry has an archive of that name; else the bytes
+that the store holds under it, of this SHA-256, as many as each such entry says. -/
+def ArchiveKnown (hash : ByteArray → String) (world : World) (entries : List Entry)
+    (sha256 : String) : Option ByteArray → Prop
+  | none => ∀ entry ∈ entries, textAt (archived entry) "sha256" ≠ sha256
+  | some bytes => hash bytes = sha256 ∧
+      world.bytes (.blob ⟨⟨sha256⟩, bytes.size⟩) = some bytes.data.toList ∧
+      (∃ entry ∈ entries, textAt (archived entry) "sha256" = sha256) ∧
+      ∀ entry ∈ entries, textAt (archived entry) "sha256" = sha256 →
+        field (archived entry) "bytes" = .int bytes.size
+
+/-- These bytes are a bundle's archive (B2). -/
+def Packs (hash : ByteArray → String) (bytes : ByteArray) (bundle : Fvapi.Bundle.Bundle) : Prop :=
+  FvapiSpec.Bundle.Whole hash bundle ∧
+    bytes.data.toList = FvapiSpec.Bundle.archive (FvapiSpec.Bundle.content bundle)
+
+/-- What is known of a piece, `archive` = the bytes under the name of its archive: its size where
+that is a bundle whose manifest speaks of it. -/
+inductive PieceKnown (hash : ByteArray → String) (archive : Option ByteArray) (sha256 : String) :
+    Fvapi.Lookup.Piece → Prop
+  | noArchive : archive = none → PieceKnown hash archive sha256 .missing
+  | damaged {bytes : ByteArray} : archive = some bytes → (∀ bundle, ¬Packs hash bytes bundle) →
+      PieceKnown hash archive sha256 .damaged
+  | unnamed {bytes : ByteArray} {bundle : Fvapi.Bundle.Bundle} : archive = some bytes →
+      Packs hash bytes bundle → (∀ each ∈ bundle.manifest.exports, sha256 ∉ each.pieces) →
+      PieceKnown hash archive sha256 .missing
+  | found {bytes : ByteArray} {bundle : Fvapi.Bundle.Bundle} {each : Fvapi.Bundle.Export}
+      {place : Nat} : archive = some bytes → Packs hash bytes bundle →
+      each ∈ bundle.manifest.exports → each.pieces[place]? = some sha256 →
+      PieceKnown hash archive sha256 (.found (FvapiSpec.Bundle.sizeAt each place))
 
 /-! ## What goes on record (L4, L6, L9) -/
 
