@@ -6,6 +6,7 @@ import FvapiProof.Json.Access
 import FvapiProof.Json.Corollaries
 import FvapiProof.Json.Valid
 import FvapiProof.Hash
+import FvapiProof.Code
 import FvapiProof.Digest
 import FvapiProof.DigestAnswer
 import FvapiProof.Fsync
@@ -250,3 +251,4 @@ import FvapiProof.StoreNative.CrashClaims
 import FvapiProof.StoreNative.CrashEnds
 import FvapiProof.StoreNative.ServeClaims
 import FvapiProof.StoreNative.ReadClaims
+import FvapiProof.Lookup

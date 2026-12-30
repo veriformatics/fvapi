@@ -55,6 +55,12 @@ theorem ready_is (ground : Ground hash dir limits engine)
     obtain ⟨opened, page⟩ := first_opens ground viewed ran wide
     exact ⟨opened, page, rfl, opened.caller.symm, opened.filters.symm, opened.purpose,
       fun _ => made.symm, fun _ none => absurd none.symm (Option.some_ne_none _)⟩
+  | found viewed matched name same read ran =>
+    have wide := numeral_hex (cell.opened + 1)
+    generalize made : numeral (cell.opened + 1) = number at wide ⊢
+    obtain ⟨opened, page⟩ := found_opens ground viewed matched name same read ran wide
+    exact ⟨opened, page, rfl, opened.caller.symm, opened.filters.symm, opened.purpose,
+      fun _ => made.symm, fun _ none => absurd none.symm (Option.some_ne_none _)⟩
   | later found page =>
     obtain ⟨told, next, booked, place, caller, filter, collection⟩ := kept.resumed _ _ _ _ found
     refine ⟨kept.opened _ booked, page, place, caller, filter, collection, nofun, ?_⟩

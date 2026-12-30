@@ -370,6 +370,7 @@ def Pages : Prop :=
       let size := cursorSize snapshot.state query engine one.opening.number
       Shown hash dir one.opening.root ∧ Seen engine one.opening.root snapshot ∧
       collectionName collection = one.opening.query.collection ∧
+      (∀ found, one.opening.found = some found → matching collection ∧ chosen = found) ∧
       SnapshotRead (Convert.hash hash) (readable limits) (ownOrder chosen) snapshot query
         (.ok items) ∧
       ∀ told ∈ cell.told, told.opening = one.opening →
@@ -392,6 +393,7 @@ def Whole : Prop :=
     Trail 0 trail → (∀ page ∈ trail, page ∈ cell.told ∧ page.opening = opening) →
     ∃ snapshot collection chosen, Shown hash dir opening.root ∧ Seen engine opening.root snapshot ∧
       collectionName collection = opening.query.collection ∧
+      (∀ found, opening.found = some found → matching collection ∧ chosen = found) ∧
       SnapshotRead (Convert.hash hash) (readable limits) (ownOrder chosen) snapshot
         (asked opening.query collection)
         (.ok (trail.map fun page => arrayAt page.value "items").flatten)
@@ -413,6 +415,21 @@ def Follows : Prop :=
         (query.caller, query.collection, query.filter) ≠
           (page.query.caller, page.query.collection, page.query.filter)) →
       found = .error (.semantic .invalid))
+
+/-- Who brings a cursor alone goes on with it on the route of its own collection (C22), with what
+its page was asked for (`Follows` says where to); any other route refuses it, + every one a cursor
+that is not good. -/
+def Routes : Prop :=
+  ∀ (hash : Fvapi.Store.Hash) (dir : Fvapi.Sys.Files.RootPath) (limits : Fvapi.Store.Limits)
+      (engine : String) (cell : Cell) (route handle : String),
+    Ground hash dir limits engine → Cells hash limits engine (Shown hash dir) cell →
+    let found := cell.reads.about route handle
+    (∀ page over, (page, over) ∈ cell.good → page.next = some handle →
+      ∃ collection purpose, collectionName collection = page.query.collection ∧
+        collectionPurpose collection = some purpose ∧
+        (route = PurposeRoute purpose → found = .ok (page.query.collection, page.query.filter)) ∧
+        (route ≠ PurposeRoute purpose → found = .error (.semantic .invalid))) ∧
+    (¬ cell.uses handle → found = .error (.semantic .invalid))
 
 /-- A reader is refused exactly where one of the causes named is there, for the first of them: a
 view, a page behind a cursor, a chosen page (`hindrances`). The cursor of a page that is told is the

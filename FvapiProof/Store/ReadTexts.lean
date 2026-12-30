@@ -6,7 +6,7 @@ import FvapiSpec.StoreReads
 
 /-! What a page says (tables V12, V13): the store's names, numbers + texts are the reviewed ones, in
 size too; what can be read off them. -/
-open private Fvapi.Store.collectionName Fvapi.Store.hexDigits from Fvapi.Store.Read
+open private Fvapi.Store.hexDigits from Fvapi.Store.Read
 
 namespace FvapiProof.Store.ReadTexts
 

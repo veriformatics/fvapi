@@ -460,17 +460,22 @@ private def inside {α : Type} (engine : Engine) (pin : Option String) (act : IO
     engine.cell.atomically <| modify (·.leave pin)
     engine.left.notifyAll
 
-private def view (engine : Engine) : IO (Except RuntimeError ReadPin) :=
+private def view (engine : Engine) : IO (Except RuntimeError (SealedRoot × ReadPin)) :=
   engine.enter false fun cell _ => do
     let (reads, pin) ← cell.reads.view engine.settings.limits engine.instanceId (cell.pins + 1)
       cell.root
-    return ({ cell with reads, pins := cell.pins + 1 }, pin)
+    return ({ cell with reads, pins := cell.pins + 1 }, cell.root, pin)
 
-/-- `f` over the newest root, whatever commits meanwhile; `f` waits for nobody. -/
-def withView {α : Type} (engine : Engine) (f : ReadPin → α) : IO (Except RuntimeError α) := do
+/-- `f` over the newest root, its indexes with it, + a view of it, whatever commits meanwhile; `f`
+waits for nobody. What lasts longer than `f` holds the view alone. -/
+def withRoot {α : Type} (engine : Engine) (f : SealedRoot → ReadPin → α) :
+    IO (Except RuntimeError α) := do
   match ← engine.view with
   | .error error => return .error error
-  | .ok pin => engine.inside (some pin.id) do return .ok (← compute fun _ => f pin)
+  | .ok (root, pin) => engine.inside (some pin.id) do return .ok (← compute fun _ => f root pin)
+
+def withView {α : Type} (engine : Engine) (f : ReadPin → α) : IO (Except RuntimeError α) :=
+  engine.withRoot fun _ pin => f pin
 
 abbrev Query := PageQuery
 
@@ -508,21 +513,43 @@ def page (engine : Engine) (query : Query) (position : Nat := 0) (owner : Option
     return (← engine.withView (·.list sha256 query position owner)).bind id
   match ← engine.view with
   | .error error => return .error error
-  | .ok pin => engine.inside (some pin.id) do
+  | .ok (_, pin) => engine.inside (some pin.id) do
     match ← compute fun _ => pin.first sha256 query position owner with
     | .error error => return .error error
     | .ok (bound, selected) => engine.place none bound 0 selected
 
-/-- The page `cursor` stands for, over the root its first page was read from. -/
-def continuePage (engine : Engine) (cursor : String) (query : Query) :
-    IO (Except RuntimeError Value) := do
+/-- What `f` makes of the newest root + a view of it, with the lists that it found there: each that
+goes on behind its first page gets its cursor as any first page does (C23), or there is no answer.
+-/
+def opening {α : Type} (engine : Engine)
+    (f : SealedRoot → ReadPin → Except RuntimeError (α × List (BoundCollection × Page))) :
+    IO (Except RuntimeError (α × List (Option String))) := do
+  match ← engine.view with
+  | .error error => return .error error
+  | .ok (root, pin) => engine.inside (some pin.id) do
+    match ← compute fun _ => f root pin with
+    | .error error => return .error error
+    | .ok (value, lists) =>
+      let mut cursors := []
+      for (bound, selected) in lists do
+        if selected.next.isNone then cursors := none :: cursors
+        else match ← engine.place none bound 0 selected with
+          | .error error => return .error error
+          | .ok page => cursors := (member page "next_cursor").bind Value.asStr? :: cursors
+      return .ok (value, cursors.reverse)
+
+/-- The page `cursor` stands for, over the root its first page was read from; `asked` = with what it
+is asked for. -/
+private def goOn (engine : Engine) (cursor : String)
+    (asked : ReadState → Except RuntimeError Query) : IO (Except RuntimeError Value) := do
   let found ← engine.enter true fun cell now => do
+    let query ← asked cell.reads
     let found ← cell.reads.resume engine.instanceId cursor query.caller query.collection
       query.filter none now
-    return (cell, found)
+    return (cell, query, found)
   match found with
   | .error error => return .error error
-  | .ok (bound, position) => engine.inside none do
+  | .ok (query, bound, position) => engine.inside none do
     match ← compute fun _ => bound.page sha256 position query.limit query.budget with
     | .error error => return .error error
     | .ok selected =>
@@ -530,6 +557,16 @@ def continuePage (engine : Engine) (cursor : String) (query : Query) :
       if selected.next.isNone then
         return .ok (cursorPageValue bound position selected.items none)
       engine.place (some cursor) bound position selected
+
+def continuePage (engine : Engine) (cursor : String) (query : Query) :
+    IO (Except RuntimeError Value) := engine.goOn cursor fun _ => .ok query
+
+/-- The same for a caller of `route` who brings the cursor alone. -/
+def follow (engine : Engine) (route caller cursor : String) (limit budget : Nat) :
+    IO (Except RuntimeError Value) :=
+  engine.goOn cursor fun reads => do
+    let (collection, filter) ← reads.about route cursor
+    return { caller, collection, filter, limit, budget }
 
 structure Health where
   generation : Nat

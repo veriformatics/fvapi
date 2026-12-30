@@ -220,9 +220,12 @@ BUNDLE_REF = rec({"sha256": SHA, "path": string("bundle_path", 1, 4096, "/v1/bun
 SUBJECT = rec({"name": TEXT_256}, {"artifact_sha256": SHA})
 TARGET = rec({"spec_id": IDENT, "statement_digest": DIG, "module": LEAN_NAME, "declaration": LEAN_NAME})
 CHECKER = rec({"spec_id": IDENT, "declaration": LEAN_NAME, "coverage": COVERAGE})
+CODE_FUNCTION = rec({"fingerprint": DIG, "things": string("text[2,3072]", 2, 3072, "f0")}, {"name": TEXT_256})
+CODE = rec({"imports": NAT, "data_bytes": NAT, "functions": Array(CODE_FUNCTION, 1, 32)},
+           {"segments": TEXT_1024, "start": NAT, "call_ctors": NAT, "apply_data_relocs": NAT, "initialize": NAT})
 SUMMARY = rec({"id": IDENT, "revision": POS, "title": TEXT_256, "kind": IDENT,
                "claim": TEXT_1024, "subject": SUBJECT, "targets": Array(TARGET, 1, 256),
-               "toolchain": LABEL, "licence_spdx": SPDX, "has_checker": BOOL}, {"terms": TEXT_1024})
+               "toolchain": LABEL, "licence_spdx": SPDX, "has_checker": BOOL}, {"terms": TEXT_1024, "code": CODE})
 REVISION = rec({**SUMMARY.required, "bundle": BUNDLE_REF, "admitted_ms": NAT},
                {**SUMMARY.optional, "checker": CHECKER},
                lambda v: v["has_checker"] == ("checker" in v))
@@ -350,6 +353,9 @@ def sample(schema: Any, rich=False) -> Any:
         result.update({k: sample(v, rich) for k, v in schema.optional.items()})
     if schema is KEYS:
         return {"spec_id": "sample"}
+    if schema is SUMMARY or schema is REVISION:
+        # Keep the original rich vectors, node numbers and generated ids. E-A86 has its own corpus.
+        result.pop("code", None)
     if schema is REVISION:
         result["has_checker"] = "checker" in result
     if schema is ROW:

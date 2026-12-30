@@ -525,7 +525,7 @@
       "audit_subjects": [
         "Fvapi.Wire.Decide"
       ],
-      "reviewed_surface_budget": 1688,
+      "reviewed_surface_budget": 1694,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Wire.decideRequest"
@@ -543,7 +543,7 @@
       "audit_subjects": [
         "Fvapi.Wire.Decide"
       ],
-      "reviewed_surface_budget": 1688,
+      "reviewed_surface_budget": 1694,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Wire.decideResponse"
@@ -561,7 +561,7 @@
       "audit_subjects": [
         "Fvapi.Wire.Decide"
       ],
-      "reviewed_surface_budget": 1688,
+      "reviewed_surface_budget": 1694,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Wire.encodeRequest"
@@ -579,7 +579,7 @@
       "audit_subjects": [
         "Fvapi.Wire.Decide"
       ],
-      "reviewed_surface_budget": 1688,
+      "reviewed_surface_budget": 1694,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Wire.encodeResponse"
@@ -597,7 +597,7 @@
       "audit_subjects": [
         "Fvapi.Wire.Tables"
       ],
-      "reviewed_surface_budget": 1688,
+      "reviewed_surface_budget": 1694,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Wire.renderError"
@@ -619,7 +619,7 @@
         "Fvapi.Store.Packed",
         "Fvapi.Store.Schema"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.decodeRecord",
@@ -643,7 +643,7 @@
         "Fvapi.Store.Packed",
         "Fvapi.Store.Schema"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.decodeCurrent",
@@ -667,7 +667,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Traversal"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.visitList"
@@ -689,7 +689,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Views"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.index"
@@ -708,7 +708,7 @@
         "Fvapi.Store.Allocation",
         "Fvapi.Store.Model"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.counter"
@@ -727,7 +727,7 @@
         "Fvapi.Store.Allocation",
         "Fvapi.Store.Model"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.allocate"
@@ -745,7 +745,7 @@
       "audit_subjects": [
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.reserve"
@@ -764,7 +764,7 @@
         "Fvapi.Json.Value",
         "Fvapi.Store.Page"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.page"
@@ -784,7 +784,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.cursor"
@@ -804,7 +804,7 @@
         "Fvapi.Store.Schema",
         "Fvapi.Store.Snapshot"
       ],
-      "reviewed_surface_budget": 12959,
+      "reviewed_surface_budget": 12971,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.installCursor",
@@ -843,7 +843,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -884,7 +884,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -925,7 +925,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.run",
@@ -965,7 +965,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.run",
@@ -1005,7 +1005,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.DevRuntime.Native.waiting",
@@ -1045,7 +1045,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -1084,7 +1084,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -1123,7 +1123,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -1162,7 +1162,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.DevRuntime.Native.waiting",
@@ -1203,7 +1203,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.begin",
@@ -1244,7 +1244,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.submit",
@@ -1287,7 +1287,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.run"
@@ -1328,7 +1328,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Session.SessionOf.submit",
@@ -1375,7 +1375,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadState.view",
@@ -1418,7 +1418,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadPin.list"
@@ -1461,7 +1461,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadPin.first"
@@ -1504,7 +1504,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.BoundCollection.page",
@@ -1548,7 +1548,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.BoundCollection.page",
@@ -1572,11 +1572,13 @@
         "Fvapi.Store.DevTransfer",
         "Fvapi.Store.Engine",
         "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
         "Fvapi.Store.Held",
         "Fvapi.Store.Hist",
         "Fvapi.Store.Model",
         "Fvapi.Store.ModelIO",
         "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
         "Fvapi.Store.ObserveReply",
         "Fvapi.Store.Packed",
         "Fvapi.Store.Page",
@@ -1590,11 +1592,54 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadState.at",
         "Fvapi.Store.ReadState.resume"
+      ]
+    },
+    {
+      "id": "read-routes",
+      "domain": "StoreNative",
+      "spec_module": "FvapiSpec.StoreNative",
+      "claim_module": "FvapiSelf.StoreNative",
+      "claim": "FvapiSelf.StoreNative.Routes",
+      "proof": "FvapiProof.Store.ReadClaims.routes",
+      "proof_module": "FvapiProof.StoreNative.ReadClaims",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Page",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Reader",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 20927,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Store.ReadState.about"
       ]
     },
     {
@@ -1614,12 +1659,14 @@
         "Fvapi.Store.DevTransfer",
         "Fvapi.Store.Engine",
         "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
         "Fvapi.Store.Held",
         "Fvapi.Store.Hist",
         "Fvapi.Store.LiveSet",
         "Fvapi.Store.Model",
         "Fvapi.Store.ModelIO",
         "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
         "Fvapi.Store.ObserveReply",
         "Fvapi.Store.Packed",
         "Fvapi.Store.Page",
@@ -1633,7 +1680,7 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadState.view",
@@ -1655,7 +1702,7 @@
         "Fvapi.Store.Draw",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.Draw.hears"
@@ -1678,12 +1725,14 @@
         "Fvapi.Store.DevTransfer",
         "Fvapi.Store.Engine",
         "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
         "Fvapi.Store.Held",
         "Fvapi.Store.Hist",
         "Fvapi.Store.LiveSet",
         "Fvapi.Store.Model",
         "Fvapi.Store.ModelIO",
         "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
         "Fvapi.Store.ObserveReply",
         "Fvapi.Store.Packed",
         "Fvapi.Store.Page",
@@ -1697,13 +1746,454 @@
         "Fvapi.Store.Snapshot",
         "Fvapi.Sys.Files.Types"
       ],
-      "reviewed_surface_budget": 20890,
+      "reviewed_surface_budget": 20927,
       "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
       "shipped_call_paths": [
         "Fvapi.Store.ReadState.at",
         "Fvapi.Store.ReadState.view",
         "Fvapi.Store.ReadState.place",
         "Fvapi.Store.ReadState.drop"
+      ]
+    },
+    {
+      "id": "lookup-finds",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Finds",
+      "proof": "FvapiProof.Lookup.Claims.finds",
+      "proof_module": "FvapiProof.Lookup",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Discovery",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Store.Shelf.lookup"
+      ]
+    },
+    {
+      "id": "lookup-tells",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Tells",
+      "proof": "FvapiProof.Lookup.Claims.tells",
+      "proof_module": "FvapiProof.Lookup",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Page",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Reader",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.plan",
+        "Fvapi.Lookup.Plan.reply"
+      ]
+    },
+    {
+      "id": "lookup-notes",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Notes",
+      "proof": "FvapiProof.Lookup.Claims.notes",
+      "proof_module": "FvapiProof.Lookup",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.plan"
+      ]
+    },
+    {
+      "id": "lookup-settled",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Settled",
+      "proof": "FvapiProof.Lookup.Claims.settled",
+      "proof_module": "FvapiProof.Lookup",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.plan"
+      ]
+    },
+    {
+      "id": "lookup-followed",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Followed",
+      "proof": "FvapiProof.Lookup.Follow.followed",
+      "proof_module": "FvapiProof.Lookup.Follow",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Page",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Reader",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.matchesReply"
+      ]
+    },
+    {
+      "id": "lookup-catalogs",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Catalogs",
+      "proof": "FvapiProof.Lookup.Catalog.catalogs",
+      "proof_module": "FvapiProof.Lookup.Catalog",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Page",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Reader",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.catalogReply",
+        "Fvapi.Lookup.SealedRoot.revision?",
+        "Fvapi.Lookup.described"
+      ]
+    },
+    {
+      "id": "lookup-bounded",
+      "domain": "Lookup",
+      "spec_module": "FvapiSpec.Lookup",
+      "claim_module": "FvapiSelf.Lookup",
+      "claim": "FvapiSelf.Lookup.Bounded",
+      "proof": "FvapiProof.Lookup.Claims.bounded",
+      "proof_module": "FvapiProof.Lookup",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Json.Value",
+        "Fvapi.Lookup",
+        "Fvapi.Store.Candidates",
+        "Fvapi.Store.DevConfig",
+        "Fvapi.Store.DevState",
+        "Fvapi.Store.DevTransfer",
+        "Fvapi.Store.Engine",
+        "Fvapi.Store.Fixture",
+        "Fvapi.Store.GraphValues",
+        "Fvapi.Store.Held",
+        "Fvapi.Store.Hist",
+        "Fvapi.Store.Model",
+        "Fvapi.Store.ModelIO",
+        "Fvapi.Store.Native",
+        "Fvapi.Store.Objects",
+        "Fvapi.Store.ObserveReply",
+        "Fvapi.Store.Packed",
+        "Fvapi.Store.Page",
+        "Fvapi.Store.Queue",
+        "Fvapi.Store.Read",
+        "Fvapi.Store.Reader",
+        "Fvapi.Store.RuntimeError",
+        "Fvapi.Store.Schema",
+        "Fvapi.Store.Seal",
+        "Fvapi.Store.Session",
+        "Fvapi.Store.Snapshot",
+        "Fvapi.Sys.Files.Types"
+      ],
+      "reviewed_surface_budget": 21144,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Lookup.Plan.reply",
+        "Fvapi.Lookup.matchesReply",
+        "Fvapi.Lookup.catalogReply"
+      ]
+    },
+    {
+      "id": "code-reads",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Reads",
+      "proof": "FvapiProof.Code.reads",
+      "proof_module": "FvapiProof.Code.Record",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Listing",
+        "Fvapi.Code.Read"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.Source.read"
+      ]
+    },
+    {
+      "id": "code-knows",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Knows",
+      "proof": "FvapiProof.Code.knows",
+      "proof_module": "FvapiProof.Code.Record",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Instr",
+        "Fvapi.Code.Listing",
+        "Fvapi.Code.Read",
+        "Fvapi.Code.Record"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.Source.numbers",
+        "Fvapi.Code.Source.names",
+        "Fvapi.Code.Source.defined",
+        "Fvapi.Code.Source.known"
+      ]
+    },
+    {
+      "id": "code-same",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Same",
+      "proof": "FvapiProof.Code.same",
+      "proof_module": "FvapiProof.Code",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Listing",
+        "Fvapi.Code.Read"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.Source.listing"
+      ]
+    },
+    {
+      "id": "code-writes",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Writes",
+      "proof": "FvapiProof.Code.writes",
+      "proof_module": "FvapiProof.Code.Near",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Instr",
+        "Fvapi.Code.Record",
+        "Fvapi.Json.Value"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.Code.value"
+      ]
+    },
+    {
+      "id": "code-returns",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Returns",
+      "proof": "FvapiProof.Code.returns",
+      "proof_module": "FvapiProof.Code.Near",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Instr",
+        "Fvapi.Code.Record"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.Code.read"
+      ]
+    },
+    {
+      "id": "code-differs",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Differs",
+      "proof": "FvapiProof.Code.differs",
+      "proof_module": "FvapiProof.Code.Near",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Instr",
+        "Fvapi.Code.Near",
+        "Fvapi.Code.Record"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.differences"
+      ]
+    },
+    {
+      "id": "code-nearest",
+      "domain": "Code",
+      "spec_module": "FvapiSpec.Code",
+      "claim_module": "FvapiSelf.Code",
+      "claim": "FvapiSelf.Code.Nearest",
+      "proof": "FvapiProof.Code.nearest",
+      "proof_module": "FvapiProof.Code.Near",
+      "proof_root": "FvapiProofs",
+      "audit_subjects": [
+        "Fvapi.Code.Instr",
+        "Fvapi.Code.Near",
+        "Fvapi.Code.Record"
+      ],
+      "reviewed_surface_budget": 768,
+      "expected_snapshot": "sha256:99c5663d3e78270c52bac9dcc0a01c74c2bf4d6bf561bc76657b04dacaf8b991",
+      "shipped_call_paths": [
+        "Fvapi.Code.nearest"
       ]
     }
   ]

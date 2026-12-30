@@ -1005,9 +1005,6 @@ private def completions (root : Files.RootPath) : IO Unit := do
     expect "one more" "created" (← ask engine (small s!"n{n}"))
   ended engine
 
-private def checkpointed (root : SealedRoot) : Bool :=
-  (root.layout.views.get .rows).checkpoint.isSome
-
 /-- A store opens under any tail limits; its next commit with an effect follows them. -/
 private def tails (root : Files.RootPath) : IO Unit := do
   let engine ← begun (← Rig.new root)
@@ -1227,45 +1224,15 @@ def recorded (input : IO.FS.Stream) (root : Files.RootPath) : IO Unit := do
 end tests.store.native.Engine
 
 open tests.store.native.Engine in
-def run (args : List String) : IO UInt32 := do
-  if let ["broken-kernel", path] := args then
+def run : List String → IO UInt32
+  | ["broken-kernel", path] => do
     let some root := Fvapi.Sys.Files.RootPath.ofString? path | return 2
     brokenKernel root
     return 0
-  let memory := if ← System.FilePath.isDir "/dev/shm" then "/dev/shm" else "/tmp"
-  let base := (← IO.getEnv "FVAPI_NATIVE_DIR").getD memory
-  let directory := s!"{base}/fvapi-engine-{Fvapi.Hash.hex (← IO.getRandomBytes 8)}"
-  IO.FS.createDirAll directory
-  try
-    match args with
-    | ["recorded"] => recorded (← IO.getStdin) ⟨directory, "recorded"⟩; return 0
-    | names =>
-      let chosen := cases.filter fun (name, _) =>
-        names.isEmpty || names.any fun part => (name.splitOn part).length ≠ 1
-      let mut failed := 0
-      for (name, case) in chosen do
-        let start ← IO.monoMsNow
-        let task ← IO.asTask (prio := .dedicated) (case ⟨directory, name⟩)
-        while !(← IO.hasFinished task) do
-          if 400000 < (← IO.monoMsNow) - start then
-            IO.println s!"HUNG {name}"
-            IO.FS.removeDirAll directory
-            IO.Process.exit 3
-          IO.sleep 5
-        match task.get with
-        | .ok () => IO.println s!"PASS {name} {(← IO.monoMsNow) - start} ms"
-        | .error error =>
-          failed := failed + 1
-          IO.println s!"FAIL {name}: {error}"
-        (← IO.getStdout).flush
-      IO.println s!"engine cases={chosen.length} failed={failed}"
-      return if failed = 0 && !chosen.isEmpty then 0 else 1
-  finally IO.FS.removeDirAll directory
+  | args => below "fvapi-engine" fun directory => match args with
+    | ["recorded"] => do
+      recorded (← IO.getStdin) ⟨directory, "recorded"⟩
+      return 0
+    | names => runCases directory "engine" cases names
 
-/-- An engine that a failed case left open keeps a thread: `main` would wait for it. -/
-def main (args : List String) : IO Unit := do
-  let rc ← try run args catch error => do
-    IO.println s!"FAIL {error}"
-    pure 1
-  (← IO.getStdout).flush
-  IO.Process.exit rc.toUInt8
+def main (args : List String) : IO Unit := tests.store.native.Engine.exits (run args)

@@ -1,0 +1,182 @@
+graph/recursion	G3	loop or unfold a cycle, lose repeated references or do DFS
+graph/equal	G3,G9	merge duplicate types, callees or equally named imports
+graph/origin	G3	conflate import and own, module and field, mutability, shared or address flags
+graph/indices	G3	take a signed block index for its low byte, or preserve index padding
+graph/one-byte-types	cf1 opcode table	lose an abstract heap type or value-type boundary
+graph/long-names	cf1 listing	encode a length over 127 as one byte or keep its spelling
+graph/byte-exact	G3,G9	normalize constants, moved addresses, locals, labels, offsets or opcodes
+graph/memory	G3,cf1 memory argument	omit implicit memory or keep its number, flag or padding
+limit/things	G3	off-by-one at 256 things, or encode listing number 128 wrongly
+limit/chain	G3	bound call depth instead of distinct things
+limit/listing	G3	reject 2,097,152 B or take 2,097,153 B
+near/empty	G5	invent a match in an empty catalog
+near/none	G5	keep an entry with no pair
+near/order	G4,G5	duplicate common bytes, count derived or module fields per pair, reverse ties
+near/bytes	G5	rank by count of matches instead of total distinct listing bytes
+near/minimum	G5	use first or one best pair rather than minimum per proven function
+near/every-number	G2,G4,G5	omit or misname an index, reorder numbers, reverse build sides
+near/only-derived	G4,G5	omit changed defined index when function index did not move
+opcode/single/immediates	cf1 opcode table	skip, shift, or misclassify an operand
+opcode/single/reserved	cf1 opcode table	accept a gap or the next opcode
+opcode/fc/immediates	cf1 opcode table	skip, shift, or misclassify an operand
+opcode/fc/reserved	cf1 opcode table	accept a gap or the next opcode
+opcode/fd/immediates	cf1 opcode table	skip, shift, or misclassify an operand
+opcode/fd/reserved	cf1 opcode table	accept a gap or the next opcode
+opcode/fe/immediates	cf1 opcode table	skip, shift, or misclassify an operand
+opcode/fe/reserved	cf1 opcode table	accept a gap or the next opcode
+file/preamble	cf1 file	reject an empty module
+file/complete	cf1 file	use numeric section order instead of grammar order
+file/custom	cf1 file	inspect custom payloads or forbid repeated/interleaved custom sections
+file/empty	cf1 file	accept a malformed empty
+file/short	cf1 file	accept a malformed short
+file/magic	cf1 file	accept a malformed magic
+file/version	cf1 file	misclassify an unlisted code: version
+file/unknown	cf1 file	misclassify an unlisted code: unknown
+file/suffix	cf1 file	accept a malformed suffix
+file/length	cf1 file	accept a malformed length
+file/count	cf1 file	accept a malformed count
+file/overflow	cf1 file	accept a malformed overflow
+file/custom-length	cf1 file	accept a malformed custom length
+file/functions-without-code	cf1 file	accept a malformed functions without code
+file/code-without-functions	cf1 file	accept a malformed code without functions
+file/body-length	cf1 file	accept a malformed body length
+file/u32-length	cf1 numbers	truncate a 2^32 + 1 section length to one byte
+section/1/repeated	cf1 file	let a custom section reset uniqueness
+section/1/length	cf1 file	allow the envelope past EOF
+section/1/trailing	cf1 file	discard a byte inside a read section
+section/2/repeated	cf1 file	let a custom section reset uniqueness
+section/2/order	cf1 file	accept this adjacent inversion across a custom section
+section/2/length	cf1 file	allow the envelope past EOF
+section/2/trailing	cf1 file	discard a byte inside a read section
+section/3/repeated	cf1 file	let a custom section reset uniqueness
+section/3/order	cf1 file	accept this adjacent inversion across a custom section
+section/3/length	cf1 file	allow the envelope past EOF
+section/3/trailing	cf1 file	discard a byte inside a read section
+section/4/repeated	cf1 file	let a custom section reset uniqueness
+section/4/order	cf1 file	accept this adjacent inversion across a custom section
+section/4/length	cf1 file	allow the envelope past EOF
+section/4/trailing	cf1 file	discard a byte inside a read section
+section/5/repeated	cf1 file	let a custom section reset uniqueness
+section/5/order	cf1 file	accept this adjacent inversion across a custom section
+section/5/length	cf1 file	allow the envelope past EOF
+section/5/trailing	cf1 file	discard a byte inside a read section
+section/13/repeated	cf1 file	let a custom section reset uniqueness
+section/13/order	cf1 file	accept this adjacent inversion across a custom section
+section/13/length	cf1 file	allow the envelope past EOF
+section/13/trailing	cf1 file	discard a byte inside a read section
+section/6/repeated	cf1 file	let a custom section reset uniqueness
+section/6/order	cf1 file	accept this adjacent inversion across a custom section
+section/6/length	cf1 file	allow the envelope past EOF
+section/6/trailing	cf1 file	discard a byte inside a read section
+section/7/repeated	cf1 file	let a custom section reset uniqueness
+section/7/order	cf1 file	accept this adjacent inversion across a custom section
+section/7/length	cf1 file	allow the envelope past EOF
+section/7/trailing	cf1 file	discard a byte inside a read section
+section/8/repeated	cf1 file	let a custom section reset uniqueness
+section/8/order	cf1 file	accept this adjacent inversion across a custom section
+section/8/length	cf1 file	allow the envelope past EOF
+section/8/trailing	cf1 file	discard a byte inside a read section
+section/9/repeated	cf1 file	let a custom section reset uniqueness
+section/9/order	cf1 file	accept this adjacent inversion across a custom section
+section/9/length	cf1 file	allow the envelope past EOF
+section/9/ignored	cf1 file	inspect payload of skipped section
+section/12/repeated	cf1 file	let a custom section reset uniqueness
+section/12/order	cf1 file	accept this adjacent inversion across a custom section
+section/12/length	cf1 file	allow the envelope past EOF
+section/12/ignored	cf1 file	inspect payload of skipped section
+section/10/repeated	cf1 file	let a custom section reset uniqueness
+section/10/order	cf1 file	accept this adjacent inversion across a custom section
+section/10/length	cf1 file	allow the envelope past EOF
+section/10/trailing	cf1 file	discard a byte inside a read section
+section/11/repeated	cf1 file	let a custom section reset uniqueness
+section/11/order	cf1 file	accept this adjacent inversion across a custom section
+section/11/length	cf1 file	allow the envelope past EOF
+section/11/trailing	cf1 file	discard a byte inside a read section
+unsupported/type-form	G3,cf1 file	allow a whole-file unsupported form
+unsupported/type-param	G3,cf1 file	allow a whole-file unsupported form
+unsupported/type-result	G3,cf1 file	allow a whole-file unsupported form
+unsupported/import-table	G3,cf1 file	allow a whole-file unsupported form
+unsupported/import-global	G3,cf1 file	allow a whole-file unsupported form
+unsupported/global-type	G3,cf1 file	allow a whole-file unsupported form
+unsupported/table-type	G3,cf1 file	allow a whole-file unsupported form
+unsupported/global-initial	G3,cf1 file	allow a whole-file unsupported form
+unsupported/table-initial	G3,cf1 file	allow a whole-file unsupported form
+unsupported/data-initial	G3,cf1 file	allow a whole-file unsupported form
+unsupported/import-compact	G3,cf1 file	allow a whole-file unsupported form
+unsupported/memory-flags	G3,cf1 file	allow a whole-file unsupported form
+unsupported/table-flags	G3,cf1 file	allow a whole-file unsupported form
+malformed/type-value	G3,cf1 file	misclassify an unlisted code: type-value
+malformed/global-value	G3,cf1 file	misclassify an unlisted code: global-value
+malformed/table-element	G3,cf1 file	misclassify an unlisted code: table-element
+malformed/export-utf8	cf1 file,Core §5	accept malformed export-utf8
+malformed/export-kind	G3,cf1 file	misclassify an unlisted code: export-kind
+malformed/import-kind	G3,cf1 file	misclassify an unlisted code: import-kind
+malformed/table-intro	G3,cf1 file	misclassify an unlisted code: table-intro
+malformed/tag-attribute	G3,cf1 file	misclassify an unlisted code: tag-attribute
+malformed/global-mutability	G3,cf1 file	misclassify an unlisted code: global-mutability
+malformed/no-end	cf1 file,Core §5	accept malformed no-end
+malformed/data-mode	G3,cf1 file	misclassify an unlisted code: data-mode
+malformed/data-length	cf1 file,Core §5	accept malformed data-length
+malformed/overflow-index	cf1 file,Core §5	accept malformed overflow-index
+scope/all	G3,G6	fail the file or the exit on an unasked refusal
+scope/unreached	G3,G6	read a sibling's unsupported type
+scope/reached	G3,G6	miss a transitive unsupported type or lose success rows
+scope/named-malformed	G3,G6	take the byte 0B inside an immediate for end
+scope/exit-precedence	G3,G6	rank exit 6 above 2
+scope/reverse-precedence	G3,G6	use argument order to choose between 6 and 2
+scope/missing-precedence	G3,G6	report rows instead of missing_function
+scope/bad-block	G3,Core §5	misclassify an invalid one-byte block type
+scope/bad-heap	G3,Core §5	misclassify an invalid one-byte heap type
+scope/bad-local	G3,Core §5	misclassify an invalid one-byte local type
+scope/bad-catch	G3,cf1 catches	accept an unlisted catch kind or refuse a sibling
+scope/u32-count	cf1 numbers	accept a 2^32 + 1 run count or reject the 2^32 - 1 boundary
+scope/type-grammar	G3,cf1 opcode table	confuse missing bytes or bad signed indices with codes
+scope/bad-body	G3,cf1 opcode table	misclassify bad immediates, locals or final instructions
+scope/absent-indices	G3,cf1 file	ignore a followed index or follow data/element indices
+scope/absent-type	G3	check a signature before the function is reached
+scope/flags	cf1 memory argument	accept reserved address forms or reject alignment 15
+faults/unknown-order	G3,G6	miss an unlisted section and an independent order fault
+faults/payload-order	G3,G6	miss unlisted limits or a duplicate table section
+faults/reached	G3,G6	choose a non-reached cause or lose a successful sibling
+faults/precedence	G3,G6	let a choice of root cause override another row's exit 2
+omit/global	G3,cf1 omissions	include global in the fingerprint
+omit/table	G3,cf1 omissions	include table in the fingerprint
+omit/limits	G3,cf1 omissions	include limits in the fingerprint
+omit/start	G3,cf1 omissions	include start in the fingerprint
+omit/segments	G3,cf1 omissions	include segments in the fingerprint
+omit/custom-export	G3,cf1 omissions	include custom-export in the fingerprint
+omit/envelopes	G3,cf1 omissions	include envelopes in the fingerprint
+skip/not-validation	cf1 file	validate block nesting, stack, total locals, LEB spare bits or fence
+skip/import-utf8	cf1 file	decode imported names as UTF-8
+skip/limits-u64	Core §5.3,cf1 file	limit a 32-bit address type's limit to five bytes
+cli/exported	G6	include an import or hidden body, repeat aliases or sort by name
+cli/decimal	G6	use an export named #7, forbid leading zeros or hide an index
+cli/hash-name	G6	parse any initial # as an index
+cli/hash-alone	G6	treat # without digits as an index
+cli/hash-sign	G6	treat a sign as decimal digits
+cli/order	G6	repeat one index or preserve argument order
+cli/import	G6	accept imported function by name
+cli/import-index	G6	accept imported function by index
+cli/not-function	G6	select a table by name
+cli/absent	G6	accept an index past the last definition
+cli/option	G6	treat a missing export after FILE as an option
+cli/option-export	G6	fail to select a real export that looks like an option
+cli/control-plain	G6	drop or retain C0, DEL or C1 rather than one space apiece
+cli/control-json	G6,J4	alter the same control characters in the JSON name
+cli/plain	G6	print a chosen alias instead of the minimum, or lose the unnamed fallback
+cli/refused-plain	G6	put row failures on stderr, use wrong spacing or lose success rows
+cli/failure-plain	G6	print failure to stdout, omit a diagnostic or print more than a line
+cli/no-file	G6	omit usage cause or accept missing FILE
+cli/option-file	G6	open an option as FILE
+cli/unreadable	G6	classify absent FILE as usage or a transport error
+cli/duplicate-export	G2,G6	validate export uniqueness or report only one exported index
+cli/full-json	G6,API CLI	return success after a write error
+cli/full-plain	G6,API CLI	return success after a write error
+cli/no-exports	G6	include unexported definitions
+cli/plain-empty	G6	print a blank line for zero rows
+cli/names	G2,G6	select empty, overlong, first, UTF-16-lowest or argument name
+cli/canonical	G6,J1–4	output noncanonical escapes, ASCII-only text, extra space or missing LF
+module/complete	G2,G6	lose zeros, imported special functions, start or a data segment mode
+module/absent	G2,G6	report null, empty, or a nonfunction special name
+module/segments-1024	G2	count segments instead of characters, truncate, or drop the total
+module/segments-1025	G2	count segments instead of characters, truncate, or drop the total

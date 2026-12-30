@@ -1,6 +1,7 @@
 import Fvapi.Version
 import Fvapi.Dev
 import Fvapi.DigestAnswer
+import Fvapi.Code.Report
 
 namespace Fvapi.Cli
 
@@ -23,7 +24,11 @@ def usage : String :=
   "commands:\n" ++
   "  --version                Print the version.\n" ++
   "  help                     Print this help.\n" ++
-  "  digest FILE [THEOREM]    Print the lookup key of a statement in a Lean file.\n\n" ++
+  "  digest FILE [THEOREM]    Print the lookup key of a statement in a Lean file.\n" ++
+  "  fingerprint FILE [FUNCTION]...\n" ++
+  "                           Print a fingerprint of the code of each function in a\n" ++
+  "                           WebAssembly file. FUNCTION is an exported name, or # and\n" ++
+  "                           an index.\n\n" ++
   "fvapi --json <command>: standard output holds exactly one JSON object, failures included.\n"
 
 /-- Exit codes follow `docs/api.md`: 0 success, 2 usage. -/
@@ -85,6 +90,28 @@ def digest (json : Bool) (args : List String) : IO UInt32 := do
     IO.eprintln s!"{start}fvapi: digest: {cause.text}: {why}"
   return answer.exit
 
+/-- `fvapi fingerprint`: what it prints, its exit status. -/
+def fingerprint (json : Bool) (args : List String) : IO UInt32 := do
+  let fail (why : Code.Failure) (text : String) : IO UInt32 := do
+    if json then
+      put ((Json.print (.object [("cause", .str why.text), ("detail", .str (detail text)),
+        ("error", .str why.code)])).push 10)
+    else IO.eprintln s!"fvapi: fingerprint: {why.text}: {detail text}"
+    return why.exit
+  let path :: asked := args | fail .usage "no file"
+  if path.startsWith "-" then return ← fail .usage s!"no such option: {path}"
+  let .ok file ← (IO.FS.readBinFile path).toBaseIO | fail .unreadableFile s!"cannot read {path}"
+  match Code.Source.read file with
+  | .error cause => fail (.file cause) cause.detail
+  | .ok source =>
+    match source.rows asked with
+    | .error one => fail .missingFunction s!"the file defines no such function: {one}"
+    | .ok rows =>
+      if json then
+        put ((Json.print (Code.reportValue (Hash.hex (Hash.sha256 file)) source rows)).push 10)
+      else put (String.join (rows.map Code.Row.line)).toUTF8
+      return Code.status asked rows
+
 /-- An IO error of the CLI itself ends with 5: an uncaught one would end with 1, which means a
 failed verification (`docs/api.md` § CLI). -/
 def orInternal (act : IO UInt32) : IO UInt32 := do
@@ -99,6 +126,8 @@ def run (args : List String) : IO UInt32 :=
   | "dev" :: rest => Fvapi.Dev.run rest
   | "digest" :: rest => orInternal (digest false rest)
   | "--json" :: "digest" :: rest => orInternal (digest true rest)
+  | "fingerprint" :: rest => orInternal (fingerprint false rest)
+  | "--json" :: "fingerprint" :: rest => orInternal (fingerprint true rest)
   | "--json" :: rest => orInternal do
     let (answer, code) := dispatchJson rest
     put ((Json.print answer).push 10)

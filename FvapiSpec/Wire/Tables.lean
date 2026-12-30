@@ -25,10 +25,16 @@ def target := rec [r "spec_id" (s .ident), r "statement_digest" (s .digest),
   r "module" (s .leanName), r "declaration" (s .leanName)]
 def coverage := enum ["full", "partial"]
 def checker := rec [r "spec_id" (s .ident), r "declaration" (s .leanName), r "coverage" coverage]
+def codeFunction := rec [o "name" (s (.text 1 256)), r "fingerprint" (s .digest),
+  r "things" (s (.text 2 3072))]
+def code := rec [r "imports" (s .nat), o "segments" (s (.text 1 1024)), r "data_bytes" (s .nat),
+  o "start" (s .nat), o "call_ctors" (s .nat), o "apply_data_relocs" (s .nat),
+  o "initialize" (s .nat), r "functions" (arr 1 32 codeFunction)]
 def entrySummaryFields : List Field := [r "id" (s .ident), r "revision" (s .pos),
   r "title" (s (.text 1 256)), r "kind" (s .ident), r "claim" (s (.text 1 1024)),
   r "subject" subject, r "targets" (arr 1 256 target), r "toolchain" (s .label),
-  r "licence_spdx" (s .spdx), o "terms" (s (.text 1 1024)), r "has_checker" (s .bool)]
+  r "licence_spdx" (s .spdx), o "terms" (s (.text 1 1024)), r "has_checker" (s .bool),
+  o "code" code]
 def entrySummary := rec entrySummaryFields
 def entryRevision := rec (entrySummaryFields ++ [o "checker" checker, r "bundle" bundleRef,
   r "admitted_ms" (s .nat)]) [.presenceBool "checker" "has_checker"]

@@ -54,6 +54,53 @@ theorem follows : FvapiSelf.StoreNative.Follows := by
       · exact refused
     · exact kept.lost (fun mark inside named => there ⟨mark, inside, named⟩) _ _ _ _
 
+theorem routes : FvapiSelf.StoreNative.Routes := by
+  intro hash dir limits engine cell route handle ground cells
+  obtain ⟨books, marks, kept⟩ := all_kept ground cells
+  dsimp only
+  constructor
+  · intro page over good named
+    obtain ⟨mark, inside, rfl, rfl⟩ := kept.marks_of good
+    have says := kept.says inside
+    have opened := kept.opened _ (kept.marked mark inside).2.2
+    obtain ⟨collection, -, -, -, given, -⟩ := opened.read
+    have name := purpose_injective given says.collection
+    have purposed := (purpose_is collection).symm.trans given
+    cases purpose : collectionPurpose collection with
+    | none =>
+      rw [purpose] at purposed
+      cases purposed
+    | some own =>
+      rw [purpose] at purposed
+      have is : fromPurpose own = mark.bound.context.purpose := Option.some.inj purposed
+      have route' : mark.bound.context.consumingRoute = PurposeRoute own := by
+        obtain ⟨id, members, made⟩ := opened.made
+        have := congrArg (fun bound : BoundCollection => bound.context.consumingRoute) made
+        refine this.trans ?_
+        show Fvapi.Store.PurposeRoute mark.bound.context.purpose = _
+        rw [← is]
+        cases own <;> rfl
+      have finds := kept.finds inside named
+      refine ⟨collection, own, name, purpose, fun same => ?_, fun other => ?_⟩
+      · unfold ReadState.about
+        rw [finds]
+        dsimp only [Mark.cursor]
+        rw [route', same, ← name, ← purpose_named given, says.filter]
+        simp
+        rfl
+      · unfold ReadState.about
+        rw [finds]
+        dsimp only [Mark.cursor]
+        rw [route']
+        simp [Ne.symm other]
+        rfl
+  · intro free
+    unfold ReadState.about
+    rw [kept.misses fun mark inside named => free ⟨(mark.page, mark.over), by
+      rw [kept.good]
+      exact List.mem_map_of_mem (f := fun mark : Mark => (mark.page, mark.over)) inside, named⟩]
+    rfl
+
 theorem grants : FvapiSelf.StoreNative.Grants := by
   intro hash dir limits engine cell ground cells
   obtain ⟨books, marks, kept⟩ := all_kept ground cells
@@ -123,9 +170,9 @@ theorem pages : FvapiSelf.StoreNative.Pages := by
   obtain ⟨books, marks, kept⟩ := all_kept ground cells
   obtain ⟨bound, booked, -⟩ := kept.told one there
   have opened := kept.opened _ booked
-  obtain ⟨collection, chosen, items, name, purposed, values, read⟩ := opened.read
+  obtain ⟨collection, chosen, items, name, purposed, values, read, own⟩ := opened.read
   refine ⟨seen engine one.opening.root, collection, chosen, items, opened.shown, seen_is, name,
-    read, ?_⟩
+    own, read, ?_⟩
   intro told there' same
   obtain ⟨bound', booked', says⟩ := kept.told told there'
   obtain rfl : bound = bound' :=
@@ -197,9 +244,9 @@ theorem whole : FvapiSelf.StoreNative.Whole := by
   intro hash dir limits engine cell opening trail ground cells row told
   obtain ⟨one, inside⟩ := trail_one row
   obtain ⟨there, rfl⟩ := told one inside
-  obtain ⟨snapshot, collection, chosen, items, shown, seen, name, read, all⟩ :=
+  obtain ⟨snapshot, collection, chosen, items, shown, seen, name, own, read, all⟩ :=
     pages hash dir limits engine cell ground cells one there
-  refine ⟨snapshot, collection, chosen, shown, seen, name, ?_⟩
+  refine ⟨snapshot, collection, chosen, shown, seen, name, own, ?_⟩
   rw [trail_items (items := items) (size := fun position => cursorSize snapshot.state
     (asked one.opening.query collection) engine one.opening.number position items.length) row ?_,
     List.drop_zero]

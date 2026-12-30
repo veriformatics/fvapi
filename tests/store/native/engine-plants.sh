@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Plants for the native harnesses, on vflab from the repo root: each = exact replacements (anchor count 1), built into its
 # harness alone; the case named beside it must end otherwise than passed. A case of the engine's (tests/store/native/Engine.lean)
-# = FAIL, HUNG (a deadlock, 400 s) or the process gone (rc 70: the store's own "broken"); `kinds` = engine-kinds.py; `walk` =
-# the random histories of tests/store/native/Walk.lean. A clean pass of every named case comes first. The files + the harnesses' sha256 are restored.
+# = FAIL, HUNG (a deadlock, 400 s) or the process gone (rc 70: the store's own "broken"); `lookup/CASE` = one of the
+# lookup's (tests/lookup/Cases.lean); `kinds` = engine-kinds.py; `walk` = the random histories of tests/store/native/Walk.lean. A clean pass of every named case comes first. The files + the harnesses' sha256 are restored.
 # rc 0 = every plant fired.
 #   engine-plants.sh [PLANT ...]
 set -u
 EN=Fvapi/Store/Engine.lean SE=Fvapi/Store/Session.lean IO=Fvapi/Store/ModelIO.lean MW=Fvapi/Store/ModelWriter.lean
 HE=Fvapi/Store/Held.lean DM=Fvapi/Store/DevModel.lean DR=Fvapi/Store/Draw.lean RD=Fvapi/Store/Reader.lean
+LK=Fvapi/Lookup.lean
 BIN=.lake/build/bin
-FILES=("$EN" "$SE" "$IO" "$MW" "$HE" "$DM" "$DR" "$RD") EXES=(fvapi-store-engine-probe fvapi-store-native-walk)
+FILES=("$EN" "$SE" "$IO" "$MW" "$HE" "$DM" "$DR" "$RD" "$LK") EXES=(fvapi-store-engine-probe fvapi-store-native-walk fvapi-lookup-probe)
 T=$(mktemp -d) fail=0
 declare -A CASES=()
 for file in "${FILES[@]}"; do cp "$file" "$T/"; done
@@ -19,6 +20,7 @@ trap 'restore; rm -rf "$T"' EXIT
 harness() {
   case $1 in
   walk) "$2/fvapi-store-native-walk" 1 400 ;;
+  lookup/*) "$2/fvapi-lookup-probe" "${1#lookup/}" ;;
   kinds) python3 -I tests/store/native/engine-kinds.py "$2/fvapi-store-engine-probe" "$PWD/$BIN/fvapi" "$PWD" ;;
   *) "$2/fvapi-store-engine-probe" "$1" ;;
   esac
@@ -34,7 +36,7 @@ chosen=("$@")
 plant() {
   local name=$1 case=$2 file=$3 out rc exe=fvapi-store-engine-probe; shift 3
   [ ${#chosen[@]} -eq 0 ] || [[ " ${chosen[*]} " == *" $name "* ]] || return 0
-  [ "$case" != walk ] || exe=fvapi-store-native-walk
+  case $case in walk) exe=fvapi-store-native-walk ;; lookup/*) exe=fvapi-lookup-probe ;; esac
   if [ -z "${CASES[$case]:-}" ]; then
     CASES[$case]=1
     harness "$case" "$T/clean" > "$T/out" 2>&1 || { echo "clean $case: failed"; tail -n 5 "$T/out"; fail=1; return; }
@@ -143,6 +145,31 @@ plant short-write walk "$HE" 'some (.ok (moved machine found count, count))' 'so
 plant not-poisoned walk "$DM" '    poisoned := true
     queue' '    poisoned := false
     queue'
+plant lookup-once lookup/raced-once "$LK" 'then lookup engine ask still attempts' \
+  'then (if attempts = 99 then lookup engine ask still attempts else return failed (.busy "catalog"))'
+plant late-attempt lookup/late "$LK" 'unless ← still do return failed late
+    let (plan' 'let _ ← still
+    let (plan'
+plant late-submission lookup/late "$LK" 'unless ← still do return failed late
+    match' 'let _ ← still
+    match'
+plant late-answer lookup/late "$LK" 'unless ← still do return failed late (unsure := true)' 'let _ ← still'
+plant late-sure lookup/late "$LK" 'return failed late (unsure := true)' 'return failed late'
+plant lookup-any lookup/lost "$LK" 'if textAt error "tag" == "stale_basis" then' 'if textAt error "tag" != "" then'
+plant lookup-sure lookup/lost "$LK" 'textAt error "status" == "indeterminate"⟩' 'false⟩'
+plant lookup-refused lookup/lost "$LK" '.refused error) => return .error ⟨error, false⟩' '.refused error) => return .error ⟨error, true⟩'
+plant lookup-sources lookup/records "$LK" 'engine.submit plan.sources plan.command' 'engine.submit ask.sources plan.command'
+plant lookup-cursors lookup/lists "$LK" 'plan.reply ask cursors told' 'plan.reply ask cursors.reverse told'
+plant further-limit lookup/lists "$LK" '"matches" caller cursor limit budget' '"matches" caller cursor (min limit 40) budget'
+plant catalog-route lookup/answers "$LK" 'engine.follow "catalog" caller' 'engine.follow "matches" caller'
+plant catalog-budget lookup/budgets "$LK" 'budget := catalogBudget }' 'budget := Fvapi.Lookup.budget }' \
+  'caller cursor limit catalogBudget' 'caller cursor limit budget'
+plant entry-newest lookup/answers "$LK" '(SealedRoot.revision? root id number).map' \
+  '(SealedRoot.revision? root id (some (number.getD 1))).map'
+plant opening-order lookup/lists "$EN" 'return .ok (value, cursors.reverse)' 'return .ok (value, cursors)'
+plant opening-part lookup/lists "$EN" '          | .error error => return .error error
+          | .ok page => cursors :=' '          | .error _ => cursors := none :: cursors
+          | .ok page => cursors :='
 restore
 build "${EXES[@]}" || fail=1
 [ "$(sums)" = "$clean" ] || { echo "restore: another harness"; fail=1; }

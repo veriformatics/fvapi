@@ -1,0 +1,60 @@
+args/missing	L13	accept wrong arguments or exit other than 2
+args/other	L13	accept wrong arguments or exit other than 2
+args/extra	L13	accept wrong arguments or exit other than 2
+args/flag	L13	accept wrong arguments or exit other than 2
+frame/empty	L13	invent a line for empty stdin
+frame/blank	L13,J2	strip blank lines, split on CR, stop after invalid or append a line after LF
+frame/last	L13	lose final unterminated lookup
+frame/whitespace	L13	drop final nonempty whitespace without LF
+frame/waits-for-eof	L13	start writing replies before consuming the input
+keys/empty	L1,L3	hit an empty shelf, drop empty lists or permute miss keys
+keys/split	L1,W1a	require a common target for spec and digest, or ignore a key
+keys/history	L1,L3	hide a replaced revision or combine keys across revisions of one id
+keys/artifact	L1,W1a	treat absent artifact as wildcard, digest as artifact, or match only a prefix
+keys/tags	L13,P00b	limit the seam to sd1 or compare digest bodies without tags
+keys/repeated-target-keys	L1,L2,P00d	reject shared fields or emit a posting per witness instead of per pair
+miss/2	L1,L2,L3	union instead of conjunction, omit/reorder lists or rank over the wrong key
+miss/3	L1,L2,L3	union instead of conjunction, omit/reorder lists or rank over the wrong key
+miss/growth	L1,L3	freeze every list when a new revision satisfies only some keys of a miss
+miss/pairwise	L1,L3	combine three pairwise witnesses into one hit
+rank/pairs	L1,L2	peel by id instead of revision pair, or lose unrelated coverage of the same id
+rank/local	L1,L2	an excluded superset lowers a candidate's rank even though its artifact differs
+rank/chain	L2	truncate deep layers or miss a strict superset across 64 candidates
+rank/antichain	L2	rank incomparable sets by cardinality or shared fields
+rank/parents	L2	use number of supersets or shortest path, not longest strict chain
+cycle/abc	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+cycle/acb	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+cycle/bac	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+cycle/bca	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+cycle/cab	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+cycle/cba	L2,Ranking	pairwise comparison cycles; insertion order changes the pick
+rank/equal	L2	let equal sets dominate, merge their entries or lose identical revisions
+rank/spec	L2,P00d	ignore spec in complete coverage
+rank/digest	L2,P00d	ignore digest in complete coverage
+rank/module	L2,P00d	ignore module in complete coverage
+rank/declaration	L2,P00d	ignore declaration in complete coverage
+rank/id-bytes	L2	locale, natural or reverse order for prefixes, punctuation or digits
+rank/numbers	L2,P00b	sort revisions as text, by arrival, or in a narrow integer
+members/order	L13,J2,J3,J4	require sorted JSON input or preserve input order or escapes in output
+members/missing	L13	accept a missing required member or an empty set of keys
+members/unknown	L13	ignore extra root, target or key members, or accept a different operation
+members/duplicates	L13,J3	first/last wins, or compare keys before decoding escapes
+members/types	L13,J1	coerce bool, null, integer or container fields, including present null artifact
+members/retry	L13	overwrite, double-count or reserve a pair after rejection
+scalar/ident-good	L13,ident	narrow identifier alphabet, length or endpoint rules
+scalar/ident-bad	L13,ident	admit malformed entry or target identifiers or accept them as keys
+scalar/sha	L13,sha256	accept non-hex, uppercase, prefixed or wrong-width subjects or keys
+scalar/digest	L13,digest	ignore digest tag bounds, separator, case or hash grammar
+scalar/name-good	L13,lean_name,J2	restrict names to Lean syntax or exclude legal scalar values or 1024 bytes
+scalar/name-bad	L13,lean_name	accept empty, over-byte-limit or control-containing names
+scalar/revision	L13,P00b,J2	accept zero, out-of-range, float, coerced or non-JSON revisions
+targets/size	L13,P00d	wrong 1..256 bounds or ignore the final target in coverage
+targets/tuple	L13,P00d	sort JSON text, UTF-16, concatenated fields or normalized names instead of tuple bytes
+targets/unsorted	L13,P00d	sort on admission, allow repeated decoded tuples or skip a tuple field
+json/bytes	L13,J2	accept BOM, UTF-16, malformed UTF-8 or substitute a replacement scalar
+json/escapes	L13,J2	admit bad escapes, raw controls or unpaired surrogates in a name
+json/text	L13,J2	ignore trailing data, non-JSON whitespace or malformed and nonobject lines
+json/bounds	L13,J1,J3	confuse nesting with brackets in strings, fail recovery at depth or string limits
+postings/statement_digest	L1,L2,L3,L13	drop, duplicate or misorder postings on either side of 1024 and 2048
+postings/artifact_sha256	L1,L2,L3,L13	drop, duplicate or misorder postings on either side of 1024 and 2048
+postings/spec_id	L1,L2,L3,L13	drop, duplicate or misorder postings on either side of 1024 and 2048

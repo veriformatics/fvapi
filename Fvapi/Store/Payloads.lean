@@ -23,6 +23,13 @@ def targetsSchema : Schema := .array 1 256 targetSchema
 def checkerSchema : Schema := .record [req "spec_id" .ident, req "declaration" .leanName,
   required "coverage" (enumeration ["full", "partial"])]
 
+/-- E-A86: the module's numbers + the functions that an entry is about, by their code. -/
+def codeSchema : Schema := .record [req "imports" .number, opt "segments" (.text 1 1024),
+  req "data_bytes" .number, opt "start" .number, opt "call_ctors" .number,
+  opt "apply_data_relocs" .number, opt "initialize" .number,
+  required "functions" (.array 1 32 (.record [opt "name" (.text 1 256),
+    req "fingerprint" .digest, req "things" (.text 2 3072)]))]
+
 def typedBlobSchema : Schema := .record [req "format" .label, req "version" .positive,
   required "blob" blobSchema]
 
@@ -82,7 +89,8 @@ def entryPayload : Schema := payload [req "id" .ident, req "revision" .positive,
   required "subject" subjectSchema, required "targets" targetsSchema,
   optional "checker" checkerSchema, req "toolchain" .label, req "licence_spdx" .spdx,
   req "terms" (.text 1 1024), required "archive" blobSchema, req "unpacked_bytes" .positive,
-  required "admission" (refSchema .admissionReceipt), req "admitted_ms" .number]
+  required "admission" (refSchema .admissionReceipt), req "admitted_ms" .number,
+  optional "code" codeSchema]
 
 def originPayload : Schema := payload [req "id" .id128,
   required "origin" (enumeration ["request", "miss"]), required "keys" keysSchema,

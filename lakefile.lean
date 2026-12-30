@@ -215,6 +215,18 @@ lean_exe «fvapi-store-bench» where
 lean_exe «fvapi-store-load» where
   root := `tests.store.cost.Load
 
+/-- The lookup over a running engine: its replies, its records, what comes between. -/
+lean_exe «fvapi-lookup-probe» where
+  root := `tests.lookup.Cases
+
+/-- The nearest entry over WebAssembly files. -/
+lean_exe «fvapi-code-near» where
+  root := `tests.code.Near
+
+/-- What a lookup costs, by the shape of the library. -/
+lean_exe «fvapi-lookup-bench» where
+  root := `tests.lookup.Bench
+
 lean_exe «fvapi-store-engine-host» where
   root := `TestsU4N.EngineHost
 

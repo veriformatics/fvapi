@@ -103,10 +103,12 @@ tests-store lean
 tests-u4    blind
 tests-u4-native blind-native
 tests-u4n   blind-native
+tests-u5    blind-native
 fsync       lean
 wire        lean
 fuzz-replay lean
 digest      lean
+code        lean
 imports     checks
 spec        checks
 python      checks
@@ -324,6 +326,15 @@ tests_u4n() {
     FVAPI_NATIVE_DIR="$store" python3 -I -B TestsU4N/suite.py --jobs 4 | awk '!/^PASS /'
 }
 
+# The lookup (docs/contracts/U5-lookup.md L13): its own cases over a running engine, then the blind
+# suite of discovery + order, its wrong references first.
+tests_u5() {
+    lake build fvapi fvapi-lookup-probe >/dev/null || return 1
+    FVAPI_NATIVE_DIR="${FVAPI_NATIVE_DIR:-/dev/shm}" .lake/build/bin/fvapi-lookup-probe || return 1
+    python3 -I -B TestsU5/suite.py .lake/build/bin/fvapi --controls || return 1
+    python3 -I -B TestsU5/suite.py .lake/build/bin/fvapi
+}
+
 # Real external-object lifetime + guard under sanitizers, then the package-boundary filesystem IO.
 fsync() { bash tests/fsync/native.sh && bash tests/fsync/driver.sh; }
 
@@ -338,6 +349,15 @@ wire() {
 # Fuzz corpora (U3 contract "Fuzz"; tools/fuzz.sh): every seed + pinned finding through each target's
 # engine-free build; FVAPI_FUZZ_TARGET narrows a probe's run to one target.
 fuzz_replay() { bash tools/fuzz.sh replay ${FVAPI_FUZZ_TARGET:+"$FVAPI_FUZZ_TARGET"}; }
+
+# A function's code as a fingerprint, the nearest entry (docs/contracts/U5-lookup.md G9): the recorded
+# vectors, every opcode, generated modules + spoiled ones, the command's rows + exits, against a second
+# implementation from docs/code-cf1.md; then the blind suite from the contract, its wrong references first.
+code() {
+    lake build fvapi fvapi-code-near >/dev/null || return 1
+    python3 -I tests/code/check.py .lake/build/bin/fvapi .lake/build/bin/fvapi-code-near || return 1
+    python3 -I -B TestsU5/code_suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-code-near --controls
+}
 
 # The statement digest (docs/contracts/U5-lookup.md D10): the recorded vectors, shared terms + limits
 # through the shipped encoder, then `fvapi digest` end to end against an independent computation.

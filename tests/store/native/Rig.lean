@@ -259,4 +259,51 @@ def plain (root : Files.RootPath) (limits : Limits := endless) : IO Engine := do
   told "init" (← Engine.init { root, limits, inboxEntries := 4096, inboxBytes := 268435456 }
     storeId founder (← Engine.Outside.system))
 
+/-- Its newest root has a checkpoint of the rows' index. -/
+def checkpointed (root : SealedRoot) : Bool :=
+  (root.layout.views.get .rows).checkpoint.isSome
+
+/-! Cases, each on a store of its own. -/
+
+/-- A directory for `act`, in `FVAPI_NATIVE_DIR`, else `/dev/shm` or `/tmp`; gone behind it. -/
+def below (name : String) (act : String → IO UInt32) : IO UInt32 := do
+  let memory := if ← System.FilePath.isDir "/dev/shm" then "/dev/shm" else "/tmp"
+  let base := (← IO.getEnv "FVAPI_NATIVE_DIR").getD memory
+  let directory := s!"{base}/{name}-{Fvapi.Hash.hex (← IO.getRandomBytes 8)}"
+  IO.FS.createDirAll directory
+  try act directory
+  finally IO.FS.removeDirAll directory
+
+/-- The cases whose names contain one of `names`, or all: rc 1 = one failed, 3 = one hung. -/
+def runCases (directory what : String) (cases : List (String × (Files.RootPath → IO Unit)))
+    (names : List String) : IO UInt32 := do
+  let chosen := cases.filter fun (name, _) =>
+    names.isEmpty || names.any fun part => (name.splitOn part).length ≠ 1
+  let mut failed := 0
+  for (name, case) in chosen do
+    let start ← IO.monoMsNow
+    let task ← IO.asTask (prio := .dedicated) (case ⟨directory, name⟩)
+    while !(← IO.hasFinished task) do
+      if 400000 < (← IO.monoMsNow) - start then
+        IO.println s!"HUNG {name}"
+        IO.FS.removeDirAll directory
+        IO.Process.exit 3
+      IO.sleep 5
+    match task.get with
+    | .ok () => IO.println s!"PASS {name} {(← IO.monoMsNow) - start} ms"
+    | .error error =>
+      failed := failed + 1
+      IO.println s!"FAIL {name}: {error}"
+    (← IO.getStdout).flush
+  IO.println s!"{what} cases={chosen.length} failed={failed}"
+  return if failed = 0 && !chosen.isEmpty then 0 else 1
+
+/-- An engine that a failed case left open keeps a thread: `main` would wait for it. -/
+def exits (run : IO UInt32) : IO Unit := do
+  let rc ← try run catch error =>
+    IO.println s!"FAIL {error}"
+    pure 1
+  (← IO.getStdout).flush
+  IO.Process.exit rc.toUInt8
+
 end tests.store.native.Engine

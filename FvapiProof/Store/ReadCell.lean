@@ -109,7 +109,8 @@ structure Opened (hash : Fvapi.Store.Hash) (dir : Fvapi.Sys.Files.RootPath)
     purposeOfCollection (collectionName collection) = some bound.context.purpose ∧
     (listOf bound.members).mapM (PageItem.value bound.root hash) = .ok items ∧
     SnapshotRead (Convert.hash hash) (readable limits) (ownOrder chosen)
-      (seen engine opening.root) (asked opening.query collection) (.ok items)
+      (seen engine opening.root) (asked opening.query collection) (.ok items) ∧
+    ∀ found, opening.found = some found → matching collection ∧ chosen = found
 
 theorem page_numbered {bound : BoundCollection} {items : List Value} {collection : Collection}
     {number : String}
@@ -167,7 +168,7 @@ theorem first_opens (ground : Ground hash dir limits engine) {root : SealedRoot}
     (is : Viewed limits engine (Shown hash dir) root pin)
     (ran : pin.first hash query position owner = .ok (bound, page)) {number : String}
     (wide : Hex 32 number) :
-    Opened hash dir limits engine ⟨number, root, query⟩ (numbered bound number) ∧
+    Opened hash dir limits engine ⟨number, root, query, none⟩ (numbered bound number) ∧
       (numbered bound number).page hash 0 query.limit query.budget = .ok page := by
   obtain ⟨shown, taken, rfl⟩ := viewed is
   have stood := stood ground shown
@@ -200,11 +201,90 @@ theorem first_opens (ground : Ground hash dir limits engine) {root : SealedRoot}
     exact values
   rw [← purposeIs] at named'
   refine ⟨⟨shown, wide, ⟨Fvapi.Store.fixedHex taken, members, ?_⟩, ?_, collection, matches', items,
-    name, named', values, read⟩, ?_⟩
+    name, named', values, read, nofun⟩, ?_⟩
   · show numbered bound number = numbered (ReadPin.bound _ _ bound.context.purpose _ _ _) number
     rw [purposeIs, ← made]
   · rw [made]
     exact retained_is named found
+  · exact (page_numbered values named' own wide 0 query.limit query.budget).trans chosen
+
+theorem matched_ran {pin : ReadPin} {query : PageQuery} {list : List Fvapi.Store.EntryId}
+    {bound : BoundCollection} {page : Fvapi.Store.Page}
+    (ran : pin.matched hash query list = .ok (bound, page)) :
+    ∃ purpose, purposeOfCollection query.collection = some purpose ∧
+      bound = pin.bound query.caller purpose query.filter (.matched list.toArray) 1 ∧
+      bound.page hash 0 query.limit query.budget = .ok page := by
+  unfold ReadPin.matched at ran
+  cases named : purposeOfCollection query.collection with
+  | none => rw [named] at ran; cases ran
+  | some purpose =>
+    rw [named] at ran
+    dsimp only at ran
+    obtain ⟨page', is, ran⟩ := TierB.bind_eq_ok ran
+    cases ran
+    exact ⟨purpose, rfl, rfl, is⟩
+
+/-- The items of a list of matches that a lookup has found. -/
+theorem found_items {chosen : List EntryId} {collection : Collection}
+    {snapshot : SnapshotData} {items : List Value} {query : PageQuery}
+    (matched : matching collection)
+    (read : SnapshotRead (Convert.hash hash) (readable limits) (ownOrder chosen)
+      snapshot (asked query collection) (.ok items)) :
+    items = chosen.map entryValue := by
+  cases read with
+  | ok _ _ denotes =>
+    simp only [matching, List.mem_cons, List.not_mem_nil, or_false] at matched
+    obtain ⟨-, denotes⟩ := denotes
+    rcases matched with rfl | rfl
+    all_goals
+      obtain ⟨members, is, -, -, items⟩ := denotes
+      rw [items, show members = _ from is]
+
+/-- So does the first page of such a list. -/
+theorem found_opens (ground : Ground hash dir limits engine) {root : SealedRoot} {pin : ReadPin}
+    {query : PageQuery} {list : List Fvapi.Store.EntryId} {collection : Collection}
+    {snapshot : SnapshotData} {items : List Value} {bound : BoundCollection}
+    {page : Fvapi.Store.Page} (is : Viewed limits engine (Shown hash dir) root pin)
+    (matched : matching collection) (name : collectionName collection = query.collection)
+    (same : Seen engine root snapshot)
+    (read : SnapshotRead (Convert.hash hash) (readable limits) (ownOrder (list.map toEntryId))
+      snapshot (asked query collection) (.ok items))
+    (ran : pin.matched hash query list = .ok (bound, page)) {number : String}
+    (wide : Hex 32 number) :
+    Opened hash dir limits engine ⟨number, root, query, some (list.map toEntryId)⟩
+        (numbered bound number) ∧
+      (numbered bound number).page hash 0 query.limit query.budget = .ok page := by
+  obtain ⟨shown, taken, rfl⟩ := viewed is
+  obtain ⟨purpose, named, made, chosen⟩ := matched_ran ran
+  obtain rfl : snapshot = seen engine root := by
+    obtain ⟨id, state, reference, address, world⟩ := same
+    cases snapshot
+    subst id state reference address world
+    rfl
+  have items_are := found_items matched read
+  have own : Hex 32 bound.context.collectionId := by
+    rw [made, ReadPin.bound, numeral_is]
+    exact numeral_hex 1
+  have purposeIs : bound.context.purpose = purpose := by
+    rw [made]
+    rfl
+  have named' : purposeOfCollection (collectionName collection) = some bound.context.purpose := by
+    rw [purposeIs, name]
+    exact named
+  have values : (listOf bound.members).mapM (PageItem.value bound.root hash) = .ok items := by
+    rw [made, items_are, List.map_map]
+    exact Matches.matched_items _ _ _
+  refine ⟨⟨shown, wide, ⟨Fvapi.Store.fixedHex taken, .matched list.toArray, ?_⟩, ?_, collection, _,
+    items, name, named', values, read, fun _ given => ⟨matched, Option.some.inj given⟩⟩, ?_⟩
+  · show numbered bound number = numbered (ReadPin.bound _ _ bound.context.purpose _ _ _) number
+    rw [purposeIs, ← made]
+  · rw [made]
+    show 512 + Fvapi.Json.printSize query.filter + 224 * list.toArray.size = _
+    unfold cursorBytes
+    rw [FvapiProof.Json.Size.printSize_canonical, Nat.mul_comm 224]
+    simp only [matching, List.mem_cons, List.not_mem_nil, or_false] at matched
+    rcases matched with rfl | rfl <;> simp [← name, collectionName, ReadPin.bound, numbered,
+      Members.size]
   · exact (page_numbered values named' own wide 0 query.limit query.budget).trans chosen
 
 section Facts
@@ -262,7 +342,7 @@ theorem Opened.valid (is : Opened hash dir limits engine opening bound)
     obtain ⟨closure, -, all, held, -⟩ := means.2.2.2.2.1
     exact (held _ ((all _).mpr (.root List.mem_cons_self))).1
   refine (Snapshot.cursorContextValidExact _).mpr ?_
-  obtain ⟨collection, chosen, items, name, named, -, read⟩ := is.read
+  obtain ⟨collection, chosen, items, name, named, -, read, -⟩ := is.read
   have fits : (asked opening.query collection).Valid := by
     cases read with
     | ok _ _ denotes => exact denotes.1
@@ -286,7 +366,7 @@ theorem Opened.length (is : Opened hash dir limits engine opening bound)
     bound.members.size = items.length ∧ items.length ≤ maxNumber := by
   refine ⟨by rw [ReadPages.size_eq, (ReadPages.mapM_at values).1], ?_⟩
   have means := represented (limits := limits) (stood ground is.shown) ground.limits
-  obtain ⟨collection, chosen, items', name, named, values', read⟩ := is.read
+  obtain ⟨collection, chosen, items', name, named, values', read, -⟩ := is.read
   cases values.symm.trans values'
   cases read with
   | ok _ _ denotes =>

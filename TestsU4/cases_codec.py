@@ -10,6 +10,7 @@ from typing import Any
 from TestsU4.image import Image
 from TestsU4.oracle import (
     BOUNDS,
+    CODE_FREE_ENTRY_BOUND,
     CURRENT,
     GENERIC,
     HISTORY_MAX_LEVEL,
@@ -43,6 +44,10 @@ from TestsU4.oracle import (
     typed,
 )
 from TestsU4.transport import Case, Harness, check, equal
+
+
+def code_free_bound(kind: str) -> int:
+    return CODE_FREE_ENTRY_BOUND if kind == "entry-revision" else BOUNDS[kind]
 
 
 def scalar_values(schema: Scalar) -> list[tuple[str, Any]]:
@@ -451,7 +456,7 @@ def cases() -> list[Case]:
                 p["statement"] = "x" + "".join(rng.choices(alphabet[0:2] + alphabet[4:], k=rng.randrange(20)))
                 p["note"] = "".join(rng.choices(alphabet, k=rng.randrange(20)))
             data = canonical(envelope(kind, p))
-            check(len(data) <= BOUNDS[kind], f"P25 conservative bound {kind}")
+            check(len(data) <= code_free_bound(kind), f"P25 conservative bound {kind}")
             equal(h.codec(["record", kind, "--ref", sha(data), str(len(data))], data), codec_record(data, kind, {"kind": kind, **blob(data)}))
     out.append(Case("P-generated-canonical-addresses-seed-f4a001-n96", "T1", "P00f/P04/P25/J4/S", generated))
 
@@ -479,11 +484,11 @@ def oracle_controls() -> None:
     wide = wide_entry()
     check(local_valid("entry-revision", wide), "complete wide fixture obeys supported local schema")
     wide_bytes = canonical(envelope("entry-revision", wide))
-    check(1048576 < len(wide_bytes) <= BOUNDS["entry-revision"], "record schema permits over 1MiB without an arbitrary byte cap")
+    check(1048576 < len(wide_bytes) <= CODE_FREE_ENTRY_BOUND, "record schema permits over 1MiB without an arbitrary byte cap")
     for kind, p in samples.items():
         check(local_valid(kind, p), f"valid oracle sample {kind}")
         equal(codec_record(canonical(envelope(kind, p)), kind), {"ok": p}, f"oracle codec {kind}")
-        check(len(canonical(envelope(kind, p))) <= BOUNDS[kind], f"bound {kind}")
+        check(len(canonical(envelope(kind, p))) <= code_free_bound(kind), f"bound {kind}")
     for _, kind, p in _variants(samples):
         check(local_valid(kind, p), f"variant {kind}")
     equal(canonical({"\U00010000": 1, "": 2}), b'{"\xee\x80\x80":2,"\xf0\x90\x80\x80":1}', "UTF-8 key order")

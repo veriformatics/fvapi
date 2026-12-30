@@ -1,3 +1,4 @@
+import Fvapi.Lookup.Dev
 import Fvapi.Verify.Replay
 import Fvapi.Sys.Fsync.Dev
 import Fvapi.Wire.Dev
@@ -72,6 +73,7 @@ def run : List String → IO UInt32
   | "fsync" :: "run" :: rest => Fvapi.Sys.Fsync.Dev.run rest
   | "wire" :: rest => Fvapi.Wire.Dev.run rest
   | "store" :: rest => Fvapi.Store.Dev.run rest
+  | "lookup" :: rest => Fvapi.Lookup.Dev.run rest
   | "replay" :: rest => do
     match replayFlags rest with
     | none => IO.eprint usage; return 2

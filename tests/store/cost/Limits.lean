@@ -112,6 +112,14 @@ private def Owner.worn (owner : Owner) (session : SessionOf Held) (name : String
 /-- A text of `n` characters that takes six bytes each to print. -/
 private def control (n : Nat) : String := "".pushn '\x01' n
 
+/-- The most that an entry says of its functions' code (E-A86). -/
+private def widestCode : Value :=
+  let numbers := ["imports", "data_bytes", "start", "call_ctors", "apply_data_relocs", "initialize"]
+  .object (numbers.map (·, .int 9007199254740991) ++ [("segments", .str ("".pushn '1' 1024)),
+    ("functions", .arr (List.replicate 32 (.object [("name", .str (control 256)),
+      ("fingerprint", .str ("cf1:" ++ "".pushn 'f' 64)),
+      ("things", .str (String.join (List.replicate 1024 "f1 ")))])))])
+
 /-- The longest name of a declaration in print. -/
 private def quotes : String := "".pushn '"' 1024
 
@@ -143,7 +151,8 @@ private def largest (name : String) (state : Fvapi.Store.State) (entry : Shelved
     ("updated", attempt s!"{name}.claim" worn.1 (worn.2 + 1) claim),
     ("admitted", (admit s!"{name}.admit" name 1 256 now generation
       (archive := some ⟨.replicate 67000000 7⟩)
-      (closes := some (worn.1, worn.2 + 2, closed)) (name := quotes)).1)]
+      (closes := some (worn.1, worn.2 + 2, closed)) (name := quotes)
+      (code := some widestCode)).1)]
 
 private def withLimits (session : SessionOf Held) (limits : Limits) : SessionOf Held :=
   { session with state := { session.state with

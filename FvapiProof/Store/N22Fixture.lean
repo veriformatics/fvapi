@@ -23,7 +23,7 @@ theorem pathParts_intercalate (s : String) : String.intercalate "/" (pathParts s
   rw [e, List.map_id]
   exact List.intercalate_splitOn '/'
 
-/-! `pathParts` = the former `String.splitOn "/"` on every string. The legacy loop reads raw byte
+/-! `String.splitOn` for one character of one byte. Its loop reads raw byte
 positions through the reference definitions of `get`, `next`, `extract`; `width l` = the position
 after the characters `l`; the loop's state = a split `l ++ (m ++ r)` of the string: `l` consumed
 parts + separators, `m` the part being read, `r` the rest. -/
@@ -137,9 +137,17 @@ theorem next_at (l : List Char) (c : Char) (r : List Char) :
   rw [String.Pos.Raw.next, get_at]
   rfl
 
-theorem splitOnAux_slash (r : List Char) : ∀ (l m : List Char) (acc : List String),
-    String.splitOnAux (String.ofList (l ++ (m ++ r))) "/" ⟨width l⟩ ⟨width l + width m⟩ 0 acc =
-      acc.reverse ++ (List.splitOnPPrepend (· == '/') r m.reverse).map String.ofList := by
+theorem split_loop {sep : Char} (small : sep.utf8Size = 1) (r : List Char) :
+    ∀ (l m : List Char) (acc : List String),
+      String.splitOnAux (String.ofList (l ++ (m ++ r))) (String.ofList [sep]) ⟨width l⟩
+        ⟨width l + width m⟩ 0 acc =
+          acc.reverse ++ (List.splitOnPPrepend (· == sep) r m.reverse).map String.ofList := by
+  have sepGet : String.Pos.Raw.get (String.ofList [sep]) 0 = sep := get_at [] sep []
+  have sepNext : String.Pos.Raw.next (String.ofList [sep]) 0 = ⟨1⟩ :=
+    (next_at [] sep []).trans (by simp only [width, Nat.zero_add, small])
+  have sepEnd : String.Pos.Raw.atEnd (String.ofList [sep]) ⟨1⟩ = true := by
+    simp only [String.Pos.Raw.atEnd, utf8ByteSize_ofList, width, small, decide_eq_true_eq]
+    omega
   induction r with
   | nil =>
     intro l m acc
@@ -159,30 +167,26 @@ theorem splitOnAux_slash (r : List Char) : ∀ (l m : List Char) (acc : List Str
     have step : String.Pos.Raw.next (String.ofList (l ++ (m ++ c :: r))) ⟨width l + width m⟩ =
         ⟨width l + width m + c.utf8Size⟩ := by
       rw [shape, size, next_at, width_append]
-    have sepGet : String.Pos.Raw.get "/" 0 = '/' := rfl
-    have sepNext : String.Pos.Raw.next "/" 0 = ⟨1⟩ := rfl
-    have sepEnd : String.Pos.Raw.atEnd "/" ⟨1⟩ = true := rfl
     rw [String.splitOnAux, ite_eq_right]
     · rw [got, sepGet]
-      by_cases slash : c = '/'
-      · subst slash
+      by_cases is : c = sep
+      · subst is
         simp only [beq_self_eq_true, ite_true, step, sepNext, sepEnd]
-        have back : (⟨width l + width m + ('/' : Char).utf8Size⟩ : String.Pos.Raw).unoffsetBy ⟨1⟩ =
+        have back : (⟨width l + width m + c.utf8Size⟩ : String.Pos.Raw).unoffsetBy ⟨1⟩ =
             ⟨width l + width m⟩ := by
-          have one : ('/' : Char).utf8Size = 1 := rfl
-          simp only [String.Pos.Raw.ext_iff, String.Pos.Raw.byteIdx_unoffsetBy, one]
+          simp only [String.Pos.Raw.ext_iff, String.Pos.Raw.byteIdx_unoffsetBy, small]
           omega
         rw [back, extract_at]
-        have := ih (l ++ m ++ ['/']) [] (String.ofList m :: acc)
-        have w : width (l ++ m ++ ['/']) = width l + width m + ('/' : Char).utf8Size := by
+        have := ih (l ++ m ++ [c]) [] (String.ofList m :: acc)
+        have w : width (l ++ m ++ [c]) = width l + width m + c.utf8Size := by
           simp only [width_append, width]
           omega
-        have shape2 : l ++ m ++ ['/'] ++ ([] ++ r) = l ++ (m ++ '/' :: r) := by simp
+        have shape2 : l ++ m ++ [c] ++ ([] ++ r) = l ++ (m ++ c :: r) := by simp
         rw [shape2, w] at this
         simp only [width, Nat.add_zero] at this
-        rw [this, List.splitOnPPrepend_cons_pos (by rfl)]
+        rw [this, List.splitOnPPrepend_cons_pos (by simp)]
         simp
-      · have ne : (c == '/') = false := by simpa using slash
+      · have ne : (c == sep) = false := by simpa using is
         simp only [ne, Bool.false_eq_true, ite_false, String.Pos.Raw.unoffsetBy_zero, step]
         have := ih l (m ++ [c]) acc
         have w : width (m ++ [c]) = width m + c.utf8Size := by
@@ -190,21 +194,30 @@ theorem splitOnAux_slash (r : List Char) : ∀ (l m : List Char) (acc : List Str
           omega
         have shape2 : l ++ (m ++ [c] ++ r) = l ++ (m ++ c :: r) := by simp
         rw [shape2, w, ← Nat.add_assoc] at this
-        rw [this, List.splitOnPPrepend_cons_neg (by simpa using slash)]
+        rw [this, List.splitOnPPrepend_cons_neg (by simpa using is)]
         simp
     · simp only [String.Pos.Raw.atEnd, utf8ByteSize_ofList, width_append, width, decide_eq_true_eq]
       omega
+
+theorem split_is {sep : Char} (small : sep.utf8Size = 1) (s : String) :
+    s.splitOn (String.ofList [sep]) = (s.toList.splitOn sep).map String.ofList := by
+  have aux := split_loop small s.toList [] [] []
+  simp only [List.nil_append, width, Nat.add_zero, String.ofList_toList, List.reverse_nil,
+    List.splitOnPPrepend_nil_right] at aux
+  have some' : ¬ (String.ofList [sep] == "") = true := by
+    intro same
+    have := congrArg String.toList (eq_of_beq same)
+    rw [String.toList_ofList] at this
+    cases this
+  rw [String.splitOn, ite_eq_right some', List.splitOn_eq_splitOnP]
+  exact aux
 
 end Split
 
 /-- The splitter keeps the frozen grammar's reading of a path: core `split` = legacy `splitOn`. -/
 theorem pathParts_splitOn (s : String) : pathParts s = s.splitOn "/" := by
-  have aux := Split.splitOnAux_slash s.toList [] [] []
-  simp only [List.nil_append, Split.width, Nat.add_zero, String.ofList_toList, List.reverse_nil,
-    List.splitOnPPrepend_nil_right] at aux
-  rw [pathParts, String.toList_split_char, String.splitOn, ite_eq_right (by decide)]
-  rw [List.splitOn_eq_splitOnP]
-  exact aux.symm
+  rw [pathParts, String.toList_split_char]
+  exact (Split.split_is (sep := '/') (by decide) s).symm
 
 theorem pathParts_ne_nil (s : String) : pathParts s ≠ [] := by
   intro empty

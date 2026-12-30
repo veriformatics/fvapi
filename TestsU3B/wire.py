@@ -564,10 +564,138 @@ def largest(out: Cases):
     out.add("T22", "max-canonical-request-786692", route="request", raw=raw)
 
 
+def code_vectors():
+    """W checks Code's shape only. No order, uniqueness, recognized tag or parsed number list."""
+    digest = "f01abce9" * 8
+    fn = {"fingerprint": "cf1:" + digest, "things": "f0"}
+    full_fn = {**fn, "name": "export"}
+    minimal = {"imports": 0, "data_bytes": 0, "functions": [fn]}
+    full = {"imports": 2, "data_bytes": 8, "segments": "3 5", "start": 9, "call_ctors": 10,
+            "apply_data_relocs": 11, "initialize": 12, "functions": [full_fn]}
+    yield "T11", "minimal", minimal, True
+    yield "T11", "all", full, True
+    yield "T11", "opaque", {**full, "segments": "?", "functions": [{**fn, "things": "不是数字"}]}, True
+    yield "T11", "repeated-reversed", {**full, "functions": [{**fn, "things": "f9"}, fn, fn]}, True
+    for level, path, schema in (("code", (), O.CODE), ("function", ("functions", 0), O.CODE_FUNCTION)):
+        for key in O.fields(schema):
+            omitted = copy.deepcopy(full)
+            del at(omitted, path)[key]
+            yield "T12", f"{level}-missing-{key}", omitted, key in schema.optional
+        yield "T12", f"{level}-null", replaced(full, path, None), False
+        yield "T12", f"{level}-wrong-type", replaced(full, path, []), False
+    for count in (0, 1, 32, 33):
+        yield "T12", f"functions-{count}", {**full, "functions": [full_fn] * count}, 1 <= count <= 32
+    for label, value in (("wrong-type", fn), ("null", None), ("bad-last", [fn] * 31 + [{**fn, "things": "x"}])):
+        yield "T12", f"functions-{label}", {**full, "functions": value}, False
+    for key in ("imports", "data_bytes", "start", "call_ctors", "apply_data_relocs", "initialize"):
+        for label, value in (("zero", 0), ("max", O.MAX_INT), ("above", O.MAX_INT + 1), ("negative", -1),
+                             ("bool", False), ("string", "1"), ("null", None)):
+            yield "T13", f"{key}-{label}", {**full, key: value}, label in ("zero", "max")
+    for key, lo, hi in (("segments", 1, 1024), ("name", 1, 256), ("things", 2, 3072)):
+        path = (key,) if key == "segments" else ("functions", 0, key)
+        for label, value, valid in (
+            ("below", "x" * (lo - 1), False), ("low", "x" * lo, True), ("high", "x" * hi, True),
+            ("above", "x" * (hi + 1), False), ("utf8-low", "λ", True), ("utf8", "λ" * (hi // 2), True),
+            ("utf8-above", "λ" * (hi // 2) + "1", False), ("controls", "\0\x7f\r\n", True),
+            ("null", None, False), ("wrong-type", 0, False), ("J1-above", "x" * 65537, False),
+        ):
+            yield "T13", f"{key}-{label}", replaced(full, path, value), valid
+    for label, value, valid in (
+        ("tag-1", "0:" + digest, True), ("tag-16", "a0" * 8 + ":" + digest, True),
+        ("future", "next3:" + digest, True), ("tag-empty", ":" + digest, False),
+        ("tag-17", "a" * 17 + ":" + digest, False), ("upper-tag", "CF1:" + digest, False),
+        ("punctuation", "cf_1:" + digest, False), ("separator", "cf1/" + digest, False),
+        ("several", "cf:1:" + digest, False), ("short", "cf1:" + digest[:-1], False),
+        ("long", "cf1:" + digest + "a", False), ("upper-hex", "cf1:" + digest.upper(), False),
+        ("nonhex", "cf1:" + digest[:-1] + "z", False), ("null", None, False), ("wrong-type", {}, False),
+    ):
+        yield "T13", f"fingerprint-{label}", replaced(full, ("functions", 0, "fingerprint"), value), valid
+
+
+def coded_response(route: str, code: Any) -> dict[str, Any]:
+    value = response_value(route)
+    if route == "catalog":
+        # Exercise every item, not only the first. Leave the original head code-free.
+        value["entries"].append(copy.deepcopy(value["entries"][0]))
+    item = value if route == "entry" else value["entries"][1]
+    item["id"] = "coded"
+    del item["subject"]["artifact_sha256"]
+    item["code"] = code
+    return value
+
+
+def code_responses(out: Cases):
+    bad = {"outcome": "bad_response"}
+    rng = random.Random(0xEA86)
+    for route in ("catalog", "entry"):
+        prefix = f"E-A86-{route}-"
+        for row, label, code, valid in code_vectors():
+            value = coded_response(route, code)
+            out.add(row, prefix + label, "response", route, value=value)
+            expected = {"ok": value} if valid else bad
+            assert exact(out.cases[-1].expected, expected), (route, label, "Code shape oracle")
+            if label in ("minimal", "all", "repeated-reversed"):
+                out.add("T20", prefix + label, "encode-response", route, value=value, expected=expected, roundtrip=True)
+            elif label in ("code-null", "function-missing-things"):
+                out.add("T20", prefix + label, "encode-response", route, value=value, rc=2)
+
+        # Also put code on the first head, with an artifact and no checker.
+        artifact = response_value(route)
+        item = artifact if route == "entry" else artifact["entries"][0]
+        assert "artifact_sha256" in item["subject"]
+        item.pop("checker", None)
+        item["has_checker"] = False
+        item["code"] = {**O.sample(O.CODE, True), "functions": [{"fingerprint": "cf1:" + O.HASH, "things": "f1"}]}
+        out.add("T11", prefix + "artifact", "response", route, value=artifact)
+        assert exact(out.cases[-1].expected, {"ok": artifact})
+        out.add("T20", prefix + "artifact", "encode-response", route, value=artifact, expected={"ok": artifact}, roundtrip=True)
+        malformed = copy.deepcopy(artifact)
+        (malformed if route == "entry" else malformed["entries"][0])["code"]["functions"] = []
+        out.add("T12", prefix + "artifact-invalid", "response", route, value=malformed)
+        assert out.cases[-1].expected == bad
+
+        known = coded_response(route, O.sample(O.CODE, True))
+        enriched = copy.deepcopy(known)
+        enriched["future"] = {"code": None}
+        if route == "catalog":
+            enriched["code"] = None  # known at an entry only, not at the page root
+        item = enriched if route == "entry" else enriched["entries"][1]
+        item["functions"] = False
+        item["code"]["required_features"] = ["unknown"]
+        item["code"]["functions"][0].update(index=0, extra={"imports": None})
+        out.add("T12", prefix + "recursive-additive", "response", route, value=enriched)
+        assert exact(out.cases[-1].expected, {"ok": known}), "drop additions only, including function.index"
+        # Unlike store envelopes, the client accepts noncanonical J2 encodings.
+        escaped = coded_response(route, {**O.sample(O.CODE), "segments": "𝄞\0"})
+        out.add("T11", prefix + "escaped", "response", route, raw=json.dumps(escaped).encode())
+        assert exact(out.cases[-1].expected, {"ok": escaped})
+        unsupported = {**coded_response(route, None), "required_features": ["future"]}
+        out.add("T18", prefix + "feature-before-code", "response", route, value=unsupported)
+        assert out.cases[-1].expected == {"outcome": "unsupported", "features": ["future"]}
+        raw = O.canonical({**known, "required_features": ["future"]})
+        duplicate = raw.replace(b'"imports":0', b'"imports":0,"imports":0')
+        assert duplicate != raw
+        out.add("T18", prefix + "duplicate-before-feature", "response", route, raw=duplicate)
+        assert out.cases[-1].expected == bad
+
+        for n in (1, 32, *rng.sample(range(2, 32), 6)):
+            functions = []
+            for i in range(n):
+                fn = {"fingerprint": f"v{n}:{rng.getrandbits(256):064x}", "things": f"f{n-i} t0"}
+                if rng.getrandbits(1):
+                    fn["name"] = rng.choice(("λ", "\x00", "\x7f", "𝄞"))
+                functions.append(fn)
+            code = {"imports": rng.randint(0, O.MAX_INT), "data_bytes": rng.randint(0, O.MAX_INT), "functions": functions}
+            value = coded_response(route, code)
+            expected = O.response(route, 200, O.canonical(value))
+            assert exact(expected, {"ok": value})
+            out.add("T20", prefix + f"generated-{n}", "encode-response", route, value=value, expected=expected, roundtrip=True)
+
+
 def generate() -> list[Case]:
     out = Cases()
     for generator in (schema_cases, driver_usage, lookup_combinations, scalars, mixed, json_composition, query_cases, body_modes, null_depth, features,
-                      pairings, refinements, encoders, acceptance, largest, ruled_refinements):
+                      pairings, refinements, encoders, acceptance, largest, ruled_refinements, code_responses):
         generator(out)
     return out.cases
 

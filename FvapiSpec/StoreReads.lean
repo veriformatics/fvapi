@@ -10,8 +10,9 @@ namespace FvapiSpec.StoreReads
 
 open Fvapi.Json FvapiSpec.Store
 open Fvapi.Store (BoundCollection PageQuery ReadPin ReadState RuntimeError SealedRoot)
-open FvapiSpec.Store.Formats (Convert.errorBack Convert.object Convert.world HashShape)
-open FvapiSpec.StoreModel (fromBytes toState toAddress toDigest)
+open FvapiSpec.Store.Formats (Convert.errorBack Convert.hash Convert.object Convert.world HashShape)
+open FvapiSpec.StoreHistory (readable)
+open FvapiSpec.StoreModel (fromBytes toState toAddress toDigest toEntryId)
 
 /-! ## Names, orders, texts -/
 
@@ -187,11 +188,13 @@ def FirstOf : List (Prop × RuntimeError) → Option RuntimeError → Prop
 def numeral (n : Nat) : String := String.ofList ((List.range 32).map fun place =>
   "0123456789abcdef".toList.getD (n / 16 ^ (31 - place) % 16) '0')
 
-/-- A collection that cursors go through, as its first page opened it. -/
+/-- A collection that cursors go through, as its first page opened it; `found` = its members, where
+they came with the request (U5). -/
 structure Opening where
   number : String
   root : SealedRoot
   query : PageQuery
+  found : Option (List EntryId)
 
 /-- A page that was told: whose it is, what it was asked for with, where it begins. -/
 structure Told where
@@ -280,14 +283,25 @@ def Viewed (root : SealedRoot) (pin : ReadPin) : Prop :=
   shown root ∧ ∃ (before after : ReadState) (number : Nat),
     before.view limits engine number root = .ok (after, pin)
 
-/-- A page that is about to be told, `behind` which other one: found by the reader's work between
+/-- A page that is about to be told, `behind` which other one: chosen by the reader's work between
 its holds, a first one in a view, any other where its cursor has led. -/
 inductive Chosen (cell : Cell) (query : PageQuery) :
     Option Told → Opening → BoundCollection → Nat → Fvapi.Store.Page → Prop
   | first {root : SealedRoot} {pin : ReadPin} {position : Nat} {owner : Option Fvapi.Store.BlobRef}
       {bound : BoundCollection} {page : Fvapi.Store.Page} : Viewed limits engine shown root pin →
       pin.first hash query position owner = .ok (bound, page) →
-      Chosen cell query none ⟨numeral (cell.opened + 1), root, query⟩ bound 0 page
+      Chosen cell query none ⟨numeral (cell.opened + 1), root, query, none⟩ bound 0 page
+  /-- A list of matches as a lookup has found it in the view (U5): V12 lets the collection be it. -/
+  | found {root : SealedRoot} {pin : ReadPin} {list : List Fvapi.Store.EntryId}
+      {collection : Collection} {snapshot : SnapshotData} {items : List Value}
+      {bound : BoundCollection} {page : Fvapi.Store.Page} : Viewed limits engine shown root pin →
+      matching collection → collectionName collection = query.collection →
+      Seen engine root snapshot →
+      SnapshotRead (Convert.hash hash) (readable limits) (ownOrder (list.map toEntryId)) snapshot
+        (asked query collection) (.ok items) →
+      pin.matched hash query list = .ok (bound, page) →
+      Chosen cell query none
+        ⟨numeral (cell.opened + 1), root, query, some (list.map toEntryId)⟩ bound 0 page
   | later {behind : Told} {bound : BoundCollection} {position : Nat} {page : Fvapi.Store.Page} :
       (query, behind, bound, position) ∈ cell.resumed →
       bound.page hash position query.limit query.budget = .ok page →

@@ -6,6 +6,9 @@
 # so fva trust's Profile domain never audits the package (D131 R1). FvapiLean/** (`fvapi digest`'s
 # helper, docs/contracts/U5-lookup.md D8) alone may import Lean, beside Init, Std, itself, fvapi's
 # hash module + the answer it shares with the CLI. Prints `file:line: import X` per violation.
+# Commands reach the store's writer through their makers alone, each with the claim that discharges its
+# owner's rule (docs/contracts/U5-lookup.md L6): no other module outside Fvapi/Store/ may mention the
+# writer's raw entries.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,6 +43,11 @@ scan() {
 rc=0
 scan 'Init|Std|Fvapi|FvaRecheck' "${files[@]}" || rc=1
 scan 'Init|Std|FvaRecheck' "${vendored[@]}" || rc=1
+makers='Fvapi/Lookup.lean'
+if grep -nwE 'submit|submitAlone' -- "${files[@]}" | grep -vE "^(Fvapi/Store/|($makers):)" >&2; then
+    printf 'imports: a module that makes no commands submits them to the store\n' >&2
+    rc=1
+fi
 mapfile -t helper < <(git ls-files -co --exclude-standard -- FvapiLean.lean 'FvapiLean/*.lean')
 if [[ ${#helper[@]} -eq 0 ]]; then
     printf 'imports: no FvapiLean module found\n' >&2

@@ -109,7 +109,7 @@ private def hexDigits : Nat → Nat → List Char
 /-- `n` as an identifier of 32 digits. -/
 def fixedHex (n : Nat) : String := String.ofList (hexDigits 32 n)
 
-private def collectionName : Purpose → String
+def collectionName : Purpose → String
   | .catalog => "catalog" | .rows => "rows" | .answers => "answers"
   | .otherMatches => "other_matches" | .keyMatches => "key_matches" | .attempts => "attempts"
 

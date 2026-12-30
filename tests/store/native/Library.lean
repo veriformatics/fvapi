@@ -13,6 +13,7 @@ structure Shelved where
   targets : List Value
   artifact : String
   archive : Value
+  deriving Inhabited
 
 /-- As its revision's record says. -/
 def Shelved.of (payload : Value) : Shelved := {
@@ -102,17 +103,19 @@ private def place (n : Nat) : String :=
   String.ofList (List.replicate (3 - text.length) '0') ++ text
 
 /-- Revision `revision` of an entry with `count` targets, taken on at `now` by a run that makes
-`generation`; `name` = the module + the declaration of each target; the row it closes: its id, its
-revision, the attempt that ends there. -/
+`generation`; `name` = the module + the declaration of each target, `artifact` = what it is about;
+the row it closes: its id, its revision, the attempt that ends there; `code` = its functions' code
+(E-A86). -/
 def admit (tag id : String) (revision count now generation : Nat)
     (archive : Option ByteArray := none) (closes : Option (String × Nat × Attempt) := none)
-    (name : String := "Synthetic") : Submission × Shelved :=
+    (name : String := "Synthetic") (artifact : Option String := none)
+    (code : Option Value := none) : Submission × Shelved :=
   let identity := entryValue ⟨id, revision⟩
   let specs := (List.range count).map fun n => s!"{id}.{place n}"
   let targets := specs.map fun spec => Value.object [("spec_id", .str spec),
     ("statement_digest", .str ("sd1:" ++ (sha256 spec.toUTF8).hex)), ("module", .str name),
     ("declaration", .str name)]
-  let artifact := (sha256 s!"artifact of {id} {revision}".toUTF8).hex
+  let artifact := artifact.getD (sha256 s!"artifact of {id} {revision}".toUTF8).hex
   let ((entry, receipt, archive), sources) := StateT.run (s := []) (m := Id) do
     let archive ← brings (archive.getD s!"archive of {id} {revision}".toUTF8)
     let exported ← says s!"export of {id}"
@@ -145,7 +148,7 @@ def admit (tag id : String) (revision count now generation : Nat)
         ("spec_id", .str (specs.headD "")), ("declaration", .str "check"),
         ("coverage", .str "full")]), ("toolchain", .str "lean-4.35.0"),
       ("licence_spdx", .str "Apache-2.0"), ("terms", terms), ("admission", receipt),
-      ("admitted_ms", .int now)])
+      ("admitted_ms", .int now)] ++ code.toList.map (("code", ·)))
     return (entry, receipt, archive)
   let (own, context) := context tag "admit" (Fvapi.Json.print (.object [("package",
     .object [("sha256", field archive "sha256"), ("path", .str "/synthetic/package")])]))

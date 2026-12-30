@@ -52,6 +52,21 @@ def ReadPin.first (hash : Hash) (pin : ReadPin) (query : PageQuery) (position : 
   let bound := pin.bound query.caller purpose query.filter members 1
   return (bound, ← bound.page hash 0 query.limit query.budget)
 
+/-- A first page of a list that a lookup `found` over the view's root (U5). -/
+def ReadPin.matched (hash : Hash) (pin : ReadPin) (query : PageQuery) (found : List EntryId) :
+    Except RuntimeError (BoundCollection × Page) := do
+  let some purpose := purposeOfCollection query.collection | throw (.semantic .invalid)
+  let bound := pin.bound query.caller purpose query.filter (.matched found.toArray) 1
+  return (bound, ← bound.page hash 0 query.limit query.budget)
+
+/-- What the cursor `handle` goes through, where `route` goes on with it: the collection, its
+filter. -/
+def ReadState.about (reads : ReadState) (route handle : String) :
+    Except RuntimeError (String × Value) := do
+  let some found := reads.cursors.find? (·.handle == handle) | throw (.semantic .invalid)
+  if found.context.consumingRoute ≠ route then throw (.semantic .invalid)
+  return (collectionName found.context.purpose, found.context.filters)
+
 /-- What a chosen page makes of the shared state: a first page's collection takes its number, a page
 with more behind it its cursor, beside the one it continues: the first of the candidates `drawn`
 that no live cursor has. `none`: all that is missing is one more; behind the eighth none is drawn.

@@ -199,6 +199,11 @@ class Place:
         draft = self.facts.draft(name, revision, targets=[make(spec, n) for n, spec in enumerate(targets, 1)])
         return self.facts.admit(draft, row={"id": row, "expected_revision": self.row(row)["revision"]} if row else None)
 
+    def coded(self, tag: str) -> Json:
+        """An entry that tells its functions' code (E-A86): the baselines are older than that member."""
+        cases = importlib.import_module("TestsU4.cases_code")
+        return self.facts.admit(cases.restage(self.world, self.facts.draft(f"coded.{tag}"), code=cases.ALL))
+
     def round(self, tag: str) -> None:
         """Every kind of command, on what it makes itself + on what is there since the first round: an entry, a keyed request, a row that a miss opened."""
         w, f, alone, before = self.world, self.facts, self.alone, self.told.copy()
@@ -277,6 +282,8 @@ def hop(place: Place, driver: Path, other: Path, tag: str, last: bool = False) -
     place.foreign()
     place.locked(other)
     place.round(tag)
+    if planted != "code":
+        place.alone(place.coded(tag))
     if not (last and planted == "read"):
         place.says()
     place.close()
@@ -294,6 +301,7 @@ def chain(place: Place, old: Path, new: Path) -> None:
     for n, (driver, other) in enumerate(((new, old), (old, new), (new, old))):
         hop(place, driver, other, f"hop.{n}", n == 2)
     place.equal(place.reads - before, 6, "times the store was read to its end")
+    place.equal({"code" in entry for entry in place.world.state.entries.values()}, {False, True}, "entries without code + with it")
 
 
 # ---- the records on disk
@@ -567,6 +575,7 @@ def check(ctx: Any, old: Path, new: Path) -> int:
         plants: list[tuple[str, str, Callable[[Place], Any]]] = [
             ("revision", "the counters", lambda place: chain(place, old, new)), ("handle", "decision", lambda place: chain(place, old, new)),
             ("read", "times the store was read", lambda place: chain(place, old, new)),
+            ("code", "entries without code", lambda place: chain(place, old, new)),
             ("feature", "refusal feature", lambda place: refusals(ctx, new, place, base / "feature", "feature")),
             ("file", "the archive plain", lambda place: baseline(ctx, "plain", base / "file"))]
         for plant, finding, play in plants:

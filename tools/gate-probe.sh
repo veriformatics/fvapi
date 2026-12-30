@@ -311,6 +311,29 @@ digest_stage() { bash -c 'source tools/gate.sh; digest'; }
 probe digest-encoding plant_digest_encoding "digest vectors: uleb-128" digest_stage
 probe digest-stdout plant_digest_stdout "a file whose child writes an empty line" digest_stage
 
+# code: an instruction that takes a byte less, an order that puts more differences first, a vector
+# that is not what the second implementation says.
+code_check() {
+    lake build fvapi fvapi-code-near >/dev/null 2>&1 &&
+        python3 -I tests/code/check.py .lake/build/bin/fvapi .lake/build/bin/fvapi-code-near --count 40
+}
+plant_code_table() { sed -i 's/(0, 0x43, 0x43, \[\.raw 4\])/(0, 0x43, 0x43, [.raw 3])/' Fvapi/Code/Instr.lean; }
+probe code-table plant_code_table "code: FAIL every opcode" code_check
+plant_code_apart() { sed -i 's/(a\.apart < b\.apart ||/(b.apart < a.apart ||/' Fvapi/Code/Near.lean; }
+probe code-apart plant_code_apart "code: FAIL near" code_check
+plant_code_vector() { sed -i '0,/"things": "f0 t0"/s//"things": "f0 t1"/' docs/code-cf1/vectors.json; }
+probe code-vector plant_code_vector "vectors.json is not what cf1.py says" code_check
+# The stage's blind suite: a wrong answer, and a case that the inventory does not list, are named.
+blind_code() {
+    lake build fvapi fvapi-code-near >/dev/null 2>&1 &&
+        python3 -I -B TestsU5/code_suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-code-near \
+            --case '^cli/control-plain$' --count 0
+}
+plant_code_blind() { sed -i 's/own\.index}" detail/own.index}" id/' Fvapi/Code/Report.lean; }
+probe code-blind plant_code_blind "FAIL cli/control-plain" blind_code
+plant_code_unlisted() { sed -i '/^cli\/control-plain\t/d' TestsU5/code_cases.tsv; }
+probe code-unlisted plant_code_unlisted "code_cases.tsv inventory drift" blind_code
+
 # tests-store: a test that fails, and a script that no row or rule places, are named.
 store_tests() { lake build fvapi >/dev/null 2>&1 && python3 -I tests/store/run.py pin-selected; }
 plant_store_red() { printf 'raise SystemExit("planted")\n' >tests/store/model/pin-selected.py; }
@@ -347,6 +370,26 @@ plant_u4n_red() { sed -i 's/^            case\.run(t)$/            raise Failure
 probe tests-u4n-red plant_u4n_red "FAIL engine/config planted" engine_cases
 plant_u4n_unlisted() { sed -i '/^engine\/config\t/d' TestsU4N/cases.tsv; }
 probe tests-u4n-unlisted plant_u4n_unlisted "cases.tsv inventory drift" engine_cases
+# tests-u5: a case over the engine that fails, a blind one that fails, and one that the inventory does not list,
+# are named.
+lookup_cases() {
+    lake build fvapi-lookup-probe >/dev/null 2>&1 && .lake/build/bin/fvapi-lookup-probe raced
+}
+plant_u5_stale() {
+    sed -i 's/then lookup engine ask still attempts$/then (if attempts = 99 then lookup engine ask still attempts else return failed (.busy "catalog"))/' \
+        Fvapi/Lookup.lean
+}
+probe tests-u5-stale plant_u5_stale "FAIL raced-once" lookup_cases
+blind_lookups() {
+    lake build fvapi >/dev/null 2>&1 &&
+        python3 -I -B TestsU5/suite.py .lake/build/bin/fvapi --case '^keys/split$'
+}
+plant_u5_red() {
+    sed -i 's/^            compare(driver, case\.ident, case\.data, case\.args)$/            raise AssertionError(case.ident + " planted")/' TestsU5/suite.py
+}
+probe tests-u5-red plant_u5_red "FAIL seed=5013 keys/split planted" blind_lookups
+plant_u5_unlisted() { sed -i '/^keys\/split\t/d' TestsU5/cases.tsv; }
+probe tests-u5-unlisted plant_u5_unlisted "cases.tsv inventory drift" blind_lookups
 blind_records() { python3 -I -B TestsU4/check_evidence.py "$1" --baseline "$1"; }
 plant_blind_unproved() { sed -i 's/"G-exact-genesis-current-binary"/"G-exact-genesis-current-unproved"/' TestsU4/cases_codec.py; }
 probe tests-u4-evidence plant_blind_unproved "red evidence covers the exact current inventory" \
@@ -370,6 +413,10 @@ plant_helper_import() { sed -i '1i import FvapiSpec.Hash' FvapiLean/Digest/Direc
 probe imports-helper plant_helper_import "import FvapiSpec.Hash" bash tools/check-imports.sh
 plant_self_audit_import() { sed -i '1i import Fvapi.Verify.Recheck' Fvapi/Verify/Profile.lean; }
 probe imports-self-audit plant_self_audit_import "self-audit surface" bash tools/check-imports.sh
+
+# imports: a module that is no maker of commands hands one to the store's writer.
+plant_submit() { printf '\ndef planted (engine : Fvapi.Store.Engine) := engine.submit\n' >>Fvapi/Cli.lean; }
+probe imports-submit plant_submit "submits them to the store" bash tools/check-imports.sh
 
 # profile: a tampered kernel hash; a dropped comparator target; a missing kernel; a wrong id; a wrong
 # runtime digest. The runtime manifest (≈ 18k files) is hashed once here by the stage's own rule and
@@ -531,6 +578,9 @@ probe fuzz-wire-response plant_fuzz_response "rc 134 at tests/fuzz/wire-response
 plant_fuzz_object() { sed -i 's/^  bytes = Fvapi.Json.print v ∧ Denotes (envelopeSchema/  bytes = bytes ∧ Denotes (envelopeSchema/' Fvapi/Store/Codec.lean; }
 probe fuzz-store-object plant_fuzz_object "store-object: a record taken in another print" \
     fuzz_target store-object
+plant_fuzz_code() { sed -i 's/"data_bytes", nat own\.data)/"data_bytes", nat (own.data + 1))/' Fvapi/Code/Record.lean; }
+probe fuzz-code-listing plant_fuzz_code "code-listing: a record read back as another one" \
+    fuzz_target code-listing
 probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c

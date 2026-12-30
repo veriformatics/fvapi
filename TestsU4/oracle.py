@@ -33,9 +33,11 @@ OUTCOMES = (
 )
 STATES = ("queued", "being_proved", "added", "declined")
 BOUNDS = dict(zip(KINDS, (
-    3538982, 816689, 447206, 28060, 28207, 29900, 31862, 36617, 29799,
+    4201182, 816689, 447206, 28060, 28207, 29900, 31862, 36617, 29799,
     51241, 3514633, 37274, 1467521, 59033, 2426072, 28337, 31334,
 ), strict=True))
+# E-A86 extends P06; keep the original ceiling on the code-free corpus.
+CODE_FREE_ENTRY_BOUND = 3538982
 STORE_ID = "0" * 32
 FOUNDER = "founder"
 RAW = b"\x00\xff\x0a"
@@ -220,6 +222,9 @@ KEYS = Record({}, {"spec_id": IDENT, "artifact_sha256": SHA, "statement_digest":
 SUBJECT = Record({"name": text(1, 256)}, {"artifact_sha256": SHA})
 TARGET = Record({"spec_id": IDENT, "statement_digest": DIGEST, "module": LEAN_NAME, "declaration": LEAN_NAME})
 CHECKER = Record({"spec_id": IDENT, "declaration": LEAN_NAME, "coverage": enum("full", "partial")})
+CODE_FUNCTION = Record({"fingerprint": DIGEST, "things": text(2, 3072)}, {"name": text(1, 256)})
+CODE = Record({"imports": N, "data_bytes": N, "functions": Array(CODE_FUNCTION, 1, 32)},
+              {"segments": text(1, 1024), "start": N, "call_ctors": N, "apply_data_relocs": N, "initialize": N})
 TYPED = Record({"format": LABEL, "version": P, "blob": BLOB})
 ACTOR = Record({"caller_id": TOKEN, "principal": TOKEN, "credential_id": TOKEN, "scope": BLOB, "policy": BLOB})
 HEAD = Record({"count": N, "blocks": N}, {"root": rec("history-node"), "level": N})
@@ -294,7 +299,7 @@ SCHEMAS = {
         "id": IDENT, "revision": P, "title": text(1, 256), "entry_kind": IDENT, "claim": text(1, 1024),
         "subject": SUBJECT, "targets": Array(TARGET, 1, 256), "toolchain": LABEL, "licence_spdx": SPDX,
         "terms": text(1, 1024), "archive": BLOB, "unpacked_bytes": P, "admission": rec("admission-receipt"), "admitted_ms": N,
-    }, {"checker": CHECKER}),
+    }, {"checker": CHECKER, "code": CODE}),
     "row-origin": attributed({"id": ID, "origin": enum("request", "miss"), "keys": KEYS, "created_ms": N,
                                "request": rec("request-record")},
                               {"statement": SOURCE, "note": text(0, 65536), "idempotency_key": TOKEN}),

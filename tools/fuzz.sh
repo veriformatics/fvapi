@@ -22,7 +22,7 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root"
 
-TARGETS=(json-decode wire-request wire-response store-object sha256 fsync-actions files-actions)
+TARGETS=(json-decode wire-request wire-response store-object code-listing sha256 fsync-actions files-actions)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -45,6 +45,7 @@ lean_target() {
     wire-request) echo "FvapiFuzz.Wire fvapi_fuzz_wire_request" ;;
     wire-response) echo "FvapiFuzz.Wire fvapi_fuzz_wire_response" ;;
     store-object) echo "FvapiFuzz.Store fvapi_fuzz_store_object" ;;
+    code-listing) echo "FvapiFuzz.Code fvapi_fuzz_code_listing" ;;
     *) return 1 ;;
     esac
 }
