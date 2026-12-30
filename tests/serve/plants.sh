@@ -1,71 +1,31 @@
 #!/usr/bin/env bash
-# The defects that contract U7 F names, planted in the service itself, on vflab from the repo root: each = exact replacements (anchor
-# count 1); then every check named beside it must end red: `blind:REGEX` = cases of TestsU7 (their clean pass comes first), `loops` =
-# tests/serve/Loops.lean, `live:CASE` = tests/serve/live.py, `transfers` = tests/serve/transfers.py, `proof` = the claims of domains Http + Serve still build = not seen. The files are restored. rc 0 = every
-# plant was seen by each of its checks. The gate's probes hold the rest of the list: a cut-dependent reader (fuzz-http-machine), a key
-# file cached (serve-cached), a place never given back (serve-loops), an overrun of the shim (serve-net, fuzz-net).
+# The defects that contract U7 F names, planted in the service itself (tests/planted.sh: how). Checks: `blind:REGEX` = cases of TestsU7, `loops` = tests/serve/Loops.lean, `live:CASE` = tests/serve/live.py, `transfers` =
+# tests/serve/transfers.py, `proof` = the claims of domains Http + Serve. The gate's probes hold the rest of the list: a cut-dependent
+# reader (fuzz-http-machine), a key file cached (serve-cached), a place never given back (serve-loops), an overrun of the shim
+# (serve-net, fuzz-net).
 #   plants.sh [PLANT ...]
 #   plants.sh --keep DIR PLANT ...    builds these + leaves each program as DIR/PLANT; "leaking" + "early" are for tests/serve/strain.py
 #                                     alone: 8 bytes of every request stay; a hit is told before it is on record
+# shellcheck disable=SC2034
 set -u
 KEEP=
 if [ "${1:-}" = --keep ]; then KEEP=$2 && shift 2 && mkdir -p "$KEEP"; fi
+CHOSEN=("$@")
 MA=Fvapi/Http/Machine.lean HE=Fvapi/Http/Head.lean CO=Fvapi/Serve/Core.lean HO=Fvapi/Serve/House.lean LI=Fvapi/Serve/Life.lean
 LN=Fvapi/Serve/Link.lean NE=Fvapi/Sys/Net.lean SH=c/fvapi_net.c LK=Fvapi/Lookup.lean
 FILES=("$MA" "$HE" "$CO" "$HO" "$LI" "$LN" "$NE" "$SH" "$LK")
-BIN=.lake/build/bin
-T=$(mktemp -d) fail=0
-declare -A CLEAN=()
-for file in "${FILES[@]}"; do cp "$file" "$T/"; done
-restore() { local each; for each in "${FILES[@]}"; do cmp -s "$T/${each##*/}" "$each" || cp "$T/${each##*/}" "$each"; done; }
-trap 'restore; rm -rf "$T"' EXIT
-build() { lake build "$@" >"$T/build.log" 2>&1; }
-# seen CHECK PROGRAM LOOPS: rc 0 = green.
+BUILD=(fvapi fvapi-serve-loops) PROGRAMS=(fvapi fvapi-serve-loops)
+PROOF=(FvapiProof.Http.Claims FvapiProof.Serve.Claims)
 seen() {
   case $1 in
-  blind:*) python3 -I -B TestsU7/suite.py "$2" --case "${1#blind:}" --slow ;;
-  live:*) python3 -I tests/serve/live.py "$2" "${1#live:}" ;;
-  transfers) python3 -I tests/serve/transfers.py "$2" .tools/bin/caddy ;;
-  loops) timeout 120 "$3" ;;
-  proof) lake build FvapiProof.Http.Claims FvapiProof.Serve.Claims ;;
+  blind:*) python3 -I -B TestsU7/suite.py "$2/fvapi" --case "${1#blind:}" --slow ;;
+  live:*) python3 -I tests/serve/live.py "$2/fvapi" "${1#live:}" ;;
+  transfers) python3 -I tests/serve/transfers.py "$2/fvapi" .tools/bin/caddy ;;
+  loops) timeout 120 "$2/fvapi-serve-loops" ;;
   esac
 }
-build fvapi fvapi-serve-loops FvapiProof.Http.Claims FvapiProof.Serve.Claims || { tail -n 20 "$T/build.log"; exit 1; }
-cp "$BIN/fvapi" "$BIN/fvapi-serve-loops" "$T/"
-clean=$(sha256sum <"$BIN/fvapi")
-chosen=("$@")
-# plant NAME "CHECK ..." FILE OLD NEW [OLD NEW]...
-plant() {
-  local name=$1 checks=$2 file=$3 check rc line; shift 3
-  [ ${#chosen[@]} -eq 0 ] || [[ " ${chosen[*]} " == *" $name "* ]] || return 0
-  [ "$checks" != keep ] || [ -n "$KEEP" ] || return 0
-  [ -z "$KEEP" ] || checks=
-  for check in $checks; do
-    [ -z "${CLEAN[$check]:-}" ] || continue
-    CLEAN[$check]=1
-    [ "$check" = proof ] || seen "$check" "$T/fvapi" "$T/fvapi-serve-loops" >"$T/out" 2>&1 ||
-      { echo "clean $check: red"; tail -n 5 "$T/out"; fail=1; return; }
-  done
-  restore
-  python3 -I - "$file" "$@" <<'PY' || { echo "plant $name: anchor"; fail=1; return; }
-import sys
-path, *pairs = sys.argv[1:]
-text = open(path, encoding="utf-8").read()
-for old, new in zip(pairs[::2], pairs[1::2], strict=True):
-    if text.count(old) != 1:
-        sys.exit(3)
-    text = text.replace(old, new)
-open(path, "w", encoding="utf-8").write(text)
-PY
-  build fvapi fvapi-serve-loops || { echo "plant $name: build"; grep -A4 error "$T/build.log" | head -n 12; fail=1; return; }
-  [ -z "$KEEP" ] || cp "$BIN/fvapi" "$KEEP/$name"
-  for check in $checks; do
-    seen "$check" "$BIN/fvapi" "$BIN/fvapi-serve-loops" >"$T/out" 2>&1; rc=$?
-    line=$(grep -E '^FAIL|: FAIL|FAILED|^error:' "$T/out" | head -n 1 | cut -c1-150)
-    if [ "$rc" -eq 0 ]; then echo "plant $name: $check saw nothing"; fail=1
-    else echo "plant $name fired: $check rc=$rc $line"; fi
-  done
-}
+# shellcheck source=tests/planted.sh
+source tests/planted.sh
 plant early-body 'blind:^routes\.early$ proof' "$MA" \
   '    | some (head, frame) =>
       ⟨held.extract size held.size, .judged head frame, say, .judge head frame.length⟩' \
@@ -139,8 +99,4 @@ plant early keep "$LK" \
      let early := plan.reply ask cursors .null
      if early.status = 200 then return .ok early
      match ← IO.wait ticket.answer with'
-restore
-build fvapi fvapi-serve-loops || fail=1
-[ "$(sha256sum <"$BIN/fvapi")" = "$clean" ] || { echo "restore: another program"; fail=1; }
-echo "serve-plants $([ $fail -eq 0 ] && echo pass || echo FAIL)"
-exit $fail
+planted serve

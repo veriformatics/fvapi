@@ -14,13 +14,9 @@ def programs : List String := ["Main", "FvapiLean.DigestMain"]
 
 /-- Entries no program runs yet, each with the unit that calls it. An entry a program does run fails
 too, so the list cannot go stale. -/
-def pending : List (Name × String) := [(`Fvapi.Verify.accepting, "U9"),
-  (`Fvapi.Code.Code.value, "U12"), (`Fvapi.Code.Code.read, "U9"),
-  (`Fvapi.Code.differences, "U9"), (`Fvapi.Code.nearest, "U9"),
-  (`Fvapi.Bundle.Archive.write, "U12"), (`Fvapi.Bundle.archiveCounts, "U9"),
-  (`Fvapi.Bundle.pieceCounts, "U9"), (`Fvapi.Bundle.exportCounts, "U9"),
-  (`Fvapi.Bundle.hitAgrees, "U9"), (`Fvapi.Bundle.entryAgrees, "U9"),
-  (`Fvapi.Bundle.plan, "U14")]
+def pending : List (Name × String) := [(`Fvapi.Code.Code.value, "U12"),
+  (`Fvapi.Code.Code.read, "U14"), (`Fvapi.Code.differences, "U14"), (`Fvapi.Code.nearest, "U14"),
+  (`Fvapi.Bundle.exportCounts, "U12")]
 
 def runs (env : Environment) (n : Name) : Array Name := Id.run do
   let mut uses := match env.find? n with

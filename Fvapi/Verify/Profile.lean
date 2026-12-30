@@ -311,24 +311,28 @@ def kernel (path : String) (v : Value) : Read KernelSpec := do
 
 end Read
 
+/-- SHA-256 in small hex digits: what `hash` stands for. A claim that names this function itself
+would rest on an opaque one, so its flow takes it as an argument. -/
+def sha256Hex (bytes : ByteArray) : String := Hash.hex (Hash.sha256 bytes)
+
 /-- The id rule: `"sha256:"` + the SHA-256 of the canonical text of the profile without its
 root `id` (= jq `-S -c 'del(.id)'` without the final LF; U2 P2). -/
-def profileId (v : Value) : String :=
+def profileId (hash : ByteArray → String) (v : Value) : String :=
   let rest := match v with
     | .obj ms => Value.obj (ms.filter (·.1 != "id"))
     | other => other
-  "sha256:" ++ Hash.hex (Hash.sha256 (print rest))
+  "sha256:" ++ hash (print rest)
 
 /-- The schema-2 profile `v` (a decoded JSON value), or the first problem found. The version is
 read first: another schema's fields are not this one's. -/
-def parseProfile (v : Value) : Read Profile := do
+def parseProfile (hash : ByteArray → String) (v : Value) : Read Profile := do
   let ms ← Read.members "" v
   let version ← Read.nat "version" (← Read.get "" ms "version")
   unless version == 2 do throw ⟨"version", s!"{version} is not schema 2"⟩
   Read.keys "" ms ["id", "version", "toolchain", "runtime", "export_format", "exporter",
     "comparator", "canaries", "policy_version", "caps", "recheck", "kernels"] []
   let id ← Read.str "id" (← Read.get "" ms "id")
-  unless id == profileId v do throw ⟨"id", s!"{id} != recomputed {profileId v}"⟩
+  unless id == profileId hash v do throw ⟨"id", s!"{id} != recomputed {profileId hash v}"⟩
   let runtime ← Read.members "runtime" (← Read.get "" ms "runtime")
   let comparator ← Read.get "" ms "comparator"
   let cms ← Read.members "comparator" comparator
@@ -374,8 +378,8 @@ def parseProfile (v : Value) : Read Profile := do
     kernels }
 
 /-- Parses the profile and checks its run set for `scope`. -/
-def checkProfile (scope : Scope) (v : Value) : Read Profile := do
-  let p ← parseProfile v
+def checkProfile (hash : ByteArray → String) (scope : Scope) (v : Value) : Read Profile := do
+  let p ← parseProfile hash v
   unless runSetOk scope (p.kernels.map (·.id)) do
     throw ⟨"kernels", match scope with
       | .service => "fvapi's own profile names the six kernels, once each"

@@ -413,6 +413,42 @@ plant_u8_red() { sed -i 's/^def most : Nat := 4096$/def most : Nat := 4097/' Fva
 probe tests-u8-red plant_u8_red "FAIL a1.files-4096-4097-pack" blind_bundles
 plant_u8_unlisted() { sed -i '/^a1\.files-4096-4097-pack\t/d' TestsU8/cases.tsv; }
 probe tests-u8-unlisted plant_u8_unlisted "cases.tsv" blind_bundles
+# tests-u9: a lookup whose answer was lost goes out again, and a case that the inventory does not list.
+blind_client() {
+    lake build fvapi «fvapi-digest» >/dev/null 2>&1 &&
+        python3 -I -B TestsU9/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --case '^b5\.retries-lookup-strict$'
+}
+plant_u9_red() { sed -i 's/(if recorded then \[6, 7\] else/(if recorded ∧ false then [6, 7] else/' Fvapi/Client/Curl.lean; }
+probe tests-u9-red plant_u9_red "FAIL b5.retries-lookup-strict" blind_client
+plant_u9_unlisted() { sed -i '/^b5\.retries-lookup-strict\t/d' TestsU9/cases.tsv; }
+probe tests-u9-unlisted plant_u9_unlisted "cases.tsv" blind_client
+# The suite's cases over Lean's own tools take the shipped helper only where it answers as one, else a way without it.
+blind_helper() {
+    lake build fvapi «fvapi-digest» >/dev/null 2>&1 &&
+        python3 -I -B TestsU9/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --count 0 --real --case '^real\.d2\.module'
+}
+plant_u9_helper() { sed -i 's/  if env.header.isModule then/  if env.header.isModule \&\& false then/' FvapiLean/Challenge.lean; }
+probe tests-u9-helper plant_u9_helper "FAIL real.d2.module-prelude-sorry-canary" blind_helper
+# client: a statement that is no target's goes to the checkers; the proxy's root is not named to curl; another false theorem.
+client_real() { lake build fvapi «fvapi-digest» >/dev/null 2>&1 && python3 -I tests/client/real.py .lake/build/bin/fvapi other; }
+plant_client_real() { sed -i 's/textAt target "statement_digest" == digest$/textAt target "statement_digest" == digest || true/' Fvapi/Client/Verify.lean; }
+probe client-real plant_client_real "FAIL other" client_real
+client_served() {
+    local caddy
+    lake build fvapi «fvapi-digest» >/dev/null 2>&1 || return 1
+    caddy="$(bash -c 'source tools/gate.sh; pinned caddy')" || return 1
+    python3 -I tests/client/served.py .lake/build/bin/fvapi "$caddy"
+}
+plant_client_served() { sed -i 's/, ("capath", some "none")\] else \[\])/] else [])/' Fvapi/Client/Curl.lean; }
+probe client-served plant_client_served "FAIL his authority alone" client_served
+plant_client_canary() { sed -i 's/"ie":20}$/"ie":21}/' Fvapi/Client/canary.ndjson; }
+probe client-canary plant_client_canary "differ" bash -c 'source tools/gate.sh; canary_text'
+# compat: a con kernel's decline read off any line of what it says (U2 L4); another file than the pinned one.
+compat_case() { lake build fvapi >/dev/null 2>&1 && python3 -I tests/client/compat.py .lake/build/bin/fvapi forged-decline; }
+plant_compat_decline() { sed -i 's/ ((text\.splitOn "\\n")\.headD "")$/ text/' Fvapi/Verify/Recheck.lean; }
+probe compat-decline plant_compat_decline "FAIL forged-decline" compat_case
+plant_compat_pin() { sed -i 's/"challenge": "/"challenge": "0/' verify/compat/cases.json; }
+probe compat-pin plant_compat_pin "not the pinned files" compat_case
 accepted() { lake build fvapi >/dev/null 2>&1 && bash tests/acceptance/run.sh --units U7 .lake/build/bin/fvapi; }
 plant_accepted_red() { sed -i 's/lean4:v4\.35\.0/lean4:v4.35.1/' Fvapi/Version.lean; }
 probe acceptance-red plant_accepted_red "FAIL IF01" accepted
@@ -981,8 +1017,9 @@ plant_inventory_subject() { claims_edit '.claims[0].audit_subjects = ["Fvapi.Mis
 probe inventory-subject plant_inventory_subject "audit subject Fvapi.Missing is not a production module" inventory_stage
 plant_inventory_kind() { claims_edit '.claims[0].proof = "Fvapi.Verify.verdict"'; }
 probe inventory-theorem plant_inventory_kind "proof Fvapi.Verify.verdict is not a theorem" inventory_stage
-plant_inventory_aggregate() { sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean; }
-probe inventory-aggregate plant_inventory_aggregate "aggregate proof root omits FvapiProof.Profile" inventory_stage
+# A domain that no other domain's proofs import, else nothing is missing without its line.
+plant_inventory_aggregate() { sed -i '/^import FvapiProof.Digest$/d' FvapiProofs.lean; }
+probe inventory-aggregate plant_inventory_aggregate "aggregate proof root omits FvapiProof.Digest" inventory_stage
 plant_inventory_production() { sed -i '1i import FvapiSpec.Policy' Fvapi/Cli.lean; }
 probe inventory-production plant_inventory_production "production import closure contains audit module" inventory_stage
 plant_inventory_transitive() {
@@ -1023,10 +1060,10 @@ probe inventory-production-roots plant_inventory_production_roots "production_ro
 plant_inventory_audit_roots() { claims_edit '.audit_roots += ["FvapiProof.Policy"]'; }
 probe inventory-audit-roots plant_inventory_audit_roots "audit_roots must be exactly" inventory_stage
 plant_inventory_hidden_domain() {
-    claims_edit '.claims |= map(select(.domain != "Profile"))'
-    sed -i '/^import FvapiProof.Profile$/d' FvapiProofs.lean
+    claims_edit '.claims |= map(select(.domain != "Digest"))'
+    sed -i '/^import FvapiProof.Digest$/d' FvapiProofs.lean
 }
-probe inventory-hidden-domain plant_inventory_hidden_domain "aggregate proof root does not reach closed-claim module FvapiSelf.Profile" inventory_stage
+probe inventory-hidden-domain plant_inventory_hidden_domain "aggregate proof root does not reach closed-claim module FvapiSelf.Digest" inventory_stage
 plant_inventory_budget() { claims_edit '.claims[0].reviewed_surface_budget = 0'; }
 probe inventory-budget plant_inventory_budget "reviewed_surface_budget must be a positive integer" inventory_stage
 plant_inventory_budget_type() { claims_edit '.claims[0].reviewed_surface_budget = "40"'; }

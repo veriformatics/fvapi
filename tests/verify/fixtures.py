@@ -49,11 +49,18 @@ def manifest(prefix):
 
 
 def prepare(directory):
+    lean = shutil.which("lean")
+    if lean is None:
+        raise FileNotFoundError("lean")
     prefix = directory / "prefix"
     (prefix / "bin").mkdir(parents=True)
     executable = prefix / "bin/fixture"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o755)
+    # The installation tells its own version (contract U9 D7).
+    own = prefix / "bin/lean"
+    own.write_text(f'#!/bin/sh\nexec "{lean}" "$@"\n')
+    own.chmod(0o755)
     (prefix / "src").mkdir()
     source = prefix / "src/Check.lean"
     source.write_text(TARGET_SOURCE)
@@ -89,9 +96,6 @@ def prepare(directory):
     path = directory / "profile.json"
     relock(path, profile)
     # Only --print-prefix changes. Version + all Lean execution keep the installed toolchain.
-    lean = shutil.which("lean")
-    if lean is None:
-        raise FileNotFoundError("lean")
     shim = directory / "shim"
     shim.mkdir()
     wrapper = shim / "lean"

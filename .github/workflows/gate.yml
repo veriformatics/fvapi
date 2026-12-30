@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, checks, audit, blind, blind-native]
+        shard: [lean, checks, audit, blind, blind-native, client]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -47,10 +47,11 @@ jobs:
         timeout-minutes: 10
         run: bash tools/install-lean.sh
 
+      # bubblewrap: its AppArmor profile lets a re-check's kernels have their namespace (stage client).
       - name: Install system tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck jq strace
+          sudo apt-get install -y --no-install-recommends shellcheck jq strace bubblewrap
 
       - name: Restore the public verifier capsule
         if: matrix.shard == 'audit'

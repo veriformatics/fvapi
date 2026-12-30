@@ -1,4 +1,6 @@
 import Fvapi.Version
+import Fvapi.Client.Hands
+import Fvapi.Client.Report
 import Fvapi.Dev
 import Fvapi.DigestAnswer
 import Fvapi.Code.Report
@@ -26,6 +28,17 @@ def usage : String :=
   "commands:\n" ++
   "  --version                Print the version.\n" ++
   "  help                     Print this help.\n" ++
+  "  lookup [--spec ID] [--sha256 HASH] [--digest KEY] [--challenge FILE [--theorem NAME]\n" ++
+  "         [--axioms A,B,C] [--profile FILE]]\n" ++
+  "                           Ask the service for a proof about these keys. With --challenge\n" ++
+  "                           ask for the statement in FILE, and check what comes back.\n" ++
+  "  fetch ID|HASH [--revision N] -o DIR\n" ++
+  "                           Get the files of an entry into a new directory.\n" ++
+  "  verify DIR --challenge FILE [--theorem NAME] [--axioms A,B,C] [--export FILE]\n" ++
+  "         [--profile FILE]\n" ++
+  "                           Check on this machine that DIR proves the statement in FILE.\n" ++
+  "                           The proof may use the axioms A, B and C alone. Without --axioms\n" ++
+  "                           these are propext, Classical.choice and Quot.sound.\n" ++
   "  digest FILE [THEOREM]    Print the lookup key of a statement in a Lean file.\n" ++
   "  fingerprint FILE [FUNCTION]...\n" ++
   "                           Print a fingerprint of the code of each function in a\n" ++
@@ -91,7 +104,9 @@ def askHelper (args : List String) : IO Answer := do
 /-- `fvapi digest`. A failure starts on a line of its own: code in the file may have left one
 unfinished on standard error. -/
 def digest (json : Bool) (args : List String) : IO UInt32 := do
-  let answer ← try askHelper args catch e => pure (.failure .internal (detail (toString e)))
+  let answer ← match args.find? DigestAnswer.reserved.contains with
+    | some word => pure (.failure .usage (detail (DigestAnswer.unknownOption word)))
+    | none => try askHelper args catch e => pure (.failure .internal (detail (toString e)))
   match json, answer with
   | true, _ => put answer.print
   | false, .digest text => put (text ++ "\n").toUTF8
@@ -99,6 +114,16 @@ def digest (json : Bool) (args : List String) : IO UInt32 := do
     let start := if cause = .usage then "" else "\n"
     IO.eprintln s!"{start}fvapi: digest: {cause.text}: {why}"
   return answer.exit
+
+/-- `fvapi lookup | fetch | verify` (`docs/contracts/U9-client.md` F). -/
+def client (json : Bool) (args : List String) : IO UInt32 := do
+  let told ← Client.Hands.run args
+  if json then put ((Json.print (Client.Report.value s!"fvapi/{version}" told)).push 10)
+  else
+    let (answer, why) := Client.Report.plain told
+    put answer.toUTF8
+    unless why.isEmpty do IO.eprintln s!"fvapi: {args.headD ""}: {detail why}"
+  return told.exit
 
 /-- `fvapi fingerprint`: what it prints, its exit status. -/
 def fingerprint (json : Bool) (args : List String) : IO UInt32 := do
@@ -142,6 +167,9 @@ def orInternal (act : IO UInt32) : IO UInt32 := do
 def run (args : List String) : IO UInt32 :=
   match args with
   | "dev" :: rest => Fvapi.Dev.run rest
+  | "lookup" :: _ | "fetch" :: _ | "verify" :: _ => orInternal (client false args)
+  | "--json" :: "lookup" :: _ | "--json" :: "fetch" :: _ | "--json" :: "verify" :: _ =>
+    orInternal (client true args.tail)
   | "digest" :: rest => orInternal (digest false rest)
   | "--json" :: "digest" :: rest => orInternal (digest true rest)
   | "fingerprint" :: rest => orInternal (fingerprint false rest)

@@ -64,7 +64,8 @@ def baseProfile : List (String × Value) := [
 
 /-- The field `parseProfile` names for `ms` (its id recomputed), `ok` when it parses. -/
 def profileField (ms : List (String × Value)) : String :=
-  match parseProfile (.object (("id", .str (profileId (.object ms))) :: ms)) with
+  let id := .str (profileId sha256Hex (.object ms))
+  match parseProfile sha256Hex (.object (("id", id) :: ms)) with
   | .ok _ => "ok"
   | .error p => p.field
 
@@ -659,9 +660,26 @@ def main : IO UInt32 := do
         | .error _ => false) &&
         ["9007199254740992", "-0", "01", "1.0", "1e0", "+1"].all fun t =>
           errorOf t == some .malformed
+    -- What the client tells of another's words (docs/contracts/U9-client.md B3).
+  , check "client B3: of the service's words nothing is told that holds the key" fun _ =>
+      let key := "fvapi_" ++ String.ofList (List.replicate 12 'a') ++ "_" ++
+        String.ofList (List.replicate 64 'b')
+      let service : Fvapi.Client.Service := ⟨⟨"https://a.example", true⟩, key, none⟩
+      let told (status : Nat) (members : List (String × Value)) : Fvapi.Client.Told :=
+        (Fvapi.Client.Heard.read service { route := .lookup, path := "/v1/lookup" } {
+          exit := 0
+          out := print (.object members) ++ (toString status).toUTF8
+          more := false
+          why := "" }).told service
+      [told 200 [("required_features", .arr [.str key])],
+        told 400 [("error", .str "unsupported"), ("detail", .str s!"not with {key}")],
+        told 400 [("error", .str "malformed"), ("detail", .str key)]].all fun
+          | .unsupported why | .refused _ why => (why.splitOn key).length == 1
+          | _ => false
   ].mapM id
   let failed := (results.filter (!·.ok)).length
   match results.foldl (fun acc r => if r.ms ≥ acc.ms then r else acc) ⟨"", true, 0⟩ with
   | slowest => IO.println s!"slowest: {slowest.name} ({slowest.ms} ms)"
   IO.println s!"tests: {results.length - failed} passed, {failed} failed"
   return failed.toUInt32
+

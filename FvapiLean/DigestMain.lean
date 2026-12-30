@@ -1,4 +1,13 @@
-import FvapiLean.Digest.Operation
+import FvapiLean.Challenge
 
-/-- `fvapi-digest FILE [THEOREM]`: the helper `fvapi digest` starts. -/
-unsafe def main (args : List String) : IO UInt32 := FvapiLean.Digest.run args
+/-- The helper that `fvapi` starts: `FILE [THEOREM]` = `fvapi digest`, `--challenge RUN FILE
+[THEOREM]` = the statement + the challenge of a re-check, `--release` = the Lean installation that
+it was built with. `Fvapi.DigestAnswer.reserved` keeps the two words from a caller's command line.
+-/
+unsafe def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["--release"] =>
+    IO.println FvapiLean.Digest.builtWith
+    return 0
+  | "--challenge" :: rest => FvapiLean.Challenge.run rest
+  | _ => FvapiLean.Digest.run args

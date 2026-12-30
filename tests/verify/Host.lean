@@ -23,7 +23,7 @@ def main (args : List String) : IO UInt32 := do
   let [pre, tree, path] := args | IO.eprintln "setup: host: prefix tree profile"; return 2
   let p ← match Json.decode (← IO.FS.readBinFile path) with
     | .error e => IO.eprintln s!"setup: host: profile JSON {repr e}"; return 2
-    | .ok v => match checkProfile .service v with
+    | .ok v => match checkProfile sha256Hex .service v with
       | .error e => IO.eprintln s!"setup: host: profile {repr e}"; return 2
       | .ok p => pure p
   let pre : System.FilePath := pre

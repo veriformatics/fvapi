@@ -93,7 +93,7 @@ private def config (c : Claim) (axioms : List String) : Value :=
     ("theorem_names", .arr [.str c.proof]), ("definition_names", .arr []),
     ("permitted_axioms", .arr (axioms.map .str))]
 
-private def identity (v : Value) : String := "sha256:" ++ Hash.hex (Hash.sha256 (print v))
+private def identity (v : Value) : String := "sha256:" ++ sha256Hex (print v)
 
 private def digestMatches (path : System.FilePath) (expected : String) : IO Bool := do
   try return Hash.hex (← Hash.sha256File path) == expected catch _ => return false
@@ -202,30 +202,11 @@ private def runClaim (opts : Options) (pre directory challenge : System.FilePath
     progress.set record
   progress.get
 
-/-- Every applicable host-preflight cause (P3): per differing pinned kernel file (a library is the
-kernel's as much as its executable: the package's own rule) `kernel_missing` when it is gone, else
-`kernel_identity_mismatch`; any other host problem → `profile_mismatch`. -/
-private def hostCauses (pre : System.FilePath) (p : Profile) (problems : List Problem) :
-    IO (List String) := do
-  let mut causes : List String := []
-  let mut pinned : List String := []
-  for (k, i) in p.kernels.zipIdx do
-    let files := (s!"kernels[{i}].sha256", k.pinned) ::
-      k.libraries.zipIdx.map fun (l, j) => (s!"kernels[{i}].libraries[{j}].sha256", l)
-    for (field, f) in files do
-      if problems.any (·.field == field) then
-        pinned := field :: pinned
-        let c := if (← (resolve pre f.executable).pathExists) then "kernel_identity_mismatch"
-          else "kernel_missing"
-        unless causes.contains c do causes := causes ++ [c]
-  if problems.any (fun x => !pinned.contains x.field) then causes := causes ++ ["profile_mismatch"]
-  return causes
-
 private def executeWith (opts : Options) (directory : System.FilePath) (inv : Inventory) :
     IO UInt32 := do
   let p ← match ← (readJson opts.profilePath).toBaseIO with
     | .error e => return ← failure opts inv "profile_mismatch" s!"{e}"
-    | .ok v => match checkProfile .caller v with
+    | .ok v => match checkProfile sha256Hex .caller v with
       | .error e => return ← failure opts inv "profile_mismatch" s!"{e.field}: {e.detail}"
       | .ok p => pure p
   unless p.exportMs > 0 && p.comparatorMs > 0 && p.memoryBytes > 0 do

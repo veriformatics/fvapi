@@ -124,3 +124,4 @@ Sessionx.vim
 # tracked archives (a user-level ignore would drop them): red records of the blind suites, the store format's baseline
 !TestsU4/evidence/*.jsonl.gz
 !/tests/store/compat/v1/*.tar.xz
+!/verify/compat/exports.tar.xz

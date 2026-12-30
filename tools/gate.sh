@@ -106,6 +106,7 @@ tests-u4n   blind-native
 tests-u5    blind-native
 tests-u7    blind-native
 tests-u8    blind-native
+tests-u9    client
 acceptance  blind-native
 serve       blind-native
 fsync       lean
@@ -114,6 +115,8 @@ fuzz-replay lean
 digest      lean
 code        lean
 bundle      lean
+client      client
+compat      client
 imports     checks
 spec        checks
 python      checks
@@ -359,6 +362,13 @@ tests_u8() {
     python3 -I -B TestsU8/suite.py .lake/build/bin/fvapi-bundle-probe .lake/build/bin/fvapi --controls
 }
 
+# The blind suite of the client, its wrong references first: beside a service + checkers of its own, then over Lean's own
+# exporter + comparator.
+tests_u9() {
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
+    python3 -I -B TestsU9/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --controls --real
+}
+
 # The product from outside, written before its code: the cases of the units that are built (tests/acceptance/units.tsv).
 acceptance() {
     lake build fvapi «fvapi-digest» >/dev/null || return 1
@@ -370,6 +380,24 @@ acceptance() {
 bundle() {
     lake build fvapi-bundle-probe >/dev/null || return 1
     python3 -I tests/bundle/bundle_check.py .lake/build/bin/fvapi-bundle-probe
+}
+
+# The client with Lean's own tools + all six kernels (docs/contracts/U9-client.md H2): its false theorem as the script
+# writes it, statements about a small package, then that package from a running service behind the proxy.
+canary_text() { bash tests/client/canary.sh | cmp - Fvapi/Client/canary.ndjson; }
+client() {
+    local caddy
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
+    canary_text || return 1
+    python3 -I tests/client/real.py .lake/build/bin/fvapi || return 1
+    caddy="$(pinned caddy)" || return 1
+    python3 -I tests/client/served.py .lake/build/bin/fvapi "$caddy"
+}
+
+# The compatibility corpus (docs/contracts/U2-trust.md P2): pinned exports, two valid ones + false ones, through the client.
+compat() {
+    lake build fvapi >/dev/null || return 1
+    python3 -I tests/client/compat.py .lake/build/bin/fvapi
 }
 
 # The running service (docs/contracts/U7-server.md F): its loops over a scripted system, the socket

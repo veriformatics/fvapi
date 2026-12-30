@@ -1,0 +1,426 @@
+{
+ "format": 1,
+ "toolchain": "leanprover/lean4:v4.35.0",
+ "archive": "afcbc8f07a796891555051bc0c5c990e853b18a4d1cd2e25489ec5117448a829",
+ "cases": [
+  {
+   "name": "valid",
+   "about": "A true theorem over nested, mutual + indexed types, large numbers, text, quotients, all three axioms.",
+   "theorem": "Compat.valid",
+   "axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "verdict": "pass",
+   "causes": [],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "accept",
+    "con-leche": "accept",
+    "con-ron": "accept"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:366fd536478940248a6d32596030a858518a4bee6e26f6a9a0d231cce9231241"
+   },
+   "files": {
+    "canary": "84a573692d295c5dcfa6c8c1d15a0ed6e5cc698979ccda554540aa0f5571424a",
+    "canary.json": "8c84b1e41e563040c124e87da77307a328bfd03adf6bd14ade937696e3b73391",
+    "challenge": "340ca63512d48a5901a07f76ce498421ae30541bd146a5165c29e3f2c2b35973",
+    "challenge.json": "f6bcf8a747635b0f2f2343d72502a24ca3f7507278ecdd74f6eafeb11633192e",
+    "solution": "9f32901a8758916be169d09bb1def4cc07c786274f509cbd195f8b757e2375b3"
+   }
+  },
+  {
+   "name": "own-axiom",
+   "about": "An axiom that the caller permits: both con kernels decline it by name, nanoda alone stands beside Lean's.",
+   "theorem": "Compat.valid",
+   "axioms": [
+    "Compat.given",
+    "propext"
+   ],
+   "verdict": "pass",
+   "causes": [],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "accept",
+    "con-leche": "decline: non-standard axiom",
+    "con-ron": "decline: non-standard axiom"
+   },
+   "asked": [
+    "Compat.given",
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "Compat.given",
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:72cbbf5552f96d0da8f8c3f73906ee1756a347c55f34c97466be410cb659ad96"
+   },
+   "files": {
+    "canary": "d2a436f9458c87b6e690ea7b025cd09ddca917386843e1e88cc5413f3c878b47",
+    "canary.json": "a7407b429e4221a4e931d50bee072c6b5861e9c948c88413e3ec4c266505f180",
+    "challenge": "f6b90929418fc39afdd05afa7b4dc925ceeb577cc1230b345dfd2c2a7d10a30b",
+    "challenge.json": "d4ac11a8f6fa554bf86444b9c09dcbf200c47e31d970f714b8d6e164792f4196",
+    "solution": "f2c978a529d28c98fb46bc184960ea0485a92a0e04be194cdd2ac5c8f5012efd"
+   }
+  },
+  {
+   "name": "false-proof",
+   "about": "False by the proof of True. (nanoda says no by a panic.)",
+   "theorem": "Compat.wrong",
+   "axioms": [],
+   "verdict": "fail",
+   "causes": [
+    "comparator_error",
+    "insufficient_independent_kernels",
+    "kernel_crashed",
+    "kernel_rejected"
+   ],
+   "kernels": {
+    "leanchecker": "reject",
+    "leanchecker-paranoid": "reject",
+    "lean4lean": "reject",
+    "nanoda": "crash",
+    "con-leche": "reject",
+    "con-ron": "reject"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:2785a408a1c9bc89fe5774f2ea99b2cde774d771affa96c79e252b8c6628f122"
+   },
+   "files": {
+    "canary": "a3301c4027e4a19aa59545ea9f958c6fec8009e6325eb3b4d3e7ceced3018f2f",
+    "canary.json": "90872c6ec17eceb93ec325da7c13182e161fa5309fba7c475fd1bd1300102e3b",
+    "challenge": "5a16f585406c7ba01c11ad64e19a5f876b9379219794a7ef8173274161b633c2",
+    "challenge.json": "4e3b84742aff258526a0851d760344868051fedb38a62205865e56ea3b61505a",
+    "solution": "c7bca7e3aec9e58decbf129c2c5e5e29e01e0e85f64fc7fae4b9d5893594919f"
+   }
+  },
+  {
+   "name": "false-number",
+   "about": "2^64 + 1 = 2^64 by reflexivity: arithmetic on machine words.",
+   "theorem": "Compat.wrong",
+   "axioms": [],
+   "verdict": "fail",
+   "causes": [
+    "comparator_error",
+    "insufficient_independent_kernels",
+    "kernel_crashed",
+    "kernel_rejected"
+   ],
+   "kernels": {
+    "leanchecker": "reject",
+    "leanchecker-paranoid": "reject",
+    "lean4lean": "reject",
+    "nanoda": "crash",
+    "con-leche": "reject",
+    "con-ron": "reject"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:728e27fbf8987b678b7852b43bac18b5dd9a8f75a87ce1ba0c711b27ea32106f"
+   },
+   "files": {
+    "canary": "a3301c4027e4a19aa59545ea9f958c6fec8009e6325eb3b4d3e7ceced3018f2f",
+    "canary.json": "90872c6ec17eceb93ec325da7c13182e161fa5309fba7c475fd1bd1300102e3b",
+    "challenge": "7ce66a0dc6ded6691b3825d8707ee0e675ce77e97beccba3e53dc87f3460b64f",
+    "challenge.json": "4e3b84742aff258526a0851d760344868051fedb38a62205865e56ea3b61505a",
+    "solution": "c12e66822b2f48c26fbaa54931bc19beca6ea4ae4f26d1c8998740828a15c214"
+   }
+  },
+  {
+   "name": "sorry",
+   "about": "Left at sorry: the con kernels decline it, but not by a name that counts.",
+   "theorem": "Compat.wrong",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "forbidden_axiom",
+    "insufficient_independent_kernels",
+    "kernel_crashed",
+    "kernel_rejected",
+    "unnamed_unsupported"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "reject",
+    "con-leche": "crash",
+    "con-ron": "crash"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:3bdb8770e840c0c02d209fa1fcf10a37fdc51d2acd6545e7f15a45a66437e2a7"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "265d4234d3d7762d991ac0faa0fa075e2e204335c04ac44ab49ab1a6d53cc493",
+    "challenge.json": "488225155ac6f2a6e1f3b63daff70f9b2301e0ae01eb0a38f8b4a39820f54336",
+    "solution": "2a04300eee8d7a2c98834733b30f9769091e3b910675d0a69fcd4fcbdca39f4d"
+   }
+  },
+  {
+   "name": "hidden-axiom",
+   "about": "A false axiom that the bundle does not list.",
+   "theorem": "Compat.wrong",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "forbidden_axiom",
+    "insufficient_independent_kernels",
+    "kernel_rejected"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "reject",
+    "con-leche": "decline: non-standard axiom",
+    "con-ron": "decline: non-standard axiom"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:3bdb8770e840c0c02d209fa1fcf10a37fdc51d2acd6545e7f15a45a66437e2a7"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "265d4234d3d7762d991ac0faa0fa075e2e204335c04ac44ab49ab1a6d53cc493",
+    "challenge.json": "488225155ac6f2a6e1f3b63daff70f9b2301e0ae01eb0a38f8b4a39820f54336",
+    "solution": "db14173056ef0f8644ceb7b92a93c09f4a9b113d490f2c0f1903980010118456"
+   }
+  },
+  {
+   "name": "idle-axiom",
+   "about": "A true theorem beside a false axiom that it does not use.",
+   "theorem": "Compat.valid",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "insufficient_independent_kernels",
+    "kernel_rejected"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "reject",
+    "con-leche": "decline: non-standard axiom",
+    "con-ron": "decline: non-standard axiom"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:2648399fae3b28170c6a6cfb93c06d269d92c99573959da8cb7a9010dc83231c"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "2437d9ba3cff652b7cd9e998cdd775dc0504891e0ba8ac9b68c3cef57e6306e3",
+    "challenge.json": "2e32d8dbe4bf842620883affcfe6eebc5a2770e1ef7f0323ec5a6f28de887f17",
+    "solution": "00a6f206dba27e369e2a4f5e1d40889f6e54024907e4d21ef93c8eff36474eb4"
+   }
+  },
+  {
+   "name": "other-statement",
+   "about": "A proof of something true under the digest of something false.",
+   "theorem": "Compat.wrong",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "challenge_mismatch"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "accept",
+    "con-leche": "accept",
+    "con-ron": "accept"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:3bdb8770e840c0c02d209fa1fcf10a37fdc51d2acd6545e7f15a45a66437e2a7"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "265d4234d3d7762d991ac0faa0fa075e2e204335c04ac44ab49ab1a6d53cc493",
+    "challenge.json": "488225155ac6f2a6e1f3b63daff70f9b2301e0ae01eb0a38f8b4a39820f54336",
+    "solution": "ef7e569ac2f4e7d207fc84b7e4af5e70d9c5824564b42536ef2fbe5ab13ee7c0"
+   }
+  },
+  {
+   "name": "other-definition",
+   "about": "The caller's words over another definition.",
+   "theorem": "Compat.wrong",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "challenge_mismatch"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "accept",
+    "con-leche": "accept",
+    "con-ron": "accept"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:2a88c43cf977b1fcb239551a7675abd6199db87227f51fcf9e6344c83006ced4"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "e4e2bf2ace8bdcd3a0f70ead4a530e73246137d9366e14ad2cd32418bb8b8f78",
+    "challenge.json": "488225155ac6f2a6e1f3b63daff70f9b2301e0ae01eb0a38f8b4a39820f54336",
+    "solution": "89bef8dd9ca624150a969d203a48a6c3b084340bc2575db84c67d97bc3feee69"
+   }
+  },
+  {
+   "name": "forged-decline",
+   "about": "The con kernels run out of fuel; a name in the export says for them that it was an axiom (L4).",
+   "theorem": "Compat.valid",
+   "axioms": [
+    "propext"
+   ],
+   "verdict": "fail",
+   "causes": [
+    "kernel_crashed",
+    "unnamed_unsupported"
+   ],
+   "kernels": {
+    "leanchecker": "accept",
+    "leanchecker-paranoid": "accept",
+    "lean4lean": "accept",
+    "nanoda": "accept",
+    "con-leche": "crash",
+    "con-ron": "crash"
+   },
+   "asked": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "permitted": [
+    "propext"
+   ],
+   "canary": "fvapi.canary",
+   "statement": {
+    "declaration": "mine",
+    "imports": [],
+    "statement_digest": "sd1:2648399fae3b28170c6a6cfb93c06d269d92c99573959da8cb7a9010dc83231c"
+   },
+   "files": {
+    "canary": "b32adcd16812420fff81a2470e5e5196b4980070a99f662acff40b931e1a8d2b",
+    "canary.json": "4de7fd72025b62f8562a499b24c233be63be2927c2cd28ea2d4be016879b1441",
+    "challenge": "2437d9ba3cff652b7cd9e998cdd775dc0504891e0ba8ac9b68c3cef57e6306e3",
+    "challenge.json": "2e32d8dbe4bf842620883affcfe6eebc5a2770e1ef7f0323ec5a6f28de887f17",
+    "solution": "f8b70a1c7b46e404a4244423bd9db2e1c49a6087db3b41e46a0bc91d593bf4d3"
+   }
+  }
+ ]
+}

@@ -28,6 +28,9 @@ elab "build_sysroot%" : term => do
     throwError "the compiler's executable has no root directory"
   return mkStrLit root.toString
 
+/-- Where the release that this module was compiled with lay then. -/
+def builtWith : String := build_sysroot%
+
 /-- The library in `dir` is this release's: an `.olean` file names its compiler at bytes 40–79. -/
 def ofThisRelease (dir : System.FilePath) : IO Bool := do
   let header ← IO.FS.withFile (dir / "Init.olean") .read (·.read 80)
@@ -38,7 +41,7 @@ def ofThisRelease (dir : System.FilePath) : IO Bool := do
 `lake env` sets it to the caller project's release. Nothing is installed or downloaded; an `Init`
 of another release anywhere on the path is refused before any import. -/
 def setSearchPath : Outcome Unit := do
-  let root : System.FilePath := (← IO.getEnv "FVAPI_LEAN_SYSROOT").getD build_sysroot%
+  let root : System.FilePath := (← IO.getEnv "FVAPI_LEAN_SYSROOT").getD builtWith
   unless ← (root / "lib" / "lean" / "Init.olean").pathExists do
     throw (.wrongToolchain, s!"no Lean {versionString} library under {root}")
   initSearchPath root
@@ -115,13 +118,17 @@ def arguments (args : List String) : Outcome (String × Option Name) := do
       | some decoded => pure (path, some decoded)
     | _ => throw (.usage, "fvapi digest FILE [THEOREM]")
   if path.startsWith "-" then
-    throw (.usage, s!"unknown option {path} (a file of that name is ./{path})")
+    throw (.usage, Fvapi.DigestAnswer.unknownOption path)
   return (path, name?)
 
-/-- FILE's environment; Lean's messages and whatever FILE prints go to standard error. -/
-unsafe def elaborate (path : String) : Outcome Environment := do
+/-- FILE's text. -/
+def source (path : String) : Outcome String := do
   let bytes ← attempt .unreadableFile (IO.FS.readBinFile path)
-  let some source := String.fromUTF8? bytes | throw (.unreadableFile, s!"{path} is not UTF-8 text")
+  let some text := String.fromUTF8? bytes | throw (.unreadableFile, s!"{path} is not UTF-8 text")
+  return text
+
+/-- FILE's environment; Lean's messages and whatever FILE prints go to standard error. -/
+unsafe def elaborate (path source : String) : Outcome Environment := do
   setSearchPath
   enableInitializersExecution
   let options := ({} : Options).setBool `autoImplicit false |>.setBool `relaxedAutoImplicit false
@@ -144,7 +151,7 @@ def encode (env : Environment) (info : ConstantInfo) : Outcome String := do
 
 unsafe def digest (args : List String) : Outcome String := do
   let (path, name?) ← arguments args
-  let env ← elaborate path
+  let env ← elaborate path (← source path)
   encode env (← match name? with
     | some name => named env name
     | none => sole env)

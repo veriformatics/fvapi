@@ -1,0 +1,46 @@
+id	clause	defect
+a1.url-bounds	A1/A2	URL origin grammar, loopback-only http, ports, trailing slash, nearest invalid neighbours
+a1.config-precedence	A1	Env > XDG_CONFIG_HOME > HOME/.config precedence and empty env fallback
+a1.key-file-rules	A1/A2	Key format 83/84 bytes, invalid/unreadable key files refused without leaking bytes
+a1.settings-bounds	A1/A2	FVAPI_JOBS 1..16, CA, sysroot, cache, caller profile schema 2 and --profile precedence
+a1.sysroot-release-and-cache	A1/A2	fvapi-digest --release and lean --print-prefix sysroot fallback, uncreatable FVAPI_CACHE -> usage, A2 checks all settings
+a1.cache-dir-rules	A1/A2	FVAPI_CACHE rejects foreign-owned dir or any entry outside objects+run without modifying it or hitting server
+a2.required-absent	A2	URL+key required for lookup/fetch and uncached verify, optional for cached verify and --export
+b1.curl-invocation-config	B1/B2	Exact curl argv, clean env (PATH+LC_ALL=C), relative files, all B2 lines, no redirect/key leak
+b2.tls-ca-and-ipv6	A1/B2	HTTPS with right CA, wrong cert hostname, unknown CA, plus HTTP and HTTPS on [::1]
+b3.redirects-statuses-features	B3/api	301/302/307/308 not followed, unlisted status, bad JSON, unknown required_features, 400 unsupported
+b3.chunked-and-bounds	B3/B4	Valid chunked JSON, over-bound with Content-Length (curl 63), over-bound chunked stream, exact 4 MiB piece
+b3.cut-silent-key-scrub	B3/B5	Cut-short and silent-drop responses (GET retries vs lookup no-retry) and key scrubbed from curl stderr
+b3.slow-transfer	B2/B3/B5	Trickle transfer below 1024 B/s for 30 s triggers curl speed-time (28) -> unreachable, lookup not retried
+b5.retries-get	B5	GET retries max 3 (1s+2s) on 503 busy and proxy 502-504, never on 500/401
+b5.retries-lookup-strict	B5	Lookup retries only 503 busy and curl 6/7, NEVER proxy 502-504 or curl 18/28/35/52/55/56
+b6.parallel-pieces-kept	B6/C1	Multi-piece download keeps arrived pieces on partial failure and resumes from cache
+c1.cache-hit-and-spoiled	C1/D5	Cached archive/pieces make 0 HTTP requests; corrupted cache files are deleted and reloaded
+c1.two-clients-concurrent	C1/C2	Concurrent clients sharing one cache succeed without lock contention or stale run dirs
+c2.run-cleanup-and-sweep	C2	Run dir removed at end; killed run swept; live flock kept; lockless dir swept iff > 1 h
+c3.modes-and-key-secrecy	C3/D6/A1	0700 dirs, 0600 files, 0444 challenge/canary/export; zero key bytes in outputs, traces or files
+d1.dir-rules-and-tamper	D1	Missing/unreadable DIR or manifest -> usage; fvapi.bundle.v2 -> unsupported; symlinks/tamper -> bundle_mismatch; extra files ignored; re-summed DIR -> new sha256
+d1.manifest-path-not-opened	D1/H5	Manifest A1 path rules validated before opening any listed file (inotify + FIFO trap)
+d2.step1-causes-and-target	D2/E3	Every U5 D7 + U9 D2 step-1 cause, broken/missing helper, first matching target selection, package_modules under srcDir
+d3.step3-and-d7-parallel	D3/D7/D9/E3	Step 3 causes (name_taken, challenge_mismatch, unprintable_name, challenge_failed), helper EOF/spoiled line, and D3+D7 both reported
+d4.axioms-and-forged-manifest	D4/H5	Axiom intersection (caller ∩ X ∩ env), --axioms '', subset, --export null X, forged manifest axioms ignored, sorryAx/«sorryAx» -> usage
+d5.export-load-failures	D5	Piece 404/spoiled -> bundle_mismatch; piece 500 -> internal; missing --export -> usage
+d6.kernels-and-comparator	D6/P1/P3	All kernel & comparator outcomes (accept, reject, named/blank/cut/unmatched decline, crash, signal, timeout, P1 lineage policy)
+d6.canaries-and-rehash	D6/H5	Kernel/comparator canary accept -> canary_accepted; non-refusal canary end keeps own cause; mutated export/challenge/canary/staged-copy -> export_failed
+d7.host-pins-and-tools	D7/P2/D131	Sysroot lean --version over PATH, Check.lean targets mismatch, tampered/missing kernel exe+lib, runtime digest, source_key, all 9 PATH tools, sandbox_failed, unstarted kernel
+e1.lookup-hit-miss-bad-bundle	E1/F1	Lookup hit with manifest fields, miss (3), bad/404/mismatched archive -> bundle_mismatch (1) uncached, usage errors
+e1.lookup-with-challenge	E1/D2-D9	Lookup --challenge elaborates FILE once, embeds verification on pass (0) and fail (1), closes helper on miss (3)
+e1.lookup-asked-keys	E1	Lookup hit manifest must contain every asked key (spec_id, statement_digest across targets, subject.artifact_sha256); mismatch -> bundle_mismatch + uncached
+e2.fetch-id-rev-sha-agrees	E2/D3	Fetch newest ID, --revision N, direct 64-hex SHA, usage checks before network, unknown_entry (5), entryAgrees mismatch (1)
+e2.fetch-id-rev-match	E2	Fetch GET /v1/entries/ID returning wrong id or wrong --revision -> bad_response (5), no archive requested, nothing unpacked; without --revision any revision counts
+f1.pass-truth-and-output	F1/F2	Cross-check pass JSON + receipt fields against synthetic tool traces; verify --json single-line purity and plain stdout/stderr
+f2.exit-codes-all	F2	Every exit code (0, 1, 2, 3, 5, 6) exercised by each contract reason and double --json refusal
+f2.plain-output-safety	F2	Plain output places entry words behind an unchecked header line, blocks newline/cursor escapes, and shows invisible Unicode by codepoint
+real.d3.univ-binder-metadata	D3	Real leanexport + comparator: universe reorder/rename, binder rename/info, Expr.mdata
+real.d3.other-def	D3	Real leanexport + comparator: same statement words over a different definition refused
+real.d3.t-taken-and-imported	D3	Real leanexport + comparator: T imported from package passes; T taken by other stmt/axiom -> name_taken
+real.d3.names-guillemet-private	D3/D2	Real leanexport + comparator: «» names, private decl, and String.toName non-round-trip
+real.d2.module-prelude-sorry-canary	D2/D3	Real leanexport + comparator: module behind comment, prelude (preceding selection), sorry in proof/def/type, axiom stmt, fvapi.canary taken
+real.d4.axioms-real-comparator	D4	Real leanexport + comparator: axioms more, fewer, none, forged refused with Illegal axiom detected
+real.d4.rfl-axioms-empty	D4	Real leanexport + comparator + nanoda (+ FVAPI end-to-end when HELPER given): rfl theorem with --axioms '' passes
+real.e3.helper-usage	E3	Real fvapi-digest --challenge with too few or too many words exits 2 with canonical usage JSON record

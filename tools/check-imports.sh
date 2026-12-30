@@ -3,9 +3,11 @@
 # library FvaRecheck (never its proofs) alone, and that library imports Init, Std + itself alone, so
 # the server binary stays Std-only (`Decisions` → `Stack`); the self-audit surface
 # (Fvapi.Verify.Profile + every Fvapi module it imports, transitively) reaches no FvaRecheck module,
-# so fva trust's Profile domain never audits the package (D131 R1). FvapiLean/** (`fvapi digest`'s
-# helper, docs/contracts/U5-lookup.md D8) alone may import Lean, beside Init, Std, itself, fvapi's
-# hash module + the answer it shares with the CLI. Prints `file:line: import X` per violation.
+# so fva trust's Profile domain never audits the package (D131 R1). FvapiLean/** (the helper of
+# `fvapi digest` + of a re-check, docs/contracts/U5-lookup.md D8, U9-client.md D2-D4) alone may
+# import Lean + the pinned exporter's library, beside Init, Std, itself, fvapi's hash module, the
+# answer it shares with the CLI, the records + the profile that it shares with the client. Prints
+# `file:line: import X` per violation.
 # Commands reach the store's writer through their makers alone, each with the claim that discharges its
 # owner's rule (docs/contracts/U5-lookup.md L6): no other module outside Fvapi/Store/ may mention the
 # writer's raw entries.
@@ -52,7 +54,8 @@ mapfile -t helper < <(git ls-files -co --exclude-standard -- FvapiLean.lean 'Fva
 if [[ ${#helper[@]} -eq 0 ]]; then
     printf 'imports: no FvapiLean module found\n' >&2
     rc=1
-elif ! scan 'Lean|Init|Std|FvapiLean|Fvapi\\.(Hash|DigestAnswer)' "${helper[@]}"; then
+elif ! scan 'Lean|Init|Std|FvapiLean|LeanExport\\.Basic|Fvapi\\.(Hash|DigestAnswer|Client\\.(Helper|Settings))' \
+    "${helper[@]}"; then
     rc=1
 fi
 surface=()

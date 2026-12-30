@@ -88,6 +88,13 @@ def Answer.value : Answer → Json.Value
   | .failure cause why =>
     .obj [("cause", .str cause.text), ("detail", .str why), ("error", .str cause.code)]
 
+/-- The words by which this program asks the helper for more than a digest (`docs/contracts/
+U9-client.md` E3): on a caller's command line they are what any other word with a dash is. -/
+def reserved : List String := ["--challenge", "--release"]
+
+def unknownOption (word : String) : String :=
+  s!"unknown option {word} (a file of that name is ./{word})"
+
 /-- The record: the answer's canonical JSON + a line feed. -/
 def Answer.print (answer : Answer) : ByteArray := (Json.print answer.value).push 10
 

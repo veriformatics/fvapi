@@ -35,7 +35,7 @@ def profile (path : System.FilePath) (scope : Scope) (runtime json : Bool) : IO 
   let v ← match decode bytes with
     | .ok v => pure v
     | .error e => return ← fail [⟨"(file)", s!"not a profile JSON text: {repr e}"⟩]
-  match checkProfile scope v with
+  match checkProfile sha256Hex scope v with
   | .error p => fail [p]
   | .ok p =>
     let problems := (← checkHost (← leanPrefix) p runtime) ++
