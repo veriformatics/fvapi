@@ -19,6 +19,11 @@ namespace Curl
 
 abbrev Option' := String × Option String
 
+/-- What a request's body is. -/
+def media : Wire.Route → String
+  | .check => "application/octet-stream"
+  | _ => "application/json"
+
 /-- B2, in this order. -/
 def options (service : Service) (request : Request) : List Option' :=
   [("url", some (service.origin.text ++ request.path)),
@@ -29,10 +34,11 @@ def options (service : Service) (request : Request) : List Option' :=
       [("cacert", some "ca.pem"), ("capath", some "none")] else [])
   else []) ++
   [("header", some ("Authorization: Bearer " ++ service.key))] ++
-  (if request.body.isSome then [("header", some "Content-Type: application/json"),
+  (if request.body.isSome then [("header", some ("Content-Type: " ++ media request.route)),
     ("header", some "Expect:"), ("data-binary", some "@body")] else []) ++
   [("user-agent", some ("fvapi/" ++ version)), ("connect-timeout", some "10"),
-    ("max-time", some "900"), ("speed-limit", some "1024"), ("speed-time", some "30"),
+    ("max-time", some "900"), ("speed-limit", some "1024"),
+    ("speed-time", some (if request.route = .check then "170" else "30")),
     ("max-filesize", some (toString request.most)), ("output", some "-"),
     ("write-out", some "%{http_code}"), ("silent", none), ("show-error", none), ("globoff", none)]
 
@@ -64,6 +70,8 @@ inductive Heard where
   /-- 502, 503 or 504 with a body that the service never writes: the proxy's. -/
   | proxy (status : Nat)
   | bad (why : String)
+  /-- More than so many bytes. -/
+  | long (most : Nat)
   | unsupported (features : List String)
   | lost (exit : Nat) (why : String)
 
@@ -89,7 +97,7 @@ def scrubbed (service : Service) : Json.Value → Json.Value
   | other => other
 
 def read (service : Service) (request : Request) (ended : Ended) : Heard :=
-  if ended.exit = 63 ∨ ended.more = true then .bad s!"an answer of more than {request.most} bytes"
+  if ended.exit = 63 ∨ ended.more = true then .long request.most
   else if ended.exit ≠ 0 then .lost ended.exit (reason service ended.why)
   else
     let length := ended.out.size - 3
@@ -112,21 +120,24 @@ def error? : Heard → Option (String × String)
       ((value.get? "detail").bind Json.Value.asStr?).getD "")
   | _ => none
 
-/-- Is the same request to go again (B5)? A lookup leaves a record: it goes again only where the
-service says that nothing is on record, or where nothing was sent. -/
+/-- Is the same request to go again (B5)? A lookup + a check leave a record: they go again only
+where the service says that nothing is on record, or where nothing was sent. -/
 def again (request : Request) (heard : Heard) : Bool :=
-  let recorded := request.route = .lookup
+  let recorded := request.route = .lookup ∨ request.route = .check
   match heard with
   | .lost exit _ => (if recorded then [6, 7] else [6, 7, 18, 28, 35, 52, 55, 56]).contains exit
   | .proxy _ => !recorded
   | .answer 503 _ => heard.error?.any (·.1 = "busy")
   | _ => false
 
+def tooLong (most : Nat) : String := s!"an answer of more than {most} bytes"
+
 /-- What a run ends with behind an answer that is no success. -/
 def told (service : Service) : Heard → Told
   | .lost _ why => .unreachable why
   | .proxy status => .unreachable s!"status {status} from a proxy"
   | .bad why => .badResponse why
+  | .long most => .badResponse (tooLong most)
   | .unsupported features =>
     .unsupported (reason service s!"the answer needs {", ".intercalate features}")
   | .answer _ (.json value) =>

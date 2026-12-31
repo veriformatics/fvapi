@@ -185,11 +185,111 @@ theorem digest_none {segment : Bytes} (never : ∀ name, Hex 64 name → ascii n
   | none => rfl
   | some name => exact (never name (digest_iff.mp found).2 (digest_iff.mp found).1).elim
 
+/-! ### A check -/
+
+section
+
+variable {hash : Fvapi.Store.Hash} {founder : Founder} {segment : Bytes} {query body : ByteArray}
+  {now : Nat}
+
+private theorem byte_char : ∀ value : Fin 256, (Char.ofNat value.val).toNat = value.val := by
+  decide +kernel
+
+theorem chars_segment (segment : Bytes) :
+    (charsOf segment).map Char.toNat = segment.map UInt8.toNat := by
+  rw [charsOf, List.map_map]
+  exact List.map_congr_left fun b _ => byte_char ⟨b.toNat, b.toNat_lt⟩
+
+/-- What its query says. -/
+theorem check_query {wire : Fvapi.Wire.Request}
+    (told : FvapiSpec.Wire.RequestOutcome .check query body (.ok wire)) :
+    (∃ spec, wire.query.get? "spec" = some (.str spec) ∧ ScalarAccepts .ident (.str spec)) ∧
+      ∃ revision : Nat, wire.query.get? "revision" = some (.int revision) ∧ 1 ≤ revision ∧
+        revision ≤ 9007199254740991 := by
+  constructor
+  · have own := field_holds (query_read told).1 (field := ⟨"spec", .ident, true, none⟩) (.head _)
+    change (match wire.query.get? "spec" with
+      | none => true = false
+      | some child => ScalarAccepts .ident child) at own
+    cases there : wire.query.get? "spec" with
+    | none =>
+      rw [there] at own
+      cases own
+    | some value =>
+      rw [there] at own
+      cases value with
+      | str text => exact ⟨text, rfl, own⟩
+      | null | bool _ | int _ | arr _ | obj _ => exact own.elim
+  · have own := field_holds (query_read told).1 (field := ⟨"revision", .pos, true, none⟩)
+      (.tail _ (.head _))
+    change (match wire.query.get? "revision" with
+      | none => true = false
+      | some child => ScalarAccepts .pos child) at own
+    cases there : wire.query.get? "revision" with
+    | none =>
+      rw [there] at own
+      cases own
+    | some value =>
+      rw [there] at own
+      cases value with
+      | int number =>
+        obtain ⟨low, high⟩ : 1 ≤ number ∧ number ≤ 9007199254740991 := own
+        exact ⟨number.toNat, by rw [Int.toNat_of_nonneg (by omega)], by omega, by omega⟩
+      | null | bool _ | str _ | arr _ | obj _ => exact own.elim
+
+theorem checks_own {wire : Fvapi.Wire.Request}
+    (told : FvapiSpec.Wire.RequestOutcome .check query body (.ok wire)) :
+    Checks hash founder segment query body wire.query now
+      (checkOf hash founder (String.ofList (charsOf segment)) (named? [segment]) query body
+        wire.query now) := by
+  obtain ⟨⟨spec, spec_, -⟩, revision, revision_, -⟩ := check_query told
+  exact {
+    id := fun id => named_iff
+    spec := by simp [checkOf, textOf?, spec_, Value.asStr?]
+    revision := by simp [checkOf, revision_, Value.asInt?]
+    input := rfl
+    record := ⟨String.ofList (charsOf segment), _, by
+      rw [String.toList_ofList, chars_segment], Json.print_exact _, _, Json.print_exact _, rfl,
+        rfl⟩ }
+
+theorem checks_one {named : Value} {ask : Fvapi.Check.Ask}
+    (checks : Checks hash founder segment query body named now ask) :
+    ask = checkOf hash founder (String.ofList (charsOf segment)) (named? [segment]) query body named
+      now := by
+  obtain ⟨id, spec, revision, input, name, captures, letters, text, content, text_, context,
+    sources⟩ := checks
+  have same : name = String.ofList (charsOf segment) := by
+    refine String.toList_inj.mp ?_
+    rw [String.toList_ofList]
+    exact (List.map_inj_right fun _ _ => Char.toNat_inj.mp).mp
+      (letters.trans (chars_segment segment).symm)
+  subst same
+  have same : captures = capturesOf (String.ofList (charsOf segment)) :=
+    ByteArray.ext (Array.toList_inj.mp (text.trans (Json.print_exact _).symm))
+  subst same
+  have same : content = Fvapi.Store.encodeRecord .requestContent (.object [
+      ("caller_id", .str founder.caller), ("route", .str "check"), ("body_mode", .str "bytes"),
+      ("captures", Fvapi.Store.blobValue ⟨hash (capturesOf (String.ofList (charsOf segment))),
+        (capturesOf (String.ofList (charsOf segment))).size⟩),
+      ("query", Fvapi.Store.blobValue ⟨hash query, query.size⟩),
+      ("body", Fvapi.Store.blobValue ⟨hash body, body.size⟩)]) :=
+    ByteArray.ext (Array.toList_inj.mp (text_.trans (Json.print_exact _).symm))
+  subst same
+  have id : ask.id = named? [segment] := Option.ext fun one => (id one).trans named_iff.symm
+  obtain ⟨id', spec', revision', input', context', sources'⟩ := ask
+  simp only at id spec revision input context sources
+  subst id input context sources
+  simp [checkOf, recordOf, textOf?, spec, revision, Value.asStr?, Value.asInt?]
+  rfl
+
+end
+
 /-- What a judge makes sure of in what it lets in. -/
 structure Fine (request : Admitted) : Prop where
-  route : request.route ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle]
+  route : request.route ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle, .check]
   founder : request.route ≠ .health → ∃ founder, request.founder = some founder
-  capture : request.route = .entry → ∃ segment, request.captures = [segment]
+  capture : request.route = .entry ∨ request.route = .check →
+    ∃ segment, request.captures = [segment]
   names : request.route = .bundle → (∃ archive, request.captures = [archive]) ∨
     ∃ archive piece, request.captures = [archive, piece]
 
@@ -222,12 +322,13 @@ theorem means_step (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteAr
     simp [stepOf, route, founder, body_, numberOf?, limit, Value.asInt?]
   | «matches» route founder cursor limit low high =>
     simp [stepOf, route, founder, textOf?, numberOf?, cursor, limit, Value.asInt?, Value.asStr?]
-  | archive route captures hex =>
-    obtain ⟨founder, is⟩ := fine.founder (by simp [route])
+  | check route is captures checks =>
+    rw [checks_one checks]
+    simp only [stepOf, route, is, captures, List.headD_cons]
+  | archive route is captures hex =>
     simp only [stepOf, route, is, captures, List.map_cons, List.map_nil,
       digest_iff.mpr ⟨rfl, hex⟩]
-  | piece route captures hex hex_ =>
-    obtain ⟨founder, is⟩ := fine.founder (by simp [route])
+  | piece route is captures hex hex_ =>
     simp only [stepOf, route, is, captures, List.map_cons, List.map_nil,
       digest_iff.mpr ⟨rfl, hex⟩, digest_iff.mpr ⟨rfl, hex_⟩]
   | noBundle route inside never =>
@@ -253,7 +354,7 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
   obtain ⟨route, captures, query, founder⟩ := request
   have listed := fine.route
   simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨_, .health rfl⟩
   · obtain ⟨own, is⟩ := fine.founder (by simp)
     exact ⟨_, .me rfl is⟩
@@ -261,7 +362,7 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
     obtain ⟨limit, limit_, low, high⟩ := limit_there told (.tail _ (.head _))
     obtain ⟨cursor, cursor_, _⟩ := cursor_text (required := false) told (.head _)
     exact ⟨_, .catalog rfl is cursor_ limit_ low high⟩
-  · obtain ⟨segment, is⟩ := fine.capture rfl
+  · obtain ⟨segment, is⟩ := fine.capture (.inl rfl)
     obtain ⟨revision, revision_⟩ := revision_number told (.head _)
     cases found : named? [segment] with
     | some id =>
@@ -288,12 +389,13 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
         ∀ name, Hex 64 name → ascii name ≠ segment := fun none_ name hex same => by
       rw [digest_iff.mpr ⟨same, hex⟩] at none_
       cases none_
+    obtain ⟨own, founder_⟩ := fine.founder (by simp)
     rcases fine.names rfl with ⟨first, is⟩ | ⟨first, second, is⟩
     · cases one : digest? first with
       | none => exact ⟨_, .noBundle rfl (is ▸ .head _) (never one)⟩
       | some archive =>
         obtain ⟨same, hex⟩ := digest_iff.mp one
-        exact ⟨_, .archive rfl (is.trans (by rw [same])) hex⟩
+        exact ⟨_, .archive rfl founder_ (is.trans (by rw [same])) hex⟩
     · cases one : digest? first with
       | none => exact ⟨_, .noBundle rfl (is ▸ .head _) (never one)⟩
       | some archive =>
@@ -302,7 +404,10 @@ theorem means_there (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteA
         | none => exact ⟨_, .noBundle rfl (is ▸ .tail _ (.head _)) (never other)⟩
         | some piece =>
           obtain ⟨same_, hex_⟩ := digest_iff.mp other
-          exact ⟨_, .piece rfl (is.trans (by rw [same, same_])) hex hex_⟩
+          exact ⟨_, .piece rfl founder_ (is.trans (by rw [same, same_])) hex hex_⟩
+  · obtain ⟨own, founder_⟩ := fine.founder (by simp)
+    obtain ⟨segment, is⟩ := fine.capture (.inr rfl)
+    exact ⟨_, .check rfl founder_ is (checks_own told)⟩
 
 theorem step_iff (hash : Fvapi.Store.Hash) {request : Admitted} {body : ByteArray}
     {wire : Fvapi.Wire.Request} {now : Nat} {step : Step} (fine : Fine request)

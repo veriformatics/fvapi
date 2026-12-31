@@ -209,6 +209,25 @@ theorem table_decline : (∃ detail, tableStatus re spec seen code = .decline de
             cases seen.err.complete <;> cases found : (re pattern seen.err.bytes).isSome <;>
               simp [near, found]
 
+theorem table_reject : tableStatus re spec seen code = .reject ↔
+    code ≤ 128 ∧ spec.statusMap.lookup code = some .reject ∧ crashed re spec seen = false := by
+  rw [tableStatus]
+  split
+  · rename_i far
+    exact ⟨fun bad => (by cases bad), fun fine => absurd fine.1 (Nat.not_le_of_lt far)⟩
+  · rename_i near
+    have near := Nat.le_of_not_lt near
+    cases spec.statusMap.lookup code with
+    | none => simp
+    | some mapped =>
+      cases mapped with
+      | accept => simp [entryStatus]
+      | reject => cases tells : crashed re spec seen <;> simp [entryStatus, tells, near]
+      | decline =>
+        simp only [Option.map_some, Option.getD_some, entryStatus]
+        cases crashed re spec seen <;> cases spec.declinePattern <;> simp
+        split <;> simp
+
 theorem table_ended : tableStatus re spec seen code ≠ .timeout := by
   rw [tableStatus]
   split
@@ -240,6 +259,37 @@ theorem judged_accept {cause : Option String} :
   | decline detail =>
     rw [judged]
     split <;> simp
+
+theorem judged_reject {cause : Option String} :
+    judged spec fallback bytes status why = (.reject, cause) ↔ status = .reject ∧ cause = none := by
+  cases status with
+  | reject => simp [judged, eq_comm]
+  | accept | timeout => simp [judged]
+  | crash => cases why <;> simp [judged]
+  | decline detail =>
+    rw [judged]
+    split <;> simp
+
+/-- The one word that the program has of its own for a run. -/
+theorem judged_word {cause : String}
+    (there : (judged spec fallback bytes status why).2 = some cause) :
+    cause = "unnamed_unsupported" := by
+  have either : ∀ {b : Bool}, (if b = true then some "unnamed_unsupported" else none) = some cause →
+      cause = "unnamed_unsupported" := by
+    intro b there
+    cases b <;> cases there
+    rfl
+  cases status with
+  | accept | reject | timeout => cases there
+  | crash => cases why with
+    | rule i => exact either there
+    | _ => cases there
+  | decline detail =>
+    rw [judged] at there
+    split at there
+    · exact either there
+    · cases there
+      rfl
 
 theorem judged_decline {feature : String} :
     judged spec fallback bytes status why = (.decline feature, none) ↔
@@ -300,10 +350,10 @@ variable {ran : FvaRecheck.Observation}
 
 theorem crashed_none : crashed FvaRecheck.Regex.searchBytes spec
       { «end» := .exited code, out := ran.out.stream, err := ran.err.stream } = false ↔
-    ∀ crash ∈ spec.crashPatterns, ∀ stream ∈ [ran.err.stream, ran.out.stream],
-      FvaRecheck.Regex.searchBytes crash stream.bytes = none := by
-  simp only [crashed, List.any_eq_false, Bool.or_eq_true, not_or, Option.not_isSome_iff_eq_none,
-    List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    Calm spec ran := by
+  simp only [Calm, crashed, List.any_eq_false, Bool.or_eq_true, not_or,
+    Option.not_isSome_iff_eq_none, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+    forall_eq]
 
 theorem declined_says {bytes : ByteArray} {feature : String} :
     declined spec bytes = some feature ↔ ∃ text pattern, String.fromUTF8? bytes = some text ∧
@@ -325,6 +375,15 @@ theorem says_accept {cause : Option String} :
   refine and_congr_left fun _ => ⟨fun fine => .accept fine.1 fine.2, fun says => ?_⟩
   cases says with
   | accept near table => exact ⟨near, table⟩
+
+theorem says_reject {cause : Option String} :
+    statusOf spec (some code) false ran.out.stream ran.err.stream = (.reject, cause) ↔
+      Says spec ran code .reject ∧ cause = none := by
+  obtain ⟨why, same⟩ := statusOf_table spec code ran.out.stream ran.err.stream
+  rw [same, judged_reject, table_reject, crashed_none]
+  refine and_congr_left fun _ => ⟨fun fine => .reject fine.1 fine.2.1 fine.2.2, fun says => ?_⟩
+  cases says with
+  | reject near table calm => exact ⟨near, table, calm⟩
 
 theorem says_decline {feature : String} :
     statusOf spec (some code) false ran.out.stream ran.err.stream = (.decline feature, none) ↔
@@ -443,6 +502,42 @@ theorem reading_says {profile : Profile} (once : (profile.kernels.map (·.id)).N
       refine says_decline.mpr ⟨says, ?_⟩
       simpa [KernelStatus.admissible] using fine
     | reject | crash | timeout => cases fine
+
+/-- One that it reads as a no says no. -/
+theorem reading_rejects {profile : Profile} (once : (profile.kernels.map (·.id)).Nodup)
+    {attempt : FvaRecheck.Attempt} :
+    (∃ run cause, reading profile attempt = some (run, cause) ∧ run.status = .reject) ↔
+      ∃ spec seen code, RunOf profile attempt spec seen code ∧ Says spec seen code .reject := by
+  constructor
+  · rintro ⟨⟨kernel, status⟩, cause, there, rfl⟩
+    obtain ⟨spec, seen, inside, named, origin, id, there⟩ := (reading_run once).mp there
+    obtain ⟨code, ended, started, same⟩ := ending_some there nofun
+    exact ⟨spec, seen, code, ⟨⟨inside, named⟩, ⟨origin, ended⟩, started⟩, (says_reject.mp same).1⟩
+  · rintro ⟨spec, seen, code, runs, says⟩
+    exact ⟨⟨spec.id, .reject⟩, none, (reading_run once).mpr ⟨spec, seen, runs.kernel.1,
+      runs.kernel.2, runs.ended.1, rfl, (ending_run runs.ended.2 runs.started).trans
+        (congrArg some (says_reject.mpr ⟨says, rfl⟩))⟩, rfl⟩
+
+/-- What the program adds to a run is one word. -/
+theorem reading_word {profile : Profile} {attempt : FvaRecheck.Attempt} {run : KernelResult}
+    {cause : String} (there : reading profile attempt = some (run, some cause)) :
+    cause = "unnamed_unsupported" := by
+  rw [reading.eq_def] at there
+  split at there
+  · rename_i seen spec origin kernel
+    obtain ⟨⟨status, other⟩, there, same⟩ := Option.map_eq_some_iff.mp there
+    cases same
+    rw [ending.eq_def] at there
+    split at there
+    · cases there
+    · rename_i code ended
+      split at there
+      · cases there
+      · obtain ⟨why, same⟩ := statusOf_table spec code seen.out.stream seen.err.stream
+        refine judged_word (congrArg Prod.snd (same.symm.trans (Option.some.inj there)))
+    · cases there
+    · cases there
+  · cases there
 
 /-- One that it reads as anything but a yes, in time, is a run that did not say yes. -/
 theorem reading_refutes {profile : Profile} (once : (profile.kernels.map (·.id)).Nodup)

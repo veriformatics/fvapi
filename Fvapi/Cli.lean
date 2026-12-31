@@ -1,4 +1,5 @@
 import Fvapi.Version
+import Fvapi.Check.Worker
 import Fvapi.Client.Hands
 import Fvapi.Client.Report
 import Fvapi.Dev
@@ -39,14 +40,22 @@ def usage : String :=
   "                           Check on this machine that DIR proves the statement in FILE.\n" ++
   "                           The proof may use the axioms A, B and C alone. Without --axioms\n" ++
   "                           these are propext, Classical.choice and Quot.sound.\n" ++
+  "  check ID INPUT --spec ID --revision N [--verify [--axioms A,B,C] [--profile FILE]]\n" ++
+  "         [--require-certificate]\n" ++
+  "                           Ask the checker of an entry about the bytes of the file INPUT.\n" ++
+  "                           With --verify check on this machine that the certificate behind\n" ++
+  "                           the answer proves it. With --require-certificate an answer\n" ++
+  "                           without a certificate is a failure.\n" ++
   "  digest FILE [THEOREM]    Print the lookup key of a statement in a Lean file.\n" ++
   "  fingerprint FILE [FUNCTION]...\n" ++
   "                           Print a fingerprint of the code of each function in a\n" ++
   "                           WebAssembly file. FUNCTION is an exported name, or # and\n" ++
   "                           an index.\n" ++
   "  serve --state DIR [--listen 127.0.0.1:PORT] [--events FILE] [--ready-file FILE]\n" ++
+  "         [--certificate-seconds N]\n" ++
   "                           Run the service on this machine, for a proxy in front of it.\n" ++
-  "                           Without a port it takes a free one.\n" ++
+  "                           Without a port it takes a free one. A certificate may take\n" ++
+  "                           N seconds, 60 without it, 120 at most. With 0 none is made.\n" ++
   "  admin init --state DIR [--output FILE]\n" ++
   "                           Make the state of a service. Print the key of its caller, or\n" ++
   "                           write it to a new FILE.\n" ++
@@ -115,7 +124,7 @@ def digest (json : Bool) (args : List String) : IO UInt32 := do
     IO.eprintln s!"{start}fvapi: digest: {cause.text}: {why}"
   return answer.exit
 
-/-- `fvapi lookup | fetch | verify` (`docs/contracts/U9-client.md` F). -/
+/-- `fvapi lookup | fetch | verify | check` (`docs/contracts/U9-client.md` F, `U10-check.md` G). -/
 def client (json : Bool) (args : List String) : IO UInt32 := do
   let told ← Client.Hands.run args
   if json then put ((Json.print (Client.Report.value s!"fvapi/{version}" told)).push 10)
@@ -149,11 +158,16 @@ def fingerprint (json : Bool) (args : List String) : IO UInt32 := do
 
 /-- `fvapi serve`. -/
 def serve (args : List String) : IO UInt32 := do
-  match Serve.Options.read args with
-  | some options => Serve.serve options
-  | none =>
-    IO.eprint usage
-    return 2
+  Check.Worker.undumped
+  match args with
+  -- Its own processes (`docs/contracts/U10-check.md` D5).
+  | ["--worker", state] => Check.Worker.run state
+  | ["--certify", state, folder] => Check.Worker.certify state folder
+  | _ => match Serve.Options.read args with
+    | some options => Serve.serve options
+    | none =>
+      IO.eprint usage
+      return 2
 
 /-- An IO error of the CLI itself ends with 5: an uncaught one would end with 1, which means a
 failed verification (`docs/api.md` § CLI). -/
@@ -167,9 +181,9 @@ def orInternal (act : IO UInt32) : IO UInt32 := do
 def run (args : List String) : IO UInt32 :=
   match args with
   | "dev" :: rest => Fvapi.Dev.run rest
-  | "lookup" :: _ | "fetch" :: _ | "verify" :: _ => orInternal (client false args)
-  | "--json" :: "lookup" :: _ | "--json" :: "fetch" :: _ | "--json" :: "verify" :: _ =>
-    orInternal (client true args.tail)
+  | "lookup" :: _ | "fetch" :: _ | "verify" :: _ | "check" :: _ => orInternal (client false args)
+  | "--json" :: "lookup" :: _ | "--json" :: "fetch" :: _ | "--json" :: "verify" :: _
+  | "--json" :: "check" :: _ => orInternal (client true args.tail)
   | "digest" :: rest => orInternal (digest false rest)
   | "--json" :: "digest" :: rest => orInternal (digest true rest)
   | "fingerprint" :: rest => orInternal (fingerprint false rest)

@@ -72,6 +72,11 @@ theorem after_step {question : Ask} {next : question.Answer → Flow β}
       ∀ answer, After (next answer) (before ++ [⟨question, answer⟩]) Q :=
   after_bind.trans after_put
 
+/-- A log only grows. -/
+theorem after_grows {flow : Flow α} {Q : Log → Except Told α → Prop}
+    (all : ∀ log result, before ⊆ log → Q log result) : After flow before Q :=
+  fun _ result _ => all _ result (List.subset_append_left _ _)
+
 /-! ## Good questions alone -/
 
 /-- The log has grown by questions that are `P`. -/
@@ -109,7 +114,7 @@ theorem last_mem {question : Ask} {answer : question.Answer} :
 
 /-- What cuts a run short tells neither of a bundle nor of a verdict. -/
 def Plain : Told → Prop
-  | .found .. | .fetched .. | .missed _ | .verdict _ => False
+  | .found .. | .fetched .. | .missed _ | .verdict _ | .checked _ => False
   | _ => True
 
 /-- In every run of the flow: good questions alone; a value is `F` by the whole log; or a plain end.

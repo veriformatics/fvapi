@@ -88,28 +88,51 @@ inductive Early (route : Route) (query : ByteArray) (length : Nat) : Option Fail
 def blob (hash : Fvapi.Store.Hash) (bytes : ByteArray) : Value :=
   FvapiSpec.Store.blobValue ⟨⟨(hash bytes).hex⟩, bytes.size⟩
 
-/-- This lookup asks for the keys + the limit of the request; on record go the one who asks, by his
-key, as what; when it was; the very bytes that came (`keys` = the body as the route reads it). -/
-structure Brings (hash : Fvapi.Store.Hash) (founder : Founder) (query body : ByteArray)
-    (keys : Value) (limit now : Nat) (ask : Fvapi.Lookup.Ask) : Prop where
-  spec : keys.get? "spec_id" = ask.keys.spec.map Value.str
-  artifact : keys.get? "artifact_sha256" = ask.keys.artifact.map Value.str
-  statement : keys.get? "statement_digest" = ask.keys.statement.map Value.str
-  limit : ask.limit = limit
-  record : ∃ content : ByteArray,
+/-- On record go the one who asks, by his key, as what; when it was; what stands in the path
+(`captures`); the very bytes that came, on this route a body of this kind. -/
+def Records (hash : Fvapi.Store.Hash) (founder : Founder) (route mode : String)
+    (captures query body : ByteArray) (now : Nat) (context : Value)
+    (sources : List Fvapi.Store.Session.Source) : Prop :=
+  ∃ content : ByteArray,
     content.data.toList = FvapiSpec.Json.canonical (FvapiSpec.Store.makeEnvelope .requestContent
-      (FvapiSpec.Store.jsonObject [("caller_id", .str founder.caller), ("route", .str "lookup"),
-        ("body_mode", .str "json"), ("captures", blob hash noCaptures), ("query", blob hash query),
+      (FvapiSpec.Store.jsonObject [("caller_id", .str founder.caller), ("route", .str route),
+        ("body_mode", .str mode), ("captures", blob hash captures), ("query", blob hash query),
         ("body", blob hash body)])) ∧
-    ask.context = FvapiSpec.Store.jsonObject [
+    context = FvapiSpec.Store.jsonObject [
       ("actor", FvapiSpec.Store.jsonObject [("caller_id", .str founder.caller),
         ("principal", .str founder.caller), ("credential_id", .str founder.id),
         ("scope", blob hash scope), ("policy", blob hash policy)]),
       ("received_ms", .int now),
       ("content", FvapiSpec.Store.refValue
         ⟨.requestContent, ⟨(hash content).hex⟩, content.size⟩)] ∧
-    ask.sources = [.blob body, .blob scope, .blob policy, .blob noCaptures, .blob query,
+    sources = [.blob body, .blob scope, .blob policy, .blob captures, .blob query,
       .record .requestContent content]
+
+/-- This lookup asks for the keys + the limit of the request (`keys` = the body as the route reads
+it). -/
+structure Brings (hash : Fvapi.Store.Hash) (founder : Founder) (query body : ByteArray)
+    (keys : Value) (limit now : Nat) (ask : Fvapi.Lookup.Ask) : Prop where
+  spec : keys.get? "spec_id" = ask.keys.spec.map Value.str
+  artifact : keys.get? "artifact_sha256" = ask.keys.artifact.map Value.str
+  statement : keys.get? "statement_digest" = ask.keys.statement.map Value.str
+  limit : ask.limit = limit
+  record : Records hash founder "lookup" "json" noCaptures query body now ask.context ask.sources
+
+/-- This check asks about the very bytes of the body: the checker of the entry that the path names,
+if that can be an entry's name, with the specification + the revision of the query. The path's
+segment goes on record as it came, a character for each byte. -/
+structure Checks (hash : Fvapi.Store.Hash) (founder : Founder) (segment : Bytes)
+    (query body : ByteArray) (named : Value) (now : Nat) (ask : Fvapi.Check.Ask) : Prop where
+  id : ∀ id, ask.id = some id ↔
+    id.toUTF8.data.toList = segment ∧ FvapiSpec.Wire.ScalarDenotes .ident (.str id)
+  spec : named.get? "spec" = some (.str ask.spec)
+  revision : named.get? "revision" = some (.int ask.revision)
+  input : ask.input = body
+  record : ∃ (name : String) (captures : ByteArray),
+    name.toList.map Char.toNat = segment.map UInt8.toNat ∧
+    captures.data.toList = FvapiSpec.Json.canonical (FvapiSpec.Store.jsonObject
+      [("format", .str "fvapi.captures.v1"), ("id", .str name)]) ∧
+    Records hash founder "check" "bytes" captures query body now ask.context ask.sources
 
 /-- What a request that the page's relation takes (`wire`) comes to on its route. -/
 inductive Means (hash : Fvapi.Store.Hash) (request : Admitted) (body : ByteArray)
@@ -141,11 +164,17 @@ inductive Means (hash : Fvapi.Store.Hash) (request : Admitted) (body : ByteArray
       request.founder = some founder → wire.query.get? "cursor" = some (.str cursor) →
       wire.query.get? "limit" = some (.int limit) → 1 ≤ limit → limit ≤ 1000 →
       Means hash request body wire now (.ask (.matches founder.caller cursor limit))
-  | archive {archive : String} : request.route = .bundle → request.captures = [ascii archive] →
-      Hex 64 archive → Means hash request body wire now (.ask (.bundle archive none))
-  | piece {archive piece : String} : request.route = .bundle →
-      request.captures = [ascii archive, ascii piece] → Hex 64 archive → Hex 64 piece →
-      Means hash request body wire now (.ask (.bundle archive (some piece)))
+  | check {founder : Founder} {segment : Bytes} {ask : Fvapi.Check.Ask} : request.route = .check →
+      request.founder = some founder → request.captures = [segment] →
+      Checks hash founder segment request.query body wire.query now ask →
+      Means hash request body wire now (.ask (.check ask))
+  | archive {founder : Founder} {archive : String} : request.route = .bundle →
+      request.founder = some founder → request.captures = [ascii archive] → Hex 64 archive →
+      Means hash request body wire now (.ask (.bundle founder.caller archive none))
+  | piece {founder : Founder} {archive piece : String} : request.route = .bundle →
+      request.founder = some founder → request.captures = [ascii archive, ascii piece] →
+      Hex 64 archive → Hex 64 piece →
+      Means hash request body wire now (.ask (.bundle founder.caller archive (some piece)))
   /-- What is no SHA-256 in small hex digits is the name of no bytes. -/
   | noBundle {segment : Bytes} : request.route = .bundle → segment ∈ request.captures →
       (∀ name, Hex 64 name → ascii name ≠ segment) →

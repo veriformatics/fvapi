@@ -62,17 +62,20 @@ def entryFields : List Field :=
   (Wire.entrySummaryFields.filter (·.1 ≠ "has_checker")).map (fun (name, required, kind) =>
     (name, required || name == "terms", kind)) ++ [("checker", false, Wire.checker)]
 
+/-- Any text: the archive has the rules for its files' paths. -/
+private def path : Field := must "path" (.scalar (.text 0 Json.maxStringBytes))
+
 def table : Schema := .record [
   must "format" (.scalar (.oneOf ["fvapi.bundle.v1"])), must "entry" (.record entryFields),
-  must "files" (list 0 4095 [must "path" (.scalar (.text 1 100)), must "bytes" (.scalar .nat),
+  must "files" (list 0 4095 [path, must "bytes" (.scalar .nat),
     must "sha256" (.scalar .sha256)]),
   must "profile" (.scalar .profileId),
   must "proofs" (list 1 256 [must "axioms" (names 0 256 .leanName),
     must "export" (.scalar .nat)]),
   must "exports" (list 1 256 [must "axioms" (names 0 256 .leanName), must "bytes" (.scalar .pos),
     must "pieces" (names 1 10000 .sha256), must "sha256" (.scalar .sha256)]),
-  ("third_party", false, list 1 4095 [must "path" (.scalar (.text 1 100)),
-    must "licence_spdx" (.scalar .spdx), must "source" (.scalar (.text 1 1024))])]
+  ("third_party", false, list 1 4095 [path, must "licence_spdx" (.scalar .spdx),
+    must "source" (.scalar (.text 1 1024))])]
 
 /-- An entry's targets, each as its members in the order in which they are compared. -/
 def targets (entry : Value) : List (List String) :=
@@ -97,7 +100,8 @@ def fine (manifest : Manifest) : Bool :=
     decide (manifest.exports.map (·.sha256)).Nodup &&
     manifest.exports.all (fun each => Archive.ascending each.axioms &&
       each.pieces.length == (each.bytes + (piece - 1)) / piece) &&
-    (manifest.foreign.map (·.path)).isSublist (manifest.files.map (·.path))
+    (manifest.foreign.map (·.path)).isSublist (manifest.files.map (·.path)) &&
+    decide (manifest.foreign.map (·.path)).Nodup
 
 /-! The reader. -/
 

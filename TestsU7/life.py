@@ -12,8 +12,8 @@ from functools import partial
 
 from TestsU7.capacity import peers
 from TestsU7.deadlines import trace
-from TestsU7.events import exact, lifecycle
-from TestsU7.live import (ENV, HEALTH, LOOKUP, ME, Case, Client, Run, launch,
+from TestsU7.event_schema import lifecycle, service_end, service_kinds
+from TestsU7.live import (ENV, EXIT_WAIT, HEALTH, LOOKUP, ME, Case, Client, Run, launch,
                           request, until)
 from TestsU7.machine import check, same
 
@@ -87,9 +87,8 @@ def stop(phase: str, r: Run) -> None:
         srv.exit()
         same(srv.notify.recv(1024), b'STOPPING=1', 'C9 notify stop')
         rows = srv.log()
-        exact(rows)
         lifecycle([e for e in rows if e['event'] != 'trouble'])
-        same(rows[-1].get('cut', 0), 0, 'C9 unnecessary cut')
+        same(service_end(rows).get('cut', 0), 0, 'C9 unnecessary cut')
 
 
 def listen(r: Run) -> None:
@@ -143,18 +142,17 @@ def failed(kind: str, r: Run) -> None:
             listen = '127.0.0.1:%d' % held.getsockname()[1]
         with launch(r, init=False, start=False, trace=opts, listen=listen) as srv:
             if kind == 'ready file':
-                same(srv.proc.wait(timeout=10), 70, 'C9 ready directory')
+                same(srv.proc.wait(timeout=EXIT_WAIT), 70, 'C9 ready directory')
                 check(not ready.is_file(), 'ready file at failed start')
             else:
                 srv.exit(70)
             rows = srv.log()
-            exact(rows)
             check(not any(e['event'] == 'ready' for e in rows), 'C9 ready after failed start')
             if kind == 'absent':
                 check(not r.state.exists(), 'C9 serve initialized missing state')
             else:
-                check(rows and rows[-1]['event'] == 'failed', 'no C8 failed event')
-                same(rows[-1]['what'], kind, 'C8 failure reason')
+                check(service_end(rows).get('event') == 'failed', 'no C8 failed event')
+                same(service_end(rows)['what'], kind, 'C8 failure reason')
             check(not __import__('select').select([srv.notify], [], [], .05)[0], 'C9 false READY=1')
 
 
@@ -185,7 +183,7 @@ def behind(r: Run) -> None:
     opts = trace(r, 'bind', 'signal=SIGTERM:when=1')
     with launch(r, start=False, trace=opts, events=r.home / 'events') as srv:
         srv.exit()
-        kinds = [e['event'] for e in srv.log()]
+        kinds = service_kinds(srv.log())
         same(kinds[-2:], ['stopping', 'stopped'], 'C9 early stop')
         check(b'SIGTERM' in (r.home / 'calls').read_bytes(), 'no signal delivered at bind')
 
@@ -196,9 +194,8 @@ def close_error(r: Run) -> None:
         srv.signal()
         srv.exit(70)
         rows = srv.log()
-        exact(rows)
-        same([e['event'] for e in rows][-2:], ['stopping', 'failed'], 'C9 failed close')
-        same(rows[-1]['what'], 'close', 'C8 close reason')
+        same(service_kinds(rows)[-2:], ['stopping', 'failed'], 'C9 failed close')
+        same(service_end(rows)['what'], 'close', 'C8 close reason')
 
 
 def broken(r: Run) -> None:
@@ -222,7 +219,7 @@ def broken(r: Run) -> None:
                 fd = m[1]
             else:
                 c.end()
-                same(srv.proc.wait(timeout=10), 70, 'C9 broken')
+                same(srv.proc.wait(timeout=EXIT_WAIT), 70, 'C9 broken')
                 check(any(str(store) + '/' in line and 'INJECTED' in line for line in calls.read_text().splitlines()),
                       'unreached store boundary')
                 check(b'broken' in srv.output.read_bytes(), 'C9 missing stderr diagnostic')
@@ -234,7 +231,7 @@ def killed(r: Run) -> None:
     with launch(r) as srv:
         text = srv.ready.read_bytes()
         srv.signal(signal.SIGKILL)
-        same(srv.proc.wait(timeout=10), -signal.SIGKILL, 'C9 killed process')
+        same(srv.proc.wait(timeout=EXIT_WAIT), -signal.SIGKILL, 'C9 killed process')
         same(srv.ready.read_bytes(), text, 'SIGKILL leaves the old ready file')
     # A failed restart must also invalidate the killed process's URL.
     r.keys.unlink()
@@ -253,7 +250,7 @@ def no_memory(r: Run) -> None:
             c.send(request(LOOKUP, body=b'[' + b'0,' * 524286 + b'0]'))
         except ConnectionError:
             pass
-        srv.exit(1, 10)
+        srv.exit(1)
         check(b'memory' in srv.output.read_bytes().lower(), 'C9 no runtime memory diagnostic')
         check(not any(e['event'] in ('failed', 'stopped') for e in srv.log()), 'C9 runtime event')
 

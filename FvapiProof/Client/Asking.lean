@@ -62,10 +62,7 @@ def Comes (log : Log) (service : Service) (request : Request) (heard : Heard) : 
 theorem read_answer {service : Service} {request : Request} {ended : Ended} {status : Nat}
     {response : Fvapi.Wire.Response}
     (same : Heard.read service request ended = .answer status response) :
-    ended.exit = 0 ∧ ended.more = false ∧ ∃ body : Bytes,
-      ended.out.data.toList = body.data.toList ++ FvapiSpec.Bundle.words (toString status) ∧
-      100 ≤ status ∧ status ≤ 599 ∧
-      FvapiSpec.Wire.ResponseOutcome request.route status body (.ok response) := by
+    Replied request.route ended status response := by
   rw [Heard.read] at same
   split at same
   · cases same
@@ -143,9 +140,8 @@ theorem hear_both {service : Service} {log : Log} {all : List Sent} {said : List
       rw [hear]
       refine .cons (fun status response same => ?_) (later ends (place + 1) rest
         (fun at_ run there => ?_) fun at_ one there => ?_)
-      · obtain ⟨exit, more, body, out, range⟩ := read_answer same
-        exact ⟨all, said, place, run, ended, body, inside, runsAt 0 run rfl, endsAt 0 ended rfl,
-          sent_sends one, exit, more, out, range⟩
+      · exact ⟨all, said, place, run, ended, inside, runsAt 0 run rfl, endsAt 0 ended rfl,
+          sent_sends one, read_answer same⟩
       · rw [Nat.add_assoc, Nat.add_comm 1]
         exact runsAt (at_ + 1) run there
       · rw [Nat.add_assoc, Nat.add_comm 1]
@@ -207,17 +203,17 @@ theorem comes_mono {first second : Log} (inside : first ⊆ second) (request : R
 
 theorem sending_does (online : Online args) (set : Set base service) {requests : List Request}
     (proper : ∀ request ∈ requests, Proper hash args base request) :
-    Does (Allowed hash args base) (sending service requests)
+    Does (Allowed hash args service base) (sending service requests)
       fun log heard => Both (Comes log service) requests heard := by
   refine .of_goes fun start => ?_
   rw [sending]
   split
   · rename_i runs sent
-    refine goes_put ⟨online, fun run inside => ?_⟩ .refl fun ends grown =>
+    refine goes_put ⟨online, set, fun run inside => ?_⟩ .refl fun ends grown =>
       goes_pure grown (hear_both last_mem requests runs ends 0 sent (fun at_ run there => ?_)
         fun at_ one there => ?_)
     · obtain ⟨request, member, sent⟩ := mapM_mem sent run inside
-      exact ⟨service, request, set, proper request member, sent_sends sent⟩
+      exact ⟨request, proper request member, sent_sends sent⟩
     · rwa [Nat.zero_add]
     · rwa [Nat.zero_add]
   · exact goes_stop .refl trivial
@@ -225,7 +221,7 @@ theorem sending_does (online : Online args) (set : Set base service) {requests :
 theorem exchange_does (online : Online args) (set : Set base service) :
     ∀ (pauses : List Nat) (requests : List Request),
       (∀ request ∈ requests, Proper hash args base request) →
-      Does (Allowed hash args base) (exchange service pauses requests)
+      Does (Allowed hash args service base) (exchange service pauses requests)
         fun log heard => Both (Comes log service) requests heard
   | [], _, proper => sending_does online set proper
   | pause :: pauses, requests, proper => by
@@ -248,7 +244,7 @@ theorem exchange_does (online : Online args) (set : Set base service) :
 /-- One request, up to three times. -/
 theorem ask_does (online : Online args) (set : Set base service) {request : Request}
     (proper : Proper hash args base request) :
-    Does (Allowed hash args base) (Fvapi.Client.ask service request)
+    Does (Allowed hash args service base) (Fvapi.Client.ask service request)
       fun log heard => Comes log service request heard := by
   refine .of_goes fun start => ?_
   rw [Fvapi.Client.ask]

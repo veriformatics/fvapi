@@ -10,7 +10,7 @@ open Fvapi.Bundle (Bytes Bundle)
 open Fvapi.Verify (Profile)
 open Fvapi.Client FvapiSpec.Client
 
-variable {hash : Bytes → String} {args : List String} {now : Log}
+variable {hash : Bytes → String} {args : List String} {now : Log} {service : Service}
 
 /-! ## The comparator's configuration, nanoda's axioms -/
 
@@ -45,31 +45,6 @@ theorem declared_says {permitted : List String} : ∀ text ∈ declared permitte
 
 /-! ## The last steps -/
 
-/-- Nothing was found against the statement: the run's last five steps + what they gave. -/
-structure Sound (profile : Profile) (release : String) (wanted : Wanted)
-    (whole : String × Nat) (start : Judged) (now log : Log) (judged : Judged)
-    (made : Made) (sums : Sums) (order : Order) (checks : Checks) (time : Nat) : Prop where
-  steps : ∃ ready, log = now ++ [⟨.ready wanted profile release, ready⟩, ⟨.sums, sums⟩,
-      ⟨.check order, checks⟩, ⟨.sums, sums⟩, ⟨.now, time⟩] ∧
-    ready.problems = [] ∧ ready.causes = [] ∧ ready.made = .ok made
-  same : made.name = wanted.name ∧ readName wanted.name = some wanted.name.toName ∧
-    ∀ text ∈ made.permitted, text ∈ wanted.permitted
-  there : sums.whole = some whole ∧ sums.canary.isSome ∧
-    sums.orders = (some (comparing made.name made.permitted),
-      some (comparing made.canary made.permitted))
-  asked : order.profile = profile ∧ order.release = release ∧
-    order.axioms = declared made.permitted ∧ order.sha256 = whole.1
-  copy : checks.copy = some whole
-  convinces : Convinces profile checks (runsOf profile checks)
-  told : ∃ challenge words, sums.challenge = some challenge ∧ judged = { start with
-    permitted := made.permitted
-    modules := made.modules
-    causes := []
-    kernels := runsOf profile checks
-    atMs := time
-    challenge := some challenge.1
-    diagnostics := words }
-
 theorem kept_copy {checks : Checks} {whole : String × Nat} (kept_ : kept checks whole = true)
     {profile : Profile} {runs : List Fvapi.Verify.KernelResult}
     (convinces : Convinces profile checks runs) : checks.copy = some whole := by
@@ -77,22 +52,55 @@ theorem kept_copy {checks : Checks} {whole : String × Nat} (kept_ : kept checks
   rw [kept, kernels] at kept_
   exact of_decide_eq_true kept_
 
-theorem judging_leads {profile : Profile} {jobs : Option Nat} {release : String} {wanted : Wanted}
-    {whole : String × Nat} {start : Judged}
+/-- What a judgement asks for. -/
+def Judging (profile : Profile) (release : String) : Ask → Prop
+  | .sums | .now => True
+  | .check order => order.profile = profile ∧ order.release = release
+  | _ => False
+
+/-- What it comes to behind the log `now`: without a cause a trial that holds; a cause that says
+no to the theorem iff a checker of this very export said that no. -/
+structure Judgement (now : Log) (profile : Profile) (release name : String)
+    (permitted : List String) (whole : String × Nat) (start : Judged) (ready : Ready)
+    (first : Ready → Log) (log : Log) (judged : Judged) : Prop where
+  clear : judged.causes = [] → ∃ trial : Trial, trial.name = name ∧
+    trial.permitted = permitted ∧ trial.profile = profile ∧ trial.release = release ∧
+    trial.whole = whole ∧ trial.Holds log first judged.kernels ∧ trial.Report judged ∧
+    judged.modules = trial.made.modules ∧ judged.said = start.said ∧
+    judged.statement = start.statement ∧ judged.borrowed = start.borrowed
+  noes : ready.made.toOption.isSome → ready.problems = [] → ready.causes = [] →
+    ∃ more, log = now ++ more ∧ (judged.causes = [] → more.length = 4) ∧
+      ∀ word ∈ noes, word ∈ judged.causes ↔ ∃ order checks,
+        ⟨.check order, checks⟩ ∈ more ∧ order.profile = profile ∧ order.sha256 = whole.1 ∧
+          Denies profile checks word
+
+/-- Behind the challenge + the look at the host (`ready`): the run's last four steps, + what no
+cause rests on. -/
+theorem judging_goes {profile : Profile} {jobs : Option Nat} {release name : String}
+    {permitted : List String} {whole : String × Nat} {start : Judged} {ready : Ready}
+    {first : Ready → Log} {earlier : Log} (steps : now = earlier ++ first ready)
     (rule : FvapiSpec.Profile.RunSetOk .caller (profile.kernels.map (·.id)))
-    (clean : Clean hash args now)
-    (mine : Installed now release ∧ ∃ command said others, Line args command said others ∧
-      Chosen hash now said profile) :
-    Leads hash args now (judging profile jobs release wanted whole start) fun log judged =>
-      judged.causes = [] → ∃ made sums order checks time, Sound profile release wanted
-        whole start now log judged made sums order checks time := by
+    (named : start.name = some name) (whole_ : start.whole = some whole)
+    (profile_ : start.profile = some (profile.id, "sha256:" ++ profile.comparator.sha256)) :
+    Goes (Judging profile release) now
+      (judging profile jobs release name permitted whole start ready) now
+      (Judgement now profile release name permitted whole start ready first) := by
+  -- An end before the checkers were asked, with a word that says nothing of the theorem.
+  have quiet : ∀ {more : Log} {word : String}, word ∉ noes →
+      (∀ one ∈ more, ∀ order, one.question ≠ .check order) → ∀ one ∈ noes, one ∈ [word] ↔
+        ∃ order checks, ⟨.check order, checks⟩ ∈ more ∧ order.profile = profile ∧
+          order.sha256 = whole.1 ∧ Denies profile checks one := fun no none_ one among =>
+    ⟨fun same => absurd (List.mem_singleton.mp same ▸ among) no,
+      fun ⟨order, _, there, _⟩ => absurd rfl (none_ _ there order)⟩
   rw [judging]
-  refine leads_put mine clean fun ready clean => ?_
   dsimp only
   split
-  · exact leads_stop clean trivial
-  · refine leads_pure clean fun bad => ?_
-    cases eraseDups_none.mp bad
+  · exact goes_stop .refl trivial
+  · rename_i cause why unmade
+    refine goes_pure .refl ⟨fun bad => ?_, fun made => ?_⟩
+    · cases eraseDups_none.mp bad
+    · rw [unmade] at made
+      cases made
   · rename_i made same
     generalize found : (if ready.problems.isEmpty = true ∨ ready.causes ≠ [] then ready.causes
       else ["profile_mismatch"]).eraseDups = hindered
@@ -107,51 +115,181 @@ theorem judging_leads {profile : Profile} {jobs : Option Nat} {release : String}
         · cases found
       split
       · rename_i fine
-        refine leads_put trivial clean fun before clean => ?_
+        refine goes_put (question := .sums) trivial .refl fun before grown => ?_
         split
         · rename_i challenge canary sums
           split
           · rename_i orders
             split
             · rename_i there
-              have mine' : Allowed hash args (now ++ [⟨.ready wanted profile release, ready⟩] ++
-                  [⟨.sums, before⟩]) (.check {
-                  profile
-                  release
-                  axioms := declared made.permitted
-                  sha256 := whole.1
-                  jobs }) := by
-                obtain ⟨installed, command, said, others, line, chosen⟩ := mine
-                have inside : now ⊆ now ++ [⟨.ready wanted profile release, ready⟩] ++
-                    [⟨.sums, before⟩] := fun one member => by simp [member]
-                exact ⟨Installed.mono installed inside, command, said, others, line,
-                  Chosen.mono chosen inside⟩
-              refine leads_put mine' clean fun checks clean => ?_
-              refine leads_put trivial clean fun after clean => ?_
-              refine leads_put trivial clean fun time clean => ?_
-              refine leads_pure clean fun none_ => ?_
+              refine goes_put (question := .check _) ⟨rfl, rfl⟩ grown fun checks grown => ?_
+              refine goes_put (question := .sums) trivial grown fun after grown => ?_
+              refine goes_put (question := .now) trivial grown fun time grown => ?_
+              refine goes_pure grown ⟨fun none_ => ?_, fun _ _ _ =>
+                ⟨_, by simp only [List.append_assoc]; rfl, fun _ => rfl, fun word one =>
+                  ((weighs profile checks _ rule).2 word one).trans ⟨fun denies =>
+                    ⟨_, checks, .tail _ (.head _), rfl, rfl, denies⟩, ?_⟩⟩⟩
+              case refine_2 =>
+                rintro ⟨order, other, there, -, -, denies⟩
+                rcases there with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, ⟨⟩⟩⟩⟩⟩
+                exact denies
               dsimp only at none_
-              obtain ⟨unchanged, convinces⟩ := (weighs profile checks _ rule).mp none_
+              obtain ⟨unchanged, convinces⟩ := (weighs profile checks _ rule).1.mp none_
               obtain ⟨again, kept_⟩ := Bool.and_eq_true_iff.mp unchanged
               cases of_decide_eq_true again
-              refine ⟨made, _, _, checks, time, ⟨ready, by
-                simp only [List.append_assoc]
-                rfl, free.1, free.2, same⟩, ⟨fine.1, fine.2.1, fun text inside => ?_⟩,
-                ⟨there, ?_, ?_⟩, ⟨rfl, rfl, rfl, rfl⟩, kept_copy kept_ convinces, convinces,
-                challenge, (weigh profile checks
-                  (Decidable.decide (before = before) && kept checks whole)).2.2, ?_, ?_⟩
-              · exact List.contains_iff_mem.mp (List.all_eq_true.mp fine.2.2 text inside)
+              refine ⟨{
+                name
+                release
+                profile
+                permitted
+                made
+                whole
+                sums := before
+                order := _
+                checks
+                time }, rfl, rfl, rfl, rfl, rfl, {
+                rule
+                made := ⟨fine.1, (readName_says fine.2.1).1, fun text inside =>
+                  List.contains_iff_mem.mp (List.all_eq_true.mp fine.2.2 text inside)⟩
+                last := ⟨earlier, ready, by
+                  simp only [steps, List.append_assoc]
+                  rfl, free.1, free.2, same⟩
+                sums := ⟨there, ?_, ?_, ?_⟩
+                order := ⟨rfl, rfl, rfl, declared_says⟩
+                copy := kept_copy kept_ convinces
+                checkers := convinces }, {
+                name := named
+                permitted := rfl
+                whole := whole_
+                challenge := ?_
+                profile := profile_
+                time := rfl }, rfl, rfl, rfl, rfl⟩
+              · exact Option.isSome_iff_exists.mpr ⟨challenge, congrArg Prod.fst sums⟩
               · exact Option.isSome_iff_exists.mpr ⟨canary, congrArg Prod.snd sums⟩
-              · rw [orders, comparing_line, comparing_line]
-              · exact congrArg Prod.fst sums
-              · rw [none_]
+              · rw [orders, comparing_line, comparing_line, fine.1]
+              · have first : before.challenge = some challenge := congrArg Prod.fst sums
+                dsimp only
+                rw [first]
                 rfl
-            · exact leads_pure clean fun bad => by cases bad
-          · exact leads_pure clean fun bad => by cases bad
-        · exact leads_pure clean fun bad => by cases bad
-      · exact leads_pure clean fun bad => by cases bad
+            · exact goes_pure grown ⟨fun bad => (by cases bad), fun _ _ _ =>
+                ⟨_, rfl, fun bad => (by cases bad), quiet (by decide) (by simp)⟩⟩
+          · exact goes_pure grown ⟨fun bad => (by cases bad), fun _ _ _ =>
+              ⟨_, rfl, fun bad => (by cases bad), quiet (by decide) (by simp)⟩⟩
+        · exact goes_pure grown ⟨fun bad => (by cases bad), fun _ _ _ =>
+            ⟨_, rfl, fun bad => (by cases bad), quiet (by decide) (by simp)⟩⟩
+      · exact goes_pure .refl ⟨fun bad => (by cases bad), fun _ _ _ =>
+          ⟨[], (List.append_nil _).symm, fun bad => (by cases bad),
+            quiet (by decide) (by simp)⟩⟩
     · rename_i some_
-      exact leads_pure clean fun bad => absurd (List.isEmpty_iff.mpr bad) some_
+      refine goes_pure .refl ⟨fun bad => absurd (List.isEmpty_iff.mpr bad) some_,
+        fun _ problems causes => ?_⟩
+      rw [problems, causes] at found
+      exact absurd (List.isEmpty_iff.mpr found.symm) some_
+
+/-- The answers behind the challenge are as they should be. -/
+def Agreeable (whole : String × Nat) (sums : Sums) : Exchange → Prop
+  | ⟨.sums, answer⟩ => answer = sums
+  | ⟨.check order, checks⟩ =>
+    (∃ runs, Convinces order.profile checks runs) ∧ checks.copy = some whole
+  | _ => True
+
+/-- Where the world does its part there is no cause. -/
+theorem judging_yields {profile : Profile} {jobs : Option Nat} {release name : String}
+    {permitted : List String} {whole : String × Nat} {start : Judged} {made : Made} {sums : Sums}
+    (rule : FvapiSpec.Profile.RunSetOk .caller (profile.kernels.map (·.id)))
+    (spelled : readName name = some name.toName) (named : made.name = name)
+    (permits : ∀ text ∈ made.permitted, text ∈ permitted) (whole_ : sums.whole = some whole)
+    (challenge : sums.challenge.isSome) (canary : sums.canary.isSome)
+    (orders : sums.orders = (some (comparing made.name made.permitted),
+      some (comparing made.canary made.permitted))) :
+    After (judging profile jobs release name permitted whole start ⟨.ok made, [], []⟩) now
+      fun log result => (∀ one ∈ log, one ∈ now ∨ Agreeable whole sums one) →
+        (∀ one ∈ now, ∀ order, one.question ≠ .sums ∧ one.question ≠ .check order) →
+          ∃ judged, result = .ok judged ∧ judged.causes = [] := by
+  obtain ⟨challenge_, challenge⟩ := Option.isSome_iff_exists.mp challenge
+  obtain ⟨canary_, canary⟩ := Option.isSome_iff_exists.mp canary
+  rw [judging]
+  dsimp only
+  rw [ite_eq_left (show ([] : List Fvapi.Verify.Problem).isEmpty = true ∨
+    ([] : List String) ≠ [] from .inl rfl)]
+  simp only [List.eraseDups_nil, List.isEmpty_nil, ↓reduceIte]
+  rw [ite_eq_left ⟨named, spelled, List.all_eq_true.mpr fun text inside =>
+    List.contains_iff_mem.mpr (permits text inside)⟩]
+  refine after_step.mpr fun before => ?_
+  -- Once the answers are the good ones the way is one.
+  by_cases first : before = sums
+  · subst first
+    simp only [challenge, canary, comparing_line, orders, whole_, ↓reduceIte]
+    refine after_step.mpr fun checks => after_step.mpr fun after => after_step.mpr fun time =>
+      after_pure.mpr fun all apart => ⟨_, rfl, ?_⟩
+    have good : ∀ one : Exchange, one ∈ now ++ [⟨.sums, before⟩] ++ [⟨.check _, checks⟩] ++
+        [⟨.sums, after⟩] ++ [⟨.now, time⟩] → one ∉ now → Agreeable whole before one :=
+      fun one inside no => (all one inside).resolve_left no
+    have checked := good ⟨.check _, checks⟩ (by simp) fun inside => (apart _ inside _).2 rfl
+    have last := good ⟨.sums, after⟩ (by simp) fun inside =>
+      (apart _ inside ⟨profile, release, [], "", none⟩).1 rfl
+    cases (show after = before from last)
+    obtain ⟨⟨runs, convinces⟩, copy⟩ := checked
+    refine (weighs profile checks _ rule).1.mpr ⟨?_, ?_⟩
+    · rw [decide_eq_true rfl, Bool.true_and, kept]
+      split
+      · exact decide_eq_true copy
+      · rfl
+    · show Convinces profile checks (runsOf profile checks)
+      rw [← runs_told rule convinces]
+      exact convinces
+  · -- Another answer of the first look is none of the good ones.
+    have bad : ∀ {log : Log}, (⟨.sums, before⟩ : Exchange) ∈ log →
+        (∀ one ∈ log, one ∈ now ∨ Agreeable whole sums one) →
+        (∀ one ∈ now, ∀ order, one.question ≠ .sums ∧ one.question ≠ .check order) → False :=
+      fun inside all apart => (all _ inside).elim
+        (fun here => (apart _ here ⟨profile, release, [], "", none⟩).1 rfl) fun same => first same
+    refine after_grows fun log result more all apart =>
+      (bad (more (List.mem_append_right _ (.head _))) all apart).elim
+
+/-- So with the caller's own installation, profile + axioms. -/
+theorem judging_leads {profile : Profile} {jobs : Option Nat} {release name : String}
+    {permitted : List String} {whole : String × Nat} {start : Judged} {ready : Ready}
+    {said : Options} {command : String} {others : List String} {earlier : Log} {laid : Exchange}
+    {stated : Ready → Exchange} (clean : Clean hash args service now)
+    (line : Line args command said others)
+    (steps : now = earlier ++ [laid, stated ready]) (installed : Installed now release)
+    (chosen : Chosen hash now said profile)
+    (rule : FvapiSpec.Profile.RunSetOk .caller (profile.kernels.map (·.id)))
+    (permits : Permitted said permitted) (named : start.name = some name)
+    (whole_ : start.whole = some whole)
+    (profile_ : start.profile = some (profile.id, "sha256:" ++ profile.comparator.sha256)) :
+    Leads hash args service now (judging profile jobs release name permitted whole start ready)
+      fun log judged => judged.causes = [] → ∃ trial : Trial, trial.name = name ∧
+        trial.permitted = permitted ∧ trial.profile = profile ∧ trial.release = release ∧
+        trial.whole = whole ∧ trial.Stands hash log said laid stated judged.kernels ∧
+        trial.Report judged ∧ judged.modules = trial.made.modules ∧ judged.said = start.said ∧
+        judged.statement = start.statement ∧ judged.borrowed = start.borrowed := by
+  refine after_mono (judging_goes (jobs := jobs) (first := fun ready => [laid, stated ready]) steps
+    rule named whole_ profile_) fun log result ⟨grown, holds⟩ => ?_
+  have inside : now ⊆ log := by
+    obtain ⟨more, rfl, -⟩ := grown
+    exact List.subset_append_left _ _
+  refine ⟨by obtain ⟨more, rfl, -⟩ := grown; exact List.prefix_append .., clean.steady
+    (fun before inside question asked => ?_) grown, ?_⟩
+  · cases question with
+    | sums | now => trivial
+    | check order =>
+      obtain ⟨rfl, rfl⟩ := asked
+      exact ⟨Installed.mono installed inside, command, said, others, line,
+        Chosen.mono chosen inside⟩
+    | _ => cases asked
+  · cases result with
+    | error => exact holds
+    | ok judged =>
+      intro none_
+      obtain ⟨trial, name_, permitted_, profile_', release_, whole_', stands, rest⟩ :=
+        holds.clear none_
+      exact ⟨trial, name_, permitted_, profile_', release_, whole_', {
+        toHolds := stands
+        release := release_ ▸ Installed.mono installed inside
+        profile := profile_' ▸ Chosen.mono chosen inside
+        permitted := permitted_ ▸ permits }, rest⟩
 
 /-! ## The target, its export -/
 
@@ -218,14 +356,14 @@ def Laid (borrowed : Option String) (pieces : List String) (whole : String × Na
   | some path => ⟨.borrow path, .ok whole⟩
 
 theorem laid_leads {settings : Settings} {sha256 : String} {each : Fvapi.Bundle.Export}
-    {borrowed : Option String} (clean : Clean hash args now)
-    (asked : ∃ variables, ⟨.environment, variables⟩ ∈ now) (serves : Serves now settings)
+    {borrowed : Option String} (clean : Clean hash args service now)
+    (asked : ∃ variables, ⟨.environment, variables⟩ ∈ now) (serves : Serves service now settings)
     (online : borrowed = none → Online args)
     (his : ∀ path, borrowed = some path → ∃ said others, Line args "verify" said others ∧
       said.lookup "--export" = some path)
     (names : ∀ piece ∈ each.pieces, Sha256 piece)
     (proper : ∀ piece ∈ each.pieces, Proper hash args now (Request.piece sha256 piece)) :
-    Leads hash args now (laid hash settings sha256 each borrowed) fun log got =>
+    Leads hash args service now (laid hash settings sha256 each borrowed) fun log got =>
       ∀ whole, got = .ok whole → (borrowed = none → whole = (each.sha256, each.bytes)) ∧
         ∃ before, log = before ++ [Laid borrowed each.pieces whole] := by
   cases borrowed with
@@ -267,21 +405,32 @@ theorem export_verifies {said : Options} {command path : String} {others : List 
     command = "verify" := by
   obtain ⟨words, -, means⟩ := line
   have inside := words_known means there
-  rw [options.eq_def] at inside
+  rw [options.eq_def, flags.eq_def] at inside
   split at inside
   · simp at inside
   · simp at inside
   · rfl
-  · cases inside
+  · simp at inside
+  · split at inside <;> simp at inside
+
+/-- The option `--export` is of `verify` alone. -/
+theorem no_export {said : Options} {command : String} {others : List String}
+    (line : Line args command said others) (other : command ≠ "verify") :
+    said.lookup "--export" = none := by
+  cases there : said.lookup "--export" with
+  | none => rfl
+  | some path => exact absurd (export_verifies line there) other
 
 theorem verifying_leads {settings : Settings} {bundle : Bundle} {archive : Bytes} {own : Own}
     {said : Options} {variables : Variables} {command : String} {others : List String}
-    (clean : Clean hash args now) (line : Line args command said others)
-    (known : Known hash now (said.lookup "--profile") settings variables) (owns : Owns now said own)
+    (clean : Clean hash args service now) (line : Line args command said others)
+    (known : Known hash service now (said.lookup "--profile") settings variables)
+    (owns : Owns now said own)
     (whole : FvapiSpec.Bundle.Whole hash bundle)
     (text : archive.data.toList = FvapiSpec.Bundle.archive (FvapiSpec.Bundle.content bundle))
-    (here : Brought hash now archive bundle ∨ ∃ said, Folded args now said archive) :
-    Leads hash args now
+    (here : (∃ answer, Learnt args now answer ∧
+      FvapiSpec.Bundle.Refers hash archive bundle answer) ∨ ∃ said, Folded args now said archive) :
+    Leads hash args service now
       (verifying hash settings bundle (hash archive) own (said.lookup "--export"))
       fun log judged => judged.causes = [] → ∃ case : Case, case.archive = archive ∧
         case.bundle = bundle ∧ case.Stands hash log said judged.kernels ∧
@@ -306,63 +455,57 @@ theorem verifying_leads {settings : Settings} {bundle : Bundle} {archive : Bytes
           | error why => exact leads_pure clean fun bad => by cases bad
           | ok whole_ =>
             obtain ⟨own_, before, same⟩ := laid_ _ rfl
-            refine (judging_leads known.runs clean ⟨Installed.mono owns.release more.subset,
-              command, said, others, line, (known.mono more.subset).profile.chosen
-                (more.subset known.there)⟩).mono fun last judged more' sound none_ => ?_
-            obtain ⟨made, sums, order, checks, time, sound⟩ := sound none_
-            obtain ⟨ready, steps, problems, causes, made_⟩ := sound.steps
-            obtain ⟨challenge, words, challenge_, told⟩ := sound.told
+            have installed := Installed.mono owns.release more.subset
+            have chosen := (known.mono more.subset).profile.chosen (more.subset known.there)
+            refine leads_put ⟨installed, command, said, others, line, chosen⟩ clean
+              fun ready clean => ?_
+            have again := List.subset_append_left log [⟨.ready {
+              name := textAt target "declaration"
+              axioms := if (said.lookup "--export").isSome then none else some each.axioms
+              permitted := own.challenge.axioms
+              targets := settings.profile.comparatorTargets
+              paths := bundle.manifest.files.map (·.path) } settings.profile own.release, ready⟩]
+            refine (judging_leads (stated := (⟨.ready {
+                name := textAt target "declaration"
+                axioms := if (said.lookup "--export").isSome then none else some each.axioms
+                permitted := own.challenge.axioms
+                targets := settings.profile.comparatorTargets
+                paths := bundle.manifest.files.map (·.path) } settings.profile own.release, ·⟩))
+              clean line (by rw [same, List.append_assoc]; rfl) (Installed.mono installed again)
+              (Chosen.mono chosen again) known.runs owns.permitted rfl rfl rfl).mono
+                fun last judged more' stands none_ => ?_
+            obtain ⟨trial, name_, permitted_, profile_, release_, whole_', stands, report, modules,
+              said_, statement, borrowed⟩ := stands none_
             obtain ⟨targets, listed, first⟩ := target_says found
-            have inside : now ⊆ last := (more.trans more').subset
+            have inside : now ⊆ last := fun one h => more'.subset (again (more.subset h))
+            obtain ⟨_, _, _, _, made, _, sums, order, checks, time⟩ := trial
+            dsimp only at name_ permitted_ profile_ release_ whole_'
+            subst name_ permitted_ profile_ release_ whole_'
             refine ⟨{
               file := own.challenge.file
-              release := own.release
               stated := own.stated
               archive
               bundle
               place
-              name := textAt target "declaration"
               each
-              profile := settings.profile
               wanted := _
-              made
-              whole := whole_
-              sums
-              order
-              checks
-              time }, rfl, rfl, {
+              trial := ⟨_, _, _, _, made, _, sums, order, checks, time⟩ }, rfl, rfl, {
                 statement := ⟨owns.file, inside owns.stated⟩
-                release := Installed.mono owns.release inside
                 bundle := whole
                 text
                 target := ⟨⟨_, _, listed⟩, first⟩
                 each := ⟨proof, proved, exported_⟩
-                profile := ⟨(known.mono inside).profile.chosen (inside known.there), known.runs⟩
-                wanted := ⟨rfl, owns.permitted, rfl, rfl, rfl⟩
-                made := ⟨sound.same.1, (readName_says sound.same.2.1).1, sound.same.2.2⟩
+                wanted := ⟨rfl, rfl, rfl, rfl, rfl⟩
                 whole := own_
-                last := ⟨before, ready, by rw [steps, same]; simp [Case.laid, Laid]; rfl, problems,
-                  causes, made_⟩
-                sums := ⟨sound.there.1, by rw [challenge_]; rfl, sound.there.2.1, by
-                  rw [sound.there.2.2, sound.same.1]⟩
-                order := ⟨sound.asked.1, sound.asked.2.1, sound.asked.2.2.2, by
-                  rw [sound.asked.2.2.1]
-                  exact declared_says⟩
-                copy := sound.copy
-                checkers := by rw [told]; exact sound.convinces
+                trial := stands
               }, {
-                statement := by rw [told]
-                name := by rw [told]
-                permitted := by rw [told]
-                modules := by rw [told]
-                whole := by rw [told]
-                borrowed := by rw [told]
-                challenge := by rw [told, challenge_]; rfl
-                profile := by rw [told]
-                time := by rw [told]
+                trial := report
+                statement
+                modules
+                borrowed
                 said := by
                   obtain ⟨all, there, at_⟩ := targets
-                  exact ⟨all, target, proof, there, at_, proved, by rw [told]; rfl⟩
+                  exact ⟨all, target, proof, there, at_, proved, said_⟩
               }⟩
       · exact leads_pure clean fun bad => by cases bad
     · exact leads_pure clean fun bad => by cases bad

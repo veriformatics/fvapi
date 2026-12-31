@@ -120,6 +120,10 @@ lean_lib FvaRecheckProof where
   srcDir := "vendor" / "fvaRecheck"
   roots := #[`FvaRecheck.Proof]
 
+/-- What a checker of the library is made of (`docs/contracts/U10-check.md` A): imports `Init`
+alone; an entry's package holds this very file, elaborated there under Lean's default options. -/
+lean_lib FvapiKit
+
 /-- What specifications, proofs + native controls name of the store beyond what a program needs:
 versions that a proved equality replaced, relations, cost models. `Fvapi/Store/X.lean`'s part =
 `FvapiRef/Store/X.lean`; never imported by shipped code (gate stage `imports`). -/
@@ -144,7 +148,8 @@ lean_exe fvapi where
 /-- The caller-side component that links the Lean elaborator (`docs/contracts/U5-lookup.md` D8):
 nothing under `Fvapi/` or `Main.lean` imports it (gate stage `imports`). -/
 lean_lib FvapiLean where
-  globs := #[.one `FvapiLean, .one `FvapiLean.Challenge, .submodules `FvapiLean.Digest]
+  globs := #[.one `FvapiLean, .one `FvapiLean.Challenge, .submodules `FvapiLean.Digest,
+    .andSubmodules `FvapiLean.Certificate]
 
 /-- `fvapi digest`'s helper, needed beside `fvapi`: elaborates the caller's file, so it interprets +
 exports symbols. -/

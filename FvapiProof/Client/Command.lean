@@ -7,27 +7,32 @@ open Fvapi.Client FvapiSpec.Client
 
 /-! ## Options -/
 
-theorem split_words {known : List String} : ∀ (words : List String) {said : List (String × String)}
-    {others : List String}, Command.split known words = .ok (said, others) →
-      Words known words said others
+theorem split_words {known alone : List String} : ∀ (words : List String)
+    {said : List (String × String)} {others : List String},
+    Command.split known alone words = .ok (said, others) → Words known alone words said others
   | [], _, _, same => by
     cases same
     exact .nothing
   | [item], _, _, same => by
     rw [Command.split] at same
     split at same
-    · cases same
-    · rename_i no
+    · rename_i stands
+      cases same
+      exact .flag (List.contains_iff_mem.mp stands) rfl .nothing
+    · rename_i apart
       split at same
       · cases same
-      · rename_i plain
-        cases same
-        exact .other (fun inside => no (List.contains_iff_mem.mpr inside)) (by simpa using plain)
-          .nothing
+      · rename_i no
+        split at same
+        · cases same
+        · rename_i plain
+          cases same
+          exact .other (fun inside => no (List.contains_iff_mem.mpr inside))
+            (fun inside => apart (List.contains_iff_mem.mpr inside)) (by simpa using plain) .nothing
   | item :: value :: later, said, others, same => by
     rw [Command.split] at same
     split at same
-    · rename_i inside
+    · rename_i stands
       simp only [bind, Except.bind] at same
       split at same
       · cases same
@@ -36,48 +41,38 @@ theorem split_words {known : List String} : ∀ (words : List String) {said : Li
         · cases same
         · rename_i once
           cases same
-          exact .option (List.contains_iff_mem.mp inside)
-            (Option.not_isSome_iff_eq_none.mp once) (split_words later there)
-    · rename_i no
+          exact .flag (List.contains_iff_mem.mp stands) (Option.not_isSome_iff_eq_none.mp once)
+            (split_words (value :: later) there)
+    · rename_i apart
       split at same
-      · cases same
-      · rename_i plain
+      · rename_i inside
         simp only [bind, Except.bind] at same
         split at same
         · cases same
         · rename_i pair there
-          cases same
-          exact .other (fun inside => no (List.contains_iff_mem.mpr inside)) (by simpa using plain)
-            (split_words (value :: later) there)
+          split at same
+          · cases same
+          · rename_i once
+            cases same
+            exact .option (List.contains_iff_mem.mp inside)
+              (Option.not_isSome_iff_eq_none.mp once) (split_words later there)
+      · rename_i no
+        split at same
+        · cases same
+        · rename_i plain
+          simp only [bind, Except.bind] at same
+          split at same
+          · cases same
+          · rename_i pair there
+            cases same
+            exact .other (fun inside => no (List.contains_iff_mem.mpr inside))
+              (fun inside => apart (List.contains_iff_mem.mpr inside)) (by simpa using plain)
+              (split_words (value :: later) there)
 
-theorem words_said {known words others : List String} {said : List (String × String)}
-    (means : Words known words said others) {name value : String}
-    (there : said.lookup name = some value) : value ∈ words := by
-  induction means with
-  | nothing => cases there
-  | option _ _ _ more =>
-    rw [List.lookup_cons] at there
-    split at there
-    · cases there
-      simp
-    · simp [more there]
-  | other _ _ _ more => simp [more there]
-
-theorem words_others {known words others : List String} {said : List (String × String)}
-    (means : Words known words said others) : ∀ other ∈ others, other ∈ words := by
-  induction means with
-  | nothing => exact fun _ inside => by cases inside
-  | option _ _ _ more => exact fun other inside => by simp [more other inside]
-  | other _ _ _ more =>
-    intro other inside
-    rcases List.mem_cons.mp inside with rfl | inside
-    · simp
-    · simp [more other inside]
-
-/-- What is not among a command's options is never there. -/
-theorem words_known {known words others : List String} {said : List (String × String)}
-    (means : Words known words said others) {name value : String}
-    (there : said.lookup name = some value) : name ∈ known := by
+/-- What is not among a command's options + flags is never there. -/
+theorem words_known {known alone words others : List String} {said : List (String × String)}
+    (means : Words known alone words said others) {name value : String}
+    (there : said.lookup name = some value) : name ∈ known ++ alone := by
   induction means with
   | nothing => cases there
   | option member _ _ more =>
@@ -85,9 +80,16 @@ theorem words_known {known words others : List String} {said : List (String × S
     split at there
     · rename_i same
       cases beq_iff_eq.mp same
-      exact member
+      exact List.mem_append_left _ member
     · exact more there
-  | other _ _ _ more => exact more there
+  | flag member _ _ more =>
+    rw [List.lookup_cons] at there
+    split at there
+    · rename_i same
+      cases beq_iff_eq.mp same
+      exact List.mem_append_right _ member
+    · exact more there
+  | other _ _ _ _ more => exact more there
 
 theorem number_says {text : String} {most n : Nat} (same : Command.number text most = some n) :
     1 ≤ n ∧ n ≤ most ∧ text = toString n := by
@@ -221,6 +223,56 @@ def Means (args : List String) : Command → Option String → Prop
   | .verify folder challenge whole, profile => ∃ said, Line args "verify" said [folder] ∧
       profile = said.lookup "--profile" ∧ Asked said (some challenge) ∧
       whole = said.lookup "--export"
+  | .check one, profile => ∃ said, Line args "check" said [one.id, one.file] ∧
+      profile = said.lookup "--profile" ∧ said.lookup "--spec" = some one.spec ∧
+      said.lookup "--revision" = some (toString one.revision) ∧
+      Fvapi.Wire.HasShape (.scalar .ident) (.str one.id) ∧
+      Fvapi.Wire.HasShape (.scalar .ident) (.str one.spec) ∧
+      one.axioms.isSome = (said.lookup "--verify").isSome ∧
+      (∀ axioms, one.axioms = some axioms → Permitted said axioms) ∧
+      (one.certified = true ↔ (said.lookup "--verify").isSome = true ∨
+        (said.lookup "--require-certificate").isSome = true)
+
+theorem check_means {words : List String} {command : Command} {profile : Option String}
+    (same : Command.read ("check" :: words) = .ok (command, profile)) :
+    Means ("check" :: words) command profile := by
+  rw [Command.read] at same
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at same
+  split at same
+  · cases same
+  · rename_i pair there
+    obtain ⟨said, others⟩ := pair
+    dsimp only at same
+    split at same
+    · rename_i id file
+      split at same
+      · rename_i spec spec_
+        split at same
+        · rename_i ids
+          split at same
+          · rename_i revision number_
+            split at same
+            · cases same
+            · split at same
+              · rename_i axioms list
+                cases same
+                obtain ⟨text, revision_, says⟩ := Option.bind_eq_some_iff.mp number_
+                obtain ⟨-, -, rfl⟩ := number_says says
+                simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ids
+                refine ⟨said, ⟨words, rfl, split_words words there⟩, rfl, spec_, revision_,
+                  of_decide_eq_true ids.1, of_decide_eq_true ids.2, ?_, fun one is => ?_, by simp⟩
+                · dsimp only
+                  cases (said.lookup "--verify").isSome <;> rfl
+                · dsimp only at is
+                  split at is
+                  · cases is
+                    exact axiomList_permits list
+                  · cases is
+              · cases same
+          · cases same
+        · cases same
+      · cases same
+    · cases same
 
 theorem read_means {args : List String} {command : Command} {profile : Option String}
     (same : Command.read args = .ok (command, profile)) : Means args command profile := by
@@ -307,6 +359,7 @@ theorem read_means {args : List String} {command : Command} {profile : Option St
             exact ⟨said, ⟨words, rfl, split_words words there⟩, rfl, challenge_asked asked, rfl⟩
           · cases same
       · cases same
+  · exact check_means same
   · cases same
 
 end FvapiProof.Client

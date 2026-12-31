@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Shipped modules (Main.lean, Fvapi.lean, Fvapi/**) import Init, Std, Fvapi + the vendored re-check
-# library FvaRecheck (never its proofs) alone, and that library imports Init, Std + itself alone, so
-# the server binary stays Std-only (`Decisions` → `Stack`); the self-audit surface
+# Shipped modules (Main.lean, Fvapi.lean, Fvapi/**) import Init, Std, Fvapi, the kit of a checker +
+# the vendored re-check library FvaRecheck (never its proofs) alone, and that library imports Init,
+# Std + itself alone, so the server binary stays Std-only (`Decisions` → `Stack`); the kit
+# (FvapiKit.lean) lies in an entry's package too, by itself, so it imports Init alone
+# (docs/contracts/U10-check.md A); the self-audit surface
 # (Fvapi.Verify.Profile + every Fvapi module it imports, transitively) reaches no FvaRecheck module,
 # so fva trust's Profile domain never audits the package (D131 R1). FvapiLean/** (the helper of
 # `fvapi digest` + of a re-check, docs/contracts/U5-lookup.md D8, U9-client.md D2-D4) alone may
-# import Lean + the pinned exporter's library, beside Init, Std, itself, fvapi's hash module, the
-# answer it shares with the CLI, the records + the profile that it shares with the client. Prints
+# import Lean, Lake's comparator + the pinned exporter's library, beside Init, Std, itself, fvapi's
+# hash module, the answer it shares with the CLI, the records + the profile that it shares with the
+# client, a checker's answer + the order that it shares with the service. Prints
 # `file:line: import X` per violation.
 # Commands reach the store's writer through their makers alone, each with the claim that discharges its
-# owner's rule (docs/contracts/U5-lookup.md L6): no other module outside Fvapi/Store/ may mention the
-# writer's raw entries.
+# owner's rule (docs/contracts/U5-lookup.md L6, U4-tables.md E-A89): no other module outside
+# Fvapi/Store/ may mention the writer's raw entries. Fvapi/Serve/House.lean = the hands of
+# Fvapi/Serve/Checking.lean: it takes to the writer what that one has made.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,9 +47,10 @@ scan() {
         END { exit bad }' "${@:2}" >&2
 }
 rc=0
-scan 'Init|Std|Fvapi|FvaRecheck' "${files[@]}" || rc=1
+scan 'Init|Std|Fvapi|FvapiKit|FvaRecheck' "${files[@]}" || rc=1
+scan 'Init' FvapiKit.lean || rc=1
 scan 'Init|Std|FvaRecheck' "${vendored[@]}" || rc=1
-makers='Fvapi/Lookup.lean'
+makers='Fvapi/Lookup.lean|Fvapi/Serve/Checking.lean|Fvapi/Serve/House.lean'
 if grep -nwE 'submit|submitAlone' -- "${files[@]}" | grep -vE "^(Fvapi/Store/|($makers):)" >&2; then
     printf 'imports: a module that makes no commands submits them to the store\n' >&2
     rc=1
@@ -54,7 +59,7 @@ mapfile -t helper < <(git ls-files -co --exclude-standard -- FvapiLean.lean 'Fva
 if [[ ${#helper[@]} -eq 0 ]]; then
     printf 'imports: no FvapiLean module found\n' >&2
     rc=1
-elif ! scan 'Lean|Init|Std|FvapiLean|LeanExport\\.Basic|Fvapi\\.(Hash|DigestAnswer|Client\\.(Helper|Settings))' \
+elif ! scan 'Lean|Init|Std|FvapiLean|LeanExport\\.(Basic|Parse)|Lake\\.Check\\.(Compare|Util)|Fvapi\\.(Hash|DigestAnswer|Check\\.(Order|Text)|Client\\.(Helper|Settings))' \
     "${helper[@]}"; then
     rc=1
 fi

@@ -139,25 +139,27 @@ LEAN_EXPORT lean_obj_res fvapi_net_signals(void) {
     return fvapi_net_number((size_t)fvapi_net_stop);
 }
 
-/* Once a process. */
-static char *fvapi_net_left;
-
 static pid_t fvapi_net_owner;
 
-static void fvapi_net_on_exit(void) {
-    if (getpid() == fvapi_net_owner) /* a child has the handler too */
-        (void)unlink(fvapi_net_left);
+/* The end comes here: behind its handlers `exit` flushes every stream, + waits for one that a thread
+   reads from (glibc 2.43); the service reads its workers' all the time. */
+static void fvapi_net_on_exit(int status, void *left) {
+    if (left != NULL && getpid() == fvapi_net_owner) /* a child has the handler too */
+        (void)unlink(left);
+    _exit(status);
 }
 
+/* Once a process; no path = no file. */
 LEAN_EXPORT lean_obj_res fvapi_net_forget(b_lean_obj_arg path) {
+    const char *name = lean_string_cstr(path);
+    char *left = *name == '\0' ? NULL : strdup(name);
     fvapi_net_owner = getpid();
-    fvapi_net_left = strdup(lean_string_cstr(path));
-    if (fvapi_net_left == NULL || atexit(fvapi_net_on_exit) != 0)
+    if ((*name != '\0' && left == NULL) || on_exit(fvapi_net_on_exit, left) != 0)
         return fvapi_net_failed(ENOMEM);
     return fvapi_net_number(0);
 }
 
-/* At once: `exit` waits for threads that may never end. */
+/* At once, + no handler runs. */
 LEAN_EXPORT lean_obj_res fvapi_net_exit(uint8_t code) {
     _exit(code);
 }

@@ -2,3 +2,70 @@ id	ruling	old	new
 http.first-empty	reviewer-75: U7 B4/B11, delimiter = CRLF CRLF	initial CRLF → 400 malformed + close	initial CRLF → say nothing, receive head
 http.inapplicable	U7 F: empty and oversized pieces are inert	wrong command and excess over missing → same want	also assert empty and 65,537-byte pieces → same want
 events.malformed	U7 C8: body_bytes of no message = 0	body_bytes present, natural	body_bytes present, 0
+keys.absent	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.unreadable	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.fifo	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.directory	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.512	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.513	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.lf	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.space	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.order	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.not-json	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.not-object	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.duplicate	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.extra	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.missing	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.negative	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.bool	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.over-ms	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.wrong-format	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.id-length	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.hash-case	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.hash-length	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.caller-width	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.store-hex	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.other-caller	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.other-store	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.digest-only	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+keys.key-shape	U7 A4/C8; U10 D2	keys.usable sequence only	same + strict bool, closed C8 lines incl. 0–2 certificates
+stop.idle	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.interrupt	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.head	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.body	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.two-signals	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.pipeline	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.queued	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+stop.backoff	U7 C8/C9; U10 D2/D5	launch, requests, stop; no worker lines	same order + 0–2 typed certificates after start, even during stop; counts unchanged
+life.absent	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+life.key-file	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+life.store	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+life.ready-file	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+life.port	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+life.signals	U7 C8/C9; U10 D2/D5	stopping immediately before stopped	same last pair apart from typed certificates (0–2 total after start)
+life.close	U7 C8/C9; U10 D2/D5	stopping immediately before failed	same last pair apart from typed certificates (0–2 total after start)
+life.broken	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+life.no-memory	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+life.before	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+life.retry	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+events.content	U7 A1/A2/C1/C8; U8 C1/C2; U10 B4/D2/D4/D5/E6/F2/F3	six routes, no workers, port on line two	+ bundle/check, check status/times, workers failure and five event kinds; exact types, closed words, markers; port on listening; only 0–2 certificates may interleave here
+events.stopped	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+events.malformed	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+events.combined	U7 C8/C9; U10 D2/D5	pre-worker schema; certificates unknown	typed C8 lines incl. workers failure and 0–2 certificates after start, before end
+events.lost	U7 C8 counts all dropped lines; U10 D2/D5 two one-shot reports	one fill: visible requests + lost = 1401; no worker lines	three fills, same service: every fill loses requests, minimum request + lost total = 1401 exactly; excess over 1401 summed over fills + visible certificates ≤ 2
+room.eof	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.head-10	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.body-60	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.idle-150	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.write-60	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.write-300	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.poison-10	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.close-30	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.unread-20	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.cut-20	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.pulse-10	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.stalled-120	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+time.accept-60	U7 C8/C9; U10 D2/D5	JSON lines; case-specific event assertions	same + closed C8 types and 0–2 certificates after start, before end
+events.extensions	U7 C1/C8; U8 C1; U10 D4/D5/E2/E6	no bundle/check requests or worker alarms	two bundle routes and a check without a checker result; metadata, markers, no check status or times; controls: D4 lost → worker and zero certificate_ms on a reported fallback
+keys.lf	C8: at any time behind start; U10 D2/D4/D5	certificates, certificate and worker must precede stopped/failed/stalled	all logs: validate these three even behind the end, still after start; C9 order, cut, reason and span use service lines; account counts every line
+life.retry	C9 harness only; U10 D5: workers can outlive the service	server wait 10 s, cleanup 8 s; remove fixture once	60 s harness process waits, retry ENOTEMPTY cleanup for 1 s; all deadlines, measured spans and verdicts unchanged

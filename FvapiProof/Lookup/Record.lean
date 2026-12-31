@@ -164,31 +164,46 @@ theorem number_kept {value : Value} {name : String}
   rw [number_back is]
   exact small
 
-/-! ## The audit that a hit owes -/
+/-! ## The audit that a hit or a check owes -/
 
 /-- What it says of the request. -/
-def audited (context : Value) : Value :=
+def audited (context : Value) (route outcome : String) : Value :=
   auditValue (recordAt .requestContent (field context "content"))
-    ⟨0, ⟨actorAt (field context "actor"), numberAt context "received_ms", .null⟩, "lookup", 200,
-      "hit"⟩
+    ⟨0, ⟨actorAt (field context "actor"), numberAt context "received_ms", .null⟩, route, 200,
+      outcome⟩
 
 theorem owed {command : Value} (hit : textAt command "type" = "lookup-hit") :
     owedAudit command = some (FvapiSpec.Json.canonical
-      (makeEnvelope .requestRecord (audited (field command "context")))) := by
+      (makeEnvelope .requestRecord (audited (field command "context") "lookup" "hit"))) := by
   unfold owedAudit
   rw [hit]
   rfl
 
-theorem audited_denotes {context : Value} (sent : Sent context) :
-    Denotes auditPayload (audited context) := by
+theorem owed_check {command : Value} (check : textAt command "type" = "check-answer") :
+    owedAudit command = some (FvapiSpec.Json.canonical (makeEnvelope .requestRecord
+      (audited (field command "context") "check"
+        (if textAt (field command "verification") "status" = "failed" then "verification_failed"
+          else textAt command "verdict")))) := by
+  unfold owedAudit
+  rw [check]
+  rfl
+
+theorem route_named {route : String} (known : route ∈ Fvapi.Store.routeNames) :
+    Denotes (enumeration routeNames) (.str route) :=
+  (FvapiProof.Store.Formats.schema_exact (Fvapi.Store.enumeration Fvapi.Store.routeNames) _).mp
+    (by revert route; decide)
+
+theorem outcome_named {outcome : String} (known : outcome ∈ Fvapi.Store.outcomeNames) :
+    Denotes (enumeration outcomeNames) (.str outcome) :=
+  (FvapiProof.Store.Formats.schema_exact (Fvapi.Store.enumeration Fvapi.Store.outcomeNames) _).mp
+    (by revert outcome; decide)
+
+theorem audited_denotes {context : Value} (sent : Sent context) {route_ outcome_ : String}
+    (route : Denotes (enumeration routeNames) (.str route_))
+    (outcome : Denotes (enumeration outcomeNames) (.str outcome_)) :
+    Denotes auditPayload (audited context route_ outcome_) := by
   let names := ["caller_id", "principal", "credential_id", "scope", "policy", "route",
     "received_ms", "status", "outcome", "retention", "content"]
-  have route : Denotes (enumeration routeNames) (.str "lookup") :=
-    (FvapiProof.Store.Formats.schema_exact (Fvapi.Store.enumeration Fvapi.Store.routeNames) _).mp
-      (by decide)
-  have outcome : Denotes (enumeration outcomeNames) (.str "hit") :=
-    (FvapiProof.Store.Formats.schema_exact (Fvapi.Store.enumeration Fvapi.Store.outcomeNames) _).mp
-      (by decide)
   have retention : Denotes (enumeration ["retained", "content_free"]) (.str "retained") :=
     .inl rfl
   exact object_denotes names names rfl rfl (by decide) (by decide) <|
@@ -222,13 +237,14 @@ theorem blob_flat {d : Nat} {value : Value} (shape : Denotes blobSchema value)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
       rcases inside with rfl | rfl <;> exact ⟨_, rfl⟩) shape fits
 
-variable {context admission : Value} {entry : Entry} {reference : AnyRecordRef}
+variable {context admission : Value} {entry : Entry} {reference : AnyRecordRef} {more : List Value}
 
 theorem offer_admissible (sent : Sent context) (named : entryIdValid entry.identity)
     (held : PayloadAdmissible .entryRevision entry.payload)
     (taken : PayloadAdmissible .admissionReceipt admission)
-    (kind : reference.kind = .requestRecord) (valid : reference.Valid) :
-    PayloadAdmissible .deliveryReceipt (offer context entry admission reference) := by
+    (kind : reference.kind = .requestRecord) (valid : reference.Valid) (few : more.length ≤ 1)
+    (blobs : ∀ value ∈ more, Denotes blobSchema value) :
+    PayloadAdmissible .deliveryReceipt (offer context entry admission reference more) := by
   have archive := (has held.1 (List.mem_of_getElem? (i := 12) rfl)).2
   have terms := (has held.1 (List.mem_of_getElem? (i := 11) rfl)).2
   have profile := (has taken.1 (List.mem_of_getElem? (i := 4) rfl)).2
@@ -243,7 +259,8 @@ theorem offer_admissible (sent : Sent context) (named : entryIdValid entry.ident
     without_field ((at_name _ _).trans rfl) <|
     with_field ((at_name _ _).trans rfl) (entry_denotes named) <|
     with_field (schema := .array 1 2 blobSchema) ((at_name _ _).trans rfl)
-      ⟨Nat.le_refl 1, Nat.le_succ 1, fun value inside => List.mem_singleton.mp inside ▸ archive⟩ <|
+      ⟨Nat.succ_le_succ (Nat.zero_le _), Nat.succ_le_succ few, fun value inside =>
+        (List.mem_cons.mp inside).elim (· ▸ archive) (blobs value)⟩ <|
     with_field ((at_name _ _).trans rfl) terms <|
     with_field ((at_name _ _).trans rfl) profile <|
     with_field ((at_name _ _).trans rfl) sent.principal <|
@@ -255,11 +272,11 @@ theorem offer_admissible (sent : Sent context) (named : entryIdValid entry.ident
 theorem offer_fits (sent : Sent context) (asked : Fits 32 context)
     (named : entryIdValid entry.identity)
     (held : PayloadAdmissible .entryRevision entry.payload) (payload : Fits 31 entry.payload)
-    (receipt : Fits 31 admission) (valid : reference.Valid) :
-    Fits 31 (offer context entry admission reference) := by
+    (receipt : Fits 31 admission) (valid : reference.Valid) (small : ∀ value ∈ more, Fits 1 value) :
+    Fits 31 (offer context entry admission reference more) := by
   have archive := (has held.1 (List.mem_of_getElem? (i := 12) rfl)).2
   have actor := field_fits "actor" asked
-  obtain ⟨n, received, small⟩ := number_value sent.received
+  obtain ⟨n, received, little⟩ := number_value sent.received
   refine object_fits ["event", "request", "entry", "offered", "terms", "profile", "caller_id",
     "principal", "credential_id", "scope", "policy", "at_ms"] rfl (by decide) (by decide)
     fun given inside => ?_
@@ -268,8 +285,8 @@ theorem offer_fits (sent : Sent context) (asked : Fits 32 context)
   · exact fits_str (by decide)
   · exact ref_fits valid
   · exact entry_fits named
-  · exact (list_fits (d := 1) fun value inside => List.mem_singleton.mp inside ▸
-      blob_flat archive (field_fits "archive" payload)).wider (by decide)
+  · exact (list_fits (d := 1) fun value inside => (List.mem_cons.mp inside).elim
+      (· ▸ blob_flat archive (field_fits "archive" payload)) (small value)).wider (by decide)
   · exact field_fits "terms" payload
   · exact field_fits "profile" receipt
   · exact field_fits "caller_id" actor
@@ -279,7 +296,7 @@ theorem offer_fits (sent : Sent context) (asked : Fits 32 context)
   · exact field_fits "policy" actor
   · show Fits 30 (field context "received_ms")
     rw [received]
-    exact fits_int small
+    exact fits_int little
 
 /-! ## The command -/
 
@@ -325,33 +342,40 @@ theorem keys_denotes {keys : Fvapi.Store.Keys} (valid : (toKeys keys).Valid) :
 
 variable {ask : Fvapi.Lookup.Ask} {state : Fvapi.Store.State}
 
-/-- A plan's keys, + the state that it is made over. -/
-structure Placed (ask : Fvapi.Lookup.Ask) (state : Fvapi.Store.State) : Prop where
-  context : Denotes contextSchema ask.context
-  keys : (toKeys ask.keys).Valid
+/-- The numbers of the state that a command is made over. -/
+structure Based (state : Fvapi.Store.State) : Prop where
   store : Hex 32 state.store
   generation : state.generation ≤ maxNumber
   operation : state.counters.operation ≤ maxNumber
   catalog : state.counters.catalog ≤ maxNumber
 
-theorem placed (proper : Proper ask) (valid : (toState state).Valid) : Placed ask state := by
+theorem based (valid : (toState state).Valid) : Based state :=
   have counts := valid.2.2.2.2.1
-  exact ⟨proper.context.1, proper.keys, valid.1, valid.2.1,
+  ⟨valid.1, valid.2.1,
     counts ("operation", state.counters.operation) (List.mem_of_getElem? (i := 0) rfl),
     counts ("catalog", state.counters.catalog) (List.mem_of_getElem? (i := 4) rfl)⟩
 
-theorem basis_denotes (placed : Placed ask state) : Denotes sentBasisSchema (.object
+/-- A plan's keys, + the state that it is made over. -/
+structure Placed (ask : Fvapi.Lookup.Ask) (state : Fvapi.Store.State) : Prop
+    extends Based state where
+  context : Denotes contextSchema ask.context
+  keys : (toKeys ask.keys).Valid
+
+theorem placed (proper : Proper ask) (valid : (toState state).Valid) : Placed ask state :=
+  ⟨based valid, proper.context.1, proper.keys⟩
+
+theorem basis_denotes (based : Based state) : Denotes sentBasisSchema (.object
     [("store_id", .str state.store), ("generation", .int state.generation),
       ("operation", .int state.counters.operation),
       ("catalog_revision", .int state.counters.catalog)]) :=
   object_denotes ["store_id", "generation", "operation", "catalog_revision"]
     ["store_id", "generation", "operation", "decision_operation", "catalog_revision"] rfl rfl
     (by decide) (by decide) <|
-    with_field ((at_name _ _).trans rfl) placed.store <|
-    with_field ((at_name _ _).trans rfl) (number_denotes placed.generation) <|
-    with_field ((at_name _ _).trans rfl) (number_denotes placed.operation) <|
+    with_field ((at_name _ _).trans rfl) based.store <|
+    with_field ((at_name _ _).trans rfl) (number_denotes based.generation) <|
+    with_field ((at_name _ _).trans rfl) (number_denotes based.operation) <|
     without_field ((at_name _ _).trans rfl) <|
-    with_field ((at_name _ _).trans rfl) (number_denotes placed.catalog) trivial
+    with_field ((at_name _ _).trans rfl) (number_denotes based.catalog) trivial
 
 theorem miss_formed (placed : Placed ask state) : ∃ schema,
     commandSchema (missCommand ask state) = some schema ∧
@@ -362,7 +386,7 @@ theorem miss_formed (placed : Placed ask state) : ∃ schema,
     with_field ((at_name _ _).trans rfl) (show "lookup-miss" = "lookup-miss" from rfl) <|
     with_field ((at_name _ _).trans rfl) placed.context <|
     with_field ((at_name _ _).trans rfl) (keys_denotes placed.keys) <|
-    with_field ((at_name _ _).trans rfl) (basis_denotes placed) <|
+    with_field ((at_name _ _).trans rfl) (basis_denotes placed.toBased) <|
     with_field ((at_name _ _).trans rfl) (number_denotes placed.catalog) trivial
 
 theorem hit_formed (placed : Placed ask state) {first : Fvapi.Store.EntryId}
@@ -378,7 +402,7 @@ theorem hit_formed (placed : Placed ask state) {first : Fvapi.Store.EntryId}
     with_field ((at_name _ _).trans rfl) (show "lookup-hit" = "lookup-hit" from rfl) <|
     with_field ((at_name _ _).trans rfl) placed.context <|
     with_field ((at_name _ _).trans rfl) (keys_denotes placed.keys) <|
-    with_field ((at_name _ _).trans rfl) (basis_denotes placed) <|
+    with_field ((at_name _ _).trans rfl) (basis_denotes placed.toBased) <|
     with_field ((at_name _ _).trans rfl) (number_denotes placed.catalog) <|
     with_field ((at_name _ _).trans rfl) (entry_denotes named) <|
     with_field ((at_name _ _).trans rfl) (ref_denotes kind valid) trivial
@@ -474,21 +498,28 @@ theorem admission_read {entry : Fvapi.Store.Entry} {admission : Value}
   simp only [field, at_json]
   rfl
 
-/-- What comes with a hit's command = the record of its offer, named by its bytes. -/
-theorem offered (rep : Representation (Convert.hash hash) limits (toState root.state)
+/-- What comes with a command that owes an audit = the record of its offer, named by its bytes. -/
+theorem receipt_offers (rep : Representation (Convert.hash hash) limits (toState root.state)
       (toAddress root.data.address) (Convert.world root.data.world) r) (shape : HashShape hash)
-    (proper : Proper ask) {entry : Fvapi.Store.Entry}
-    (inside : toEntry entry ∈ (toState root.state).entries) {bytes : Fvapi.Store.Bytes}
-    (wrote : Fvapi.Lookup.receipt hash root entry
-      (commandOf ask root.state (hitOf entry.identity)) = .ok bytes) :
+    {context : Value} (shaped : Denotes contextSchema context) (asked : Fits 32 context)
+    {entry : Fvapi.Store.Entry} (inside : toEntry entry ∈ (toState root.state).entries)
+    {command : Value} {route outcome : String} (contexted : field command "context" = context)
+    (owes : owedAudit command = some (FvapiSpec.Json.canonical
+      (makeEnvelope .requestRecord (audited context route outcome))))
+    (route_ : Denotes (enumeration routeNames) (.str route))
+    (outcome_ : Denotes (enumeration outcomeNames) (.str outcome)) {more : List Value}
+    (few : more.length ≤ 1) (blobs : ∀ value ∈ more, Denotes blobSchema value)
+    (small : ∀ value ∈ more, Fits 1 value) {bytes : Fvapi.Store.Bytes}
+    (wrote : Fvapi.Lookup.receipt hash root entry command more = .ok bytes) :
     entryIdValid (toEntryId entry.identity) ∧
     (Convert.record ⟨.deliveryReceipt, hash bytes, bytes.size⟩).Valid ∧
-    ∃ offered, Offers (Convert.hash hash) ask (toState root.state) (toEntry entry) offered
-      (hitCommand ask root.state entry.identity
-        (Fvapi.Store.refValue ⟨.deliveryReceipt, hash bytes, bytes.size⟩)) (toBytes bytes) := by
+    ∃ audit admission, owedAudit command = some audit ∧
+      (toEntryId entry.identity, admission) ∈ (toState root.state).admissions ∧
+      RecordEncoding .deliveryReceipt (offer context (toEntry entry) admission
+        ⟨.requestRecord, Convert.hash hash audit, audit.length⟩ more) (toBytes bytes) := by
   obtain ⟨named, held, payload, admission, among, found, stored, taken, fits⟩ :=
     entry_kept rep inside
-  have asks := sent proper.context.1
+  have asks := sent shaped
   have sized : ∀ {bytes : Fvapi.Store.Bytes} {kind : Kind} {payload : Value},
       toBytes bytes = FvapiSpec.Json.canonical (makeEnvelope kind payload) →
       Denotes (payloadSchema kind) payload →
@@ -499,40 +530,60 @@ theorem offered (rep : Representation (Convert.hash hash) limits (toState root.s
     obtain ⟨some', little⟩ := encoded_size good allowed small
     rw [← is, toBytes, ← FvapiProof.Bytes.size_toList] at some' little
     exact ⟨shape bytes little, some', little⟩
-  have owes := FvapiProof.Store.ServeForm.audit_owed
-    (commandOf ask root.state (hitOf entry.identity))
-  have context : field (commandOf ask root.state (hitOf entry.identity)) "context" =
-      ask.context := by
-    unfold commandOf hitOf
-    rw [field, at_name]
-    rfl
-  rw [owed (by unfold commandOf hitOf; simp only [textAt, at_name]; rfl), context] at owes
-  obtain ⟨audit, audits, is⟩ := Option.map_eq_some_iff.mp owes.symm
-  have request := sized is (audited_denotes asks) (by decide) (by decide) .requestRecord
-  have admissible := offer_admissible asks named held taken rfl request
-  have small := offer_fits asks (fits_valid.mpr proper.context.2) named held payload fits request
+  obtain ⟨audit, audits, is⟩ := Option.map_eq_some_iff.mp
+    ((FvapiProof.Store.ServeForm.audit_owed command).symm.trans owes)
+  have request := sized is (audited_denotes asks route_ outcome_) (by decide) (by decide)
+    .requestRecord
+  have admissible := offer_admissible asks named held taken rfl request few blobs
+  have small := offer_fits asks asked named held payload fits request small
   unfold Fvapi.Lookup.receipt at wrote
   rw [audits] at wrote
   dsimp only at wrote
   obtain ⟨snapshot, read, wrote⟩ := FvapiProof.Store.TierB.bind_eq_ok wrote
-  have written : Fvapi.Store.encodeRecord .deliveryReceipt (offer ask.context (toEntry entry)
-      admission ⟨.requestRecord, Convert.digest (hash audit), audit.size⟩) = bytes := by
+  have written : Fvapi.Store.encodeRecord .deliveryReceipt (offer context (toEntry entry)
+      admission ⟨.requestRecord, Convert.digest (hash audit), audit.size⟩ more) = bytes := by
     cases wrote
     rw [admission_read found stored read, ← FvapiProof.Store.Formats.field_equal _ "context",
-      context]
+      contexted]
     unfold offer
     simp only [FvapiProof.Store.Formats.field_equal]
     rw [← FvapiProof.Store.Formats.ref_value_exact]
     rfl
   have text := FvapiProof.Store.Formats.encode_record_exact .deliveryReceipt
-    (offer ask.context (toEntry entry) admission
-      ⟨.requestRecord, Convert.digest (hash audit), audit.size⟩)
+    (offer context (toEntry entry) admission
+      ⟨.requestRecord, Convert.digest (hash audit), audit.size⟩ more)
   rw [written] at text
-  refine ⟨named, sized text admissible.1 (by decide) (by decide) _, _, toBytes audit, admission,
-    ?_, among, ?_, text ▸ record_encoded admissible trivial small, ?_⟩
-  · rw [owed (hit_type ..), field, (hit_common ..).context, Option.getD_some, is]
-  · rw [show (toBytes audit).length = audit.size from (FvapiProof.Bytes.size_toList audit).symm]
+  refine ⟨named, sized text admissible.1 (by decide) (by decide) _, toBytes audit, admission,
+    by rw [owes, is], among, ?_⟩
+  rw [show (toBytes audit).length = audit.size from (FvapiProof.Bytes.size_toList audit).symm]
+  exact text ▸ record_encoded admissible trivial small
+
+/-- What comes with a hit's command. -/
+theorem offered (rep : Representation (Convert.hash hash) limits (toState root.state)
+      (toAddress root.data.address) (Convert.world root.data.world) r) (shape : HashShape hash)
+    (proper : Proper ask) {entry : Fvapi.Store.Entry}
+    (inside : toEntry entry ∈ (toState root.state).entries) {bytes : Fvapi.Store.Bytes}
+    (wrote : Fvapi.Lookup.receipt hash root entry
+      (commandOf ask root.state (hitOf entry.identity)) = .ok bytes) :
+    entryIdValid (toEntryId entry.identity) ∧
+    (Convert.record ⟨.deliveryReceipt, hash bytes, bytes.size⟩).Valid ∧
+    ∃ offered, Offers (Convert.hash hash) ask.context [] (toState root.state) (toEntry entry)
+      offered (hitCommand ask root.state entry.identity
+        (Fvapi.Store.refValue ⟨.deliveryReceipt, hash bytes, bytes.size⟩)) (toBytes bytes) := by
+  have context : field (commandOf ask root.state (hitOf entry.identity)) "context" =
+      ask.context := by
+    unfold commandOf hitOf
+    rw [field, at_name]
     rfl
+  have owes := owed (command := commandOf ask root.state (hitOf entry.identity))
+    (by unfold commandOf hitOf; simp only [textAt, at_name]; rfl)
+  rw [context] at owes
+  obtain ⟨named, valid, audit, admission, same, among, written⟩ := receipt_offers rep shape
+    proper.context.1 (fits_valid.mpr proper.context.2) inside context owes
+    (route_named (by decide)) (outcome_named (by decide)) (Nat.zero_le _)
+    (fun _ bad => by cases bad) (fun _ bad => by cases bad) wrote
+  refine ⟨named, valid, _, audit, admission, ?_, among, rfl, written, ?_⟩
+  · rw [← same, owes, owed (hit_type ..), field, (hit_common ..).context, Option.getD_some]
   · rw [field, hit_issuance, Option.getD_some, ← FvapiProof.Store.Formats.ref_value_exact,
       show (toBytes bytes).length = bytes.size from (FvapiProof.Bytes.size_toList bytes).symm]
     rfl

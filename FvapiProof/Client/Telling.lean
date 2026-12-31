@@ -17,25 +17,31 @@ def Rests (hash : Bytes → String) (args : List String) (log : Log) (told : Tol
     case.From hash args log told said ∧ case.Stands hash log said judged.kernels ∧
       case.Report hash said judged
 
+/-- What is claimed of a pass on a checker's answer (`FvapiSelf.Client.Certifies`). -/
+def Certain (hash : Bytes → String) (args : List String) (log : Log) (told : Told) : Prop :=
+  ∀ one recheck, told = .checked one → one.recheck = some recheck → recheck.judged.causes = [] →
+    ∃ said, ∃ case : Certified, case.Stands hash args log said one.answer recheck.judged.kernels ∧
+      case.Report hash log one.answer one.path recheck
+
 def Good (hash : Bytes → String) (args : List String) (log : Log) (told : Told) : Prop :=
-  Right hash args log told ∧ Rests hash args log told
+  Right hash args log told ∧ Rests hash args log told ∧ Certain hash args log told
 
 variable {hash : Bytes → String} {args : List String} {now : Log} {settings : Settings}
-  {said : Options} {variables : Variables} {option : Option String}
+  {said : Options} {variables : Variables} {option : Option String} {service : Service}
 
 theorem Plain.good {log : Log} {told : Told} (plain : Plain told) : Good hash args log told := by
   cases told with
-  | found | fetched | missed | verdict => exact plain.elim
-  | _ => exact ⟨trivial, fun _ bad => by cases bad⟩
+  | found | fetched | missed | verdict | checked => exact plain.elim
+  | _ => exact ⟨trivial, fun _ bad => (by cases bad), fun _ _ bad => by cases bad⟩
 
 theorem mismatched_good {log : Log} (why : String) : Good hash args log (mismatched why) :=
-  ⟨trivial, fun _ is none_ => by cases is; cases none_⟩
+  ⟨trivial, fun _ is none_ => (by cases is; cases none_), fun _ _ bad => by cases bad⟩
 
 /-! ## The caller's statement -/
 
-theorem installed_leads (clean : Clean hash args now)
-    (known : Known hash now option settings variables) :
-    Leads hash args now (installed settings) fun log release => Installed log release := by
+theorem installed_leads (clean : Clean hash args service now)
+    (known : Known hash service now option settings variables) :
+    Leads hash args service now (installed settings) fun log release => Installed log release := by
   rw [installed]
   have lean := known.release
   cases found : settings.release with
@@ -54,9 +60,10 @@ theorem installed_leads (clean : Clean hash args now)
     | error why => exact leads_stop clean trivial
 
 theorem stating_leads {command : String} {others : List String} {challenge : Challenge}
-    (clean : Clean hash args now) (line : Line args command said others)
-    (known : Known hash now option settings variables) (asked : Asked said (some challenge)) :
-    Leads hash args now (stating settings challenge) fun log own => Owns log said own := by
+    (clean : Clean hash args service now) (line : Line args command said others)
+    (known : Known hash service now option settings variables)
+    (asked : Asked said (some challenge)) :
+    Leads hash args service now (stating settings challenge) fun log own => Owns log said own := by
   obtain ⟨file, name, permitted⟩ := asked
   rw [stating]
   refine leads_bind (installed_leads clean known) fun log release more clean installed_ => ?_
@@ -90,9 +97,10 @@ theorem Brings.mono {first second : Log} {own : Option Own} (brings : Brings fir
       release := Installed.mono brings.release inside }
 
 theorem statingAny_leads {command : String} {others : List String} {challenge : Option Challenge}
-    (clean : Clean hash args now) (line : Line args command said others)
-    (known : Known hash now option settings variables) (asked : Asked said challenge) :
-    Leads hash args now (statingAny settings challenge) fun log own => Brings log said own := by
+    (clean : Clean hash args service now) (line : Line args command said others)
+    (known : Known hash service now option settings variables) (asked : Asked said challenge) :
+    Leads hash args service now (statingAny settings challenge)
+      fun log own => Brings log said own := by
   cases challenge with
   | none => exact leads_pure clean asked
   | some challenge =>

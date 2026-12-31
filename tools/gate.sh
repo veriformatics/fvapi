@@ -82,20 +82,20 @@ stage() {
 # name (`-` → `_`). CI runs one job per shard (gate.yml matrix), each on a fresh checkout, so a
 # shard whose stages read the build lists lean-build too; `fanout` holds the matrix = these shards.
 STAGES='
-tools       checks lean
+tools       checks lean probes
 lean-style  checks
-lean-build  lean audit
-lean-proofs audit
+lean-build  lean audit probes audit-probes
+lean-proofs audit audit-probes
 lean-test   lean
 cli         lean
 profile     lean audit
 inventory   audit
 call-paths  audit
 axioms      audit
-probes      lean
+probes      probes
 capsule     audit
 self-audit  audit
-audit-probes audit
+audit-probes audit-probes
 blackbox    lean
 tests-u3    lean
 tests-u3b   lean
@@ -107,6 +107,7 @@ tests-u5    blind-native
 tests-u7    blind-native
 tests-u8    blind-native
 tests-u9    client
+tests-u10   client
 acceptance  blind-native
 serve       blind-native
 fsync       lean
@@ -117,6 +118,7 @@ code        lean
 bundle      lean
 client      client
 compat      client
+check       client
 imports     checks
 spec        checks
 python      checks
@@ -255,7 +257,8 @@ axioms() {
     roots_built axioms &&
         lake env lean --run tools/lean/AxiomAudit.lean \
             FvapiProofs,Fvapi,FvapiLean,FvapiLean.DigestMain --tree --csimp \
-            --m1 tests/store/tierb/m1.txt Fvapi FvapiRef FvapiLean FvapiProof FvapiSpec FvapiSelf
+            --m1 tests/store/tierb/m1.txt Fvapi FvapiKit FvapiRef FvapiLean FvapiProof FvapiSpec \
+            FvapiSelf
 }
 
 # Blind U2 groups + replay binding, process ownership + ruled fault controls. A replay hashes the whole
@@ -347,7 +350,7 @@ tests_u5() {
 # deadlines + the cases of tests/serve/live.py over a disk that hangs.
 tests_u7() {
     local hangs rc
-    lake build fvapi >/dev/null || return 1
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
     python3 -I -B TestsU7/suite.py .lake/build/bin/fvapi --controls || return 1
     python3 -I tests/serve/live.py .lake/build/bin/fvapi owner hung &
     hangs=$!
@@ -367,6 +370,13 @@ tests_u8() {
 tests_u9() {
     lake build fvapi «fvapi-digest» >/dev/null || return 1
     python3 -I -B TestsU9/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --controls --real
+}
+
+# The blind suite of a checker's answers, its wrong references first: a reader + a statement of its own beside the kit's, the
+# service over programs of its own, the client beside a service that answers anything, then the maker with all six kernels.
+tests_u10() {
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
+    python3 -I -B TestsU10/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --controls --real
 }
 
 # The product from outside, written before its code: the cases of the units that are built (tests/acceptance/units.tsv).
@@ -400,12 +410,23 @@ compat() {
     python3 -I tests/client/compat.py .lake/build/bin/fvapi
 }
 
+# A checker's answers (docs/contracts/U10-check.md I): the maker of certificates, the client beside a service that says what
+# it is told, the running service with programs + processes that misbehave; all six kernels.
+check() {
+    local caddy
+    lake build fvapi «fvapi-digest» >/dev/null || return 1
+    python3 -I tests/check/maker.py .lake/build/bin/fvapi || return 1
+    python3 -I tests/check/caller.py .lake/build/bin/fvapi || return 1
+    caddy="$(pinned caddy)" || return 1
+    python3 -I tests/check/service.py .lake/build/bin/fvapi "$caddy"
+}
+
 # The running service (docs/contracts/U7-server.md F): its loops over a scripted system, the socket
 # shim under sanitizers, the program from outside, its reader beside Go's, then behind the proxy, bundles;
 # every window of its load for seconds (docs/contracts/U7-load.md).
 serve() {
     local caddy
-    lake build fvapi «fvapi-serve-loops» «fvapi-store-load» >/dev/null || return 1
+    lake build fvapi «fvapi-digest» «fvapi-serve-loops» «fvapi-store-load» >/dev/null || return 1
     timeout 120 .lake/build/bin/fvapi-serve-loops || return 1
     bash tests/serve/net.sh || return 1
     python3 -I tests/serve/live.py .lake/build/bin/fvapi || return 1

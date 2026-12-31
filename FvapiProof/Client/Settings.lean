@@ -488,10 +488,10 @@ theorem findProfile_does (variables : Variables) (option : Option String)
 /-! ## All of them -/
 
 /-- The settings are what the log says of him. -/
-structure Known (hash : Bytes → String) (log : Log) (option : Option String) (settings : Settings)
-    (variables : Variables) : Prop where
+structure Known (hash : Bytes → String) (service : Service) (log : Log) (option : Option String)
+    (settings : Settings) (variables : Variables) : Prop where
   there : ⟨.environment, variables⟩ ∈ log
-  serves : Serves log settings
+  serves : Serves service log settings
   profile : Held hash log variables option settings.profile
   runs : FvapiSpec.Profile.RunSetOk .caller (settings.profile.kernels.map (·.id))
   release : Lean_ log variables settings.release
@@ -507,21 +507,24 @@ theorem Lean_.mono {first second : Log} {variables : Variables} {release : Optio
     obtain ⟨path, same, there⟩ := lean
     exact ⟨path, same, inside there⟩
 
-theorem Known.mono {first second : Log} {option : Option String} {settings : Settings}
-    {variables : Variables} (known : Known hash first option settings variables)
-    (inside : first ⊆ second) : Known hash second option settings variables where
+theorem Known.mono {service : Service} {first second : Log} {option : Option String}
+    {settings : Settings} {variables : Variables}
+    (known : Known hash service first option settings variables) (inside : first ⊆ second) :
+    Known hash service second option settings variables where
   there := inside known.there
-  serves := fun service same => Set.mono (known.serves service same) inside
+  serves := fun own same => (known.serves own same).imp id (Set.mono · inside)
   profile := known.profile.mono inside
   runs := known.runs
   release := known.release.mono inside
   cache := known.cache
 
-theorem read_leads (option : Option String)
+/-- Whatever the service is: none of these steps is about it. -/
+theorem read_leads {service : Service} (option : Option String)
     (named : ∀ path, option = some path → ∀ log, Looks args log path)
-    (clean : Clean hash args now) (first : ∀ variables, ⟨.environment, variables⟩ ∉ now) :
-    Leads hash args now (Settings.read hash option) fun log settings =>
-      ∃ variables, Known hash log option settings variables := by
+    (clean : Clean hash args service now) (first : ∀ variables, ⟨.environment, variables⟩ ∉ now) :
+    Leads hash args service now (Settings.read hash option) fun log settings =>
+      (∀ own, settings.service = .ok own → own = service) →
+        ∃ variables, Known hash service log option settings variables := by
   rw [Settings.read]
   refine leads_put first clean fun variables clean => ?_
   have env : ⟨.environment, variables⟩ ∈ now ++ [⟨.environment, variables⟩] := last_mem
@@ -554,13 +557,14 @@ theorem read_leads (option : Option String)
     refine leads_bind
       ((findRelease_does variables fun path is => ⟨variables, env, is⟩).leads clean ⟨_, env⟩)
       fun log₆ release more₆ clean leans => ?_
-    refine leads_pure clean ⟨variables, {
+    refine leads_pure clean fun one => ⟨variables, {
       there := more₆.subset env
-      serves := fun service same => ?_
+      serves := fun own same => ⟨one own same, ?_⟩
       profile := profiles.1.mono (more₅.trans more₆).subset
       runs := profiles.2
       release := leans
       cache := where_ }⟩
+    cases one own same
     cases origin with
     | error => cases same
     | ok origin =>

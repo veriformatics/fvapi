@@ -12,6 +12,11 @@ open Fvapi.Verify
 def textAt (value : Value) (name : String) : String :=
   ((value.get? name).bind Value.asStr?).getD ""
 
+/-- The certificate that a checker's answer rests on, by its SHA-256 (U10 G3). -/
+def certificateOf (answer : Value) : Option String :=
+  (((answer.get? "verification").bind (·.get? "certificate")).bind (·.get? "export_sha256")).bind
+    Value.asStr?
+
 def targetsOf (entry : Value) : List Value := ((entry.get? "targets").bind Value.asArr?).getD []
 
 /-- The first target of the entry with this digest + its place (D2). -/
@@ -153,11 +158,12 @@ structure Own where
   release : String
   stated : Stated
 
-/-- D3, D6, D7, D9: the challenge + the host, the checkers, what they say. `whole` = the SHA-256 +
-size of the export that lies there. -/
-def judging (profile : Profile) (jobs : Option Nat) (release : String) (wanted : Wanted)
-    (whole : String × Nat) (start : Judged) : Flow Judged := do
-  let ready ← Flow.put (.ready wanted profile release)
+/-- D3, D6, D7, D9, behind the challenge + the look at the host (`ready`): the checkers, what they
+say. The theorem asked for has this name, its proof may rest on these axioms; `whole` = the SHA-256
++ size of the export that lies there. The service holds its own certificates by it too (U10 D1). -/
+def judging (profile : Profile) (jobs : Option Nat) (release name : String)
+    (permitted : List String) (whole : String × Nat) (start : Judged) (ready : Ready) :
+    Flow Judged := do
   let words := ready.problems.map fun one => s!"{one.field}: {one.detail}"
   -- A problem without a cause of its own is none the less one.
   let hindered := (if ready.problems.isEmpty ∨ ready.causes ≠ [] then ready.causes
@@ -177,8 +183,8 @@ def judging (profile : Profile) (jobs : Option Nat) (release : String) (wanted :
         causes := hindered
         diagnostics := words }
     -- The comparator reads the name with `String.toName`: it has to be the same one (D3).
-    unless made.name = wanted.name ∧ readName wanted.name = some wanted.name.toName ∧
-        made.permitted.all wanted.permitted.contains = true do
+    unless made.name = name ∧ readName name = some name.toName ∧
+        made.permitted.all permitted.contains = true do
       return { start with
         causes := ["challenge_failed"]
         diagnostics := ["the helper made another challenge than the one asked for"] }
@@ -247,7 +253,8 @@ def verifying (hash : Bytes → String) (settings : Settings) (bundle : Bundle) 
       permitted := own.challenge.axioms
       targets := settings.profile.comparatorTargets
       paths := bundle.manifest.files.map (·.path) }
-    judging settings.profile settings.jobs own.release wanted whole
-      { start with whole := some whole }
+    let ready ← Flow.put (.ready wanted settings.profile own.release)
+    judging settings.profile settings.jobs own.release name own.challenge.axioms whole
+      { start with whole := some whole } ready
 
 end Fvapi.Client

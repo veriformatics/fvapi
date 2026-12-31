@@ -7,6 +7,7 @@ usage: real.py FVAPI [LABEL ...]
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -49,6 +50,16 @@ class Made:
     pieces: list[bytes]
 
 
+def limited(file: Path, **caps: int) -> Path:
+    """The shipped profile with other limits."""
+    profile = json.loads((ROOT / "verify/profile.json").read_text())
+    profile["caps"] |= caps
+    del profile["id"]
+    profile["id"] = "sha256:" + bundles.sha256(bundles.canonical(profile))
+    file.write_text(json.dumps(profile))
+    return file
+
+
 @dataclass
 class Told:
     """One run of the program."""
@@ -71,6 +82,7 @@ class Bench:
         self.output([str(self.prefix / "bin/lean"), "-o", "Lib.olean", "Lib.lean"], cwd=work)
         self.cache = work / "cache"
         self.before: list[str] = []  # stands in front of the program
+        self.patience = 1800
 
     def output(self, argv: list[str], **more: Any) -> str:
         done = subprocess.run(argv, capture_output=True, text=True, **more)
@@ -119,8 +131,21 @@ class Bench:
         return file
 
     def run(self, *args: str | Path, **env: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([*self.before, self.program, *args], capture_output=True, text=True,
+        return subprocess.run([*self.before, self.program, *args], capture_output=True, text=True, timeout=self.patience,
                               env={**os.environ, "FVAPI_CACHE": str(self.cache), **env})
+
+    def speaking(self, label: str, words: str) -> Bench:
+        """This bench with a program whose helper is followed by these words on the same stream."""
+        folder = self.work / f"speaking-{label}"
+        folder.mkdir()
+        shutil.copy2(self.program, folder)
+        helper = folder / "fvapi-digest"
+        helper.write_text(f'#!/bin/bash\n[ "$1" = --challenge ] || exec "{self.program.with_name(helper.name)}" "$@"\n'
+                          f'"{self.program.with_name(helper.name)}" "$@" || exit\n{words}\n')
+        helper.chmod(0o755)
+        one = copy.copy(self)
+        one.program = folder / self.program.name
+        return one
 
     def ask(self, *args: str | Path, **env: str) -> Told:
         start = time.monotonic()
@@ -148,6 +173,7 @@ class Run:
     own: bool = False
     permitted: list[str] | None = None
     modules: list[str] = field(default_factory=list)
+    behind: str = ""  # what the helper's stream goes on with behind its last word
 
 
 OWN = "import Std\n" + DEFINITION
@@ -179,6 +205,9 @@ RUNS = [
     Run("none", "Lib.doubled", OWN + "theorem wanted (n : Nat) : Mine.twice n = 2 * n := by sorry\n", 1,
         ["forbidden_axiom", "kernel_rejected"], [name for name in KERNELS if name != "nanoda"], ["--axioms", ""],
         permitted=[]),
+    # Code in the caller's file that writes behind the helper's last word; one that never ends is not waited for.
+    Run("behind", "Lib.doubled", OWN + "theorem wanted (n : Nat) : Mine.twice n = 2 * n := by sorry\n", 1, ["challenge_failed"], [], behind="echo more"),
+    Run("endless", "Lib.doubled", OWN + "theorem wanted (n : Nat) : Mine.twice n = 2 * n := by sorry\n", 1, ["challenge_failed"], [], behind="yes"),
 ]
 
 
@@ -272,7 +301,8 @@ def main() -> int:
                 own.write_bytes(held.export)
                 more += ["--export", str(own)]
             env = {key: text.format(**places) for key, text in run.env.items()}
-            return bench.ask("verify", held.folder, "--challenge", bench.statement(run.label, run.text), *more, **env)
+            asked = bench.speaking(run.label, run.behind) if run.behind else bench
+            return asked.ask("verify", held.folder, "--challenge", bench.statement(run.label, run.text), *more, **env)
 
         runs = [run for run in RUNS if not chosen or run.label in chosen]
         with ThreadPoolExecutor(2) as pool:

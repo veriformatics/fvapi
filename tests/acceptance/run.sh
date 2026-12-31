@@ -79,7 +79,9 @@ for i in "${!TEST_IDS[@]}"; do
   start=$EPOCHREALTIME
   (
     set -Eeuo pipefail
-    ulimit -c 0
+    # U12 C3 sets a one-byte limit for the tools it starts. Bash ulimit -c
+    # uses KiB and would also lower the hard ceiling to zero.
+    prlimit --pid "$BASHPID" --core=0:1
     CASE=$case_dir
     cd -- "$CASE"
     SERVER_PID='' REPLAY_PID='' MCP_PID='' URL='' PROFILE_FILE=''

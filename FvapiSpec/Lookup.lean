@@ -203,12 +203,14 @@ inductive PieceKnown (hash : ByteArray → String) (archive : Option ByteArray) 
 
 /-! ## What goes on record (L4, L6, L9) -/
 
-/-- What a hit offers: this archive of this entry under these terms, as an answer to the request
-that `audit` keeps; not that anything was handed over or checked. -/
-def offer (context : Value) (entry : Entry) (admission : Value) (audit : AnyRecordRef) : Value :=
+/-- What an answer offers: this archive of this entry, then `more`, under these terms, to the
+request that `audit` keeps; not that anything was handed over or checked. -/
+def offer (context : Value) (entry : Entry) (admission : Value) (audit : AnyRecordRef)
+    (more : List Value) : Value :=
   let actor := field context "actor"
   jsonObject [("event", .str "reference_issued"), ("request", refValue audit),
-    ("entry", entryValue entry.identity), ("offered", .arr [field entry.payload "archive"]),
+    ("entry", entryValue entry.identity),
+    ("offered", .arr (field entry.payload "archive" :: more)),
     ("terms", field entry.payload "terms"), ("profile", field admission "profile"),
     ("caller_id", field actor "caller_id"), ("principal", field actor "principal"),
     ("credential_id", field actor "credential_id"), ("scope", field actor "scope"),
@@ -238,13 +240,13 @@ def Records (hash : Hash) (ask : Fvapi.Lookup.Ask) (state : State) (pick : Optio
     StoreServe.commandAt hash load address turn command =
       .ok (.lookup (recorded ask state turn.counters.operation pick content offered))
 
-/-- What comes with a hit's command: the record of its offer, by the name that the command calls it.
--/
-def Offers (hash : Hash) (ask : Fvapi.Lookup.Ask) (state : State) (entry : Entry) (offered : Value)
-    (command : Value) (bytes : Bytes) : Prop :=
+/-- What comes with such an answer's command: the record of its offer, by the name that the command
+calls it. -/
+def Offers (hash : Hash) (context : Value) (more : List Value) (state : State) (entry : Entry)
+    (offered command : Value) (bytes : Bytes) : Prop :=
   ∃ audit admission, StoreServe.owedAudit command = some audit ∧
     (entry.identity, admission) ∈ state.admissions ∧
-    offered = offer ask.context entry admission ⟨.requestRecord, hash audit, audit.length⟩ ∧
+    offered = offer context entry admission ⟨.requestRecord, hash audit, audit.length⟩ more ∧
     RecordEncoding .deliveryReceipt offered bytes ∧
     field command "issuance" = refValue ⟨.deliveryReceipt, hash bytes, bytes.length⟩
 

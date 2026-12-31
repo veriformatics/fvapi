@@ -43,9 +43,9 @@ structure Plan where
   command : Value
 
 /-- What the answer to `command` offers goes on record with it, beside the audit of the command that
-the store itself writes (P17, C02). -/
-def receipt (hash : Hash) (root : SealedRoot) (entry : Entry) (command : Value) :
-    Except RuntimeError Store.Bytes := do
+the store itself writes (P17, C02): the entry's archive, then `more`. -/
+def receipt (hash : Hash) (root : SealedRoot) (entry : Entry) (command : Value)
+    (more : List Value := []) : Except RuntimeError Store.Bytes := do
   let some audit := DevCommand.answerAudit command | throw (.semantic .invalid)
   let admission ← logicalSnapshot root (.admission entry.identity) hash
   let context := field command "context"
@@ -53,7 +53,7 @@ def receipt (hash : Hash) (root : SealedRoot) (entry : Entry) (command : Value) 
   let same (name : String) := (name, field actor name)
   return encodeRecord .deliveryReceipt (.object [("event", .str "reference_issued"),
     ("request", refValue ⟨.requestRecord, hash audit, audit.size⟩),
-    ("entry", entryValue entry.identity), ("offered", .arr [field entry.payload "archive"]),
+    ("entry", entryValue entry.identity), ("offered", .arr (field entry.payload "archive" :: more)),
     ("terms", field entry.payload "terms"),
     ("profile", field (field admission "payload") "profile"), same "caller_id", same "principal",
     same "credential_id", same "scope", same "policy", ("at_ms", field context "received_ms")])
@@ -89,7 +89,8 @@ structure Reply where
   status : Nat
   body : Value
 
-private def bundle (payload : Value) : Value :=
+/-- What a reply says of an entry's archive. -/
+def bundle (payload : Value) : Value :=
   let archive := field payload "archive"
   .object [("sha256", field archive "sha256"),
     ("path", .str ("/v1/bundles/" ++ textAt archive "sha256")),

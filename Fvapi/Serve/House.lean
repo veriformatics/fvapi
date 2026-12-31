@@ -1,4 +1,6 @@
-import Fvapi.Serve.Events
+import Fvapi.Serve.Bench
+import Fvapi.Serve.Checking
+import Fvapi.Serve.Giving
 import Fvapi.Serve.KeyFile
 import Fvapi.Serve.Link
 import Fvapi.Serve.Pieces
@@ -20,20 +22,21 @@ structure Rooms where
   bodies : Nat := 0
   readers : Nat := 0
   transfers : Nat := 0
+  checks : Nat := 0
 
-def Rooms.most : Rooms := ⟨4, 16, 8⟩
+/-- How many there are; checks: one for each worker that is left. -/
+def Rooms.most (workers : Nat) : Rooms := ⟨4, 16, 8, workers⟩
 
-/-- All that `need` names, or none. -/
-def Rooms.take (rooms : Rooms) (need : Need) : Option Rooms :=
-  let taken : Rooms := ⟨rooms.bodies + need.body.toNat, rooms.readers + need.reads.toNat,
-    rooms.transfers + need.transfer.toNat⟩
-  if taken.bodies ≤ Rooms.most.bodies ∧ taken.readers ≤ Rooms.most.readers ∧
-      taken.transfers ≤ Rooms.most.transfers then some taken
-  else none
+/-- All that `need` names, or none; of what it does not name there may be too many. -/
+def Rooms.take (most rooms : Rooms) (need : Need) : Option Rooms := do
+  let one (needed : Bool) (most taken : Nat) : Option Nat :=
+    if !needed then some taken else if taken < most then some (taken + 1) else none
+  return ⟨← one need.body most.bodies rooms.bodies, ← one need.reads most.readers rooms.readers,
+    ← one need.transfer most.transfers rooms.transfers, ← one need.checks most.checks rooms.checks⟩
 
 def Rooms.back (rooms : Rooms) (need : Need) : Rooms :=
   ⟨rooms.bodies - need.body.toNat, rooms.readers - need.reads.toNat,
-    rooms.transfers - need.transfer.toNat⟩
+    rooms.transfers - need.transfer.toNat, rooms.checks - need.checks.toNat⟩
 
 /-! ## The house -/
 
@@ -45,6 +48,9 @@ structure House where
   names : String × String
   stop : Net.Stop
   events : Events
+  bench : Bench
+  /-- How many ms a certificate may take. -/
+  budget : Nat
   rooms : Std.Mutex Rooms
   /-- Whether the key file was one of this house when it was last read. -/
   usable : IO.Ref Bool
@@ -74,6 +80,8 @@ structure Held extends Case where
   route : Option Route := none
   /-- What the store said where it failed: tags + numbers, nothing of a request. -/
   cause : Option Value := none
+  /-- Of a check: how its verdict is known, how long its parts took. -/
+  notes : List (String × Value) := []
 
 private def made (status : Nat) : Except RuntimeError Value → Outcome
   | .ok value => .told status value
@@ -83,12 +91,28 @@ def healthValue (catalog : Nat) : Value := .object [
   ("status", .str "ok"), ("version", .str version), ("toolchain", .str toolchain),
   ("profile", .str profile), ("catalog_revision", .int catalog)]
 
-/-- An offered object that is not what it should be, for the record of events: never its name. -/
-private def damaged (piece : Bool) (why : String) : Value := .object [("tag", .str "damaged"),
-  ("what", .str (if piece then "piece" else "archive")), ("why", .str why)]
+/-- The store as a check needs it, the workers. -/
+private def House.checking (house : House) (still : IO Bool)
+    (note : List (String × Value) → IO Unit) : Checking.Means IO where
+  look f := house.engine.withRoot fun root _ => f root
+  record charge build := do
+    match ← house.engine.submitAlone charge fun moment => build moment.root with
+    | .error error => return .error error
+    | .ok ticket => return .ok (← IO.wait ticket.answer)
+  work job input := house.bench.run job input (return !(← still))
+  still := still
+  tell name members := house.events.tell name members
+  note := note
 
-/-- `still`: the request's time is not over. -/
-def House.perform (house : House) (still : IO Bool) : Operation → IO Outcome
+private def House.shelf (house : House) : Giving.Shelf IO where
+  look f := house.engine.withRoot fun root _ => f root
+  file
+    | .piece, sha256, size => Pieces.read house.state Pieces.name sha256 size
+    | .certificate, sha256, size => Pieces.read house.state Pieces.certificates sha256 size
+
+/-- `still`: the request's time is not over. `note` = for the record of the request. -/
+def House.perform (house : House) (still : IO Bool)
+    (note : List (String × Value) → IO Unit) : Operation → IO Outcome
   | .health => return made 200 (← house.engine.withRoot fun root _ =>
       healthValue root.state.counters.catalog)
   | .catalog caller cursor limit =>
@@ -104,24 +128,17 @@ def House.perform (house : House) (still : IO Bool) : Operation → IO Outcome
     | .error failure => return .failed failure.error failure.unsure
   | .matches caller cursor limit =>
     return made 200 (← Fvapi.Lookup.further house.engine caller cursor limit)
-  | .bundle archive none => do
-    match ← house.engine.withRoot fun root _ => Fvapi.Lookup.SealedRoot.archive? root archive with
-    | .ok (some bytes) => return .object bytes
-    | .ok none => return .nothing
-    | .error error => return .failed (DevRender.runtimeError error) false
-  -- The root is let go before the file is touched.
-  | .bundle archive (some piece) => do
-    match ← house.engine.withRoot fun root _ =>
-        Fvapi.Lookup.SealedRoot.piece sha256 root archive piece with
-    | .ok (.found size) => match ← Pieces.read house.state piece size with
-      | .ok bytes => return .object bytes
-      | .error why => return .failed (damaged true why) false
-    | .ok .damaged => return .failed (damaged false "form") false
-    | .ok .missing => return .nothing
-    | .error error => return .failed (DevRender.runtimeError error) false
+  | .check ask =>
+    let still := return (← still) && !(← house.stop.raised)
+    Checking.check sha256 (house.checking still note) house.budget ask 3
+  | .bundle caller archive piece => Giving.give sha256 house.shelf caller archive piece
 
 /-- From its first cursor on a request has so many ms. -/
 def patience : Nat := 60000
+
+/-- A check has 10 s for the program, its certificate's time, 30 s for the rest (U10 E5). -/
+def House.patience (house : House) (route : Option Route) : Nat :=
+  if route = some .check then 40000 + house.budget else Serve.patience
 
 def House.judge (house : House) (head : Head) (length : Nat) : IO (Held × Option Reply) := do
   let start ← IO.monoNanosNow
@@ -133,14 +150,15 @@ def House.judge (house : House) (head : Head) (length : Nat) : IO (Held × Optio
       read.set text
       return text
     room need := do
+      let most := Rooms.most (← house.bench.places)
       let fits ← house.rooms.atomically <| modifyGet fun rooms =>
-        match rooms.take need with
+        match most.take rooms need with
         | some rooms => (true, rooms)
         | none => (false, rooms)
       if fits then taken.set (some need)
       return fits
     clock := house.engine.now
-    perform := house.perform (return true) }
+    perform := house.perform (return true) fun _ => return }
   let (case, refusal) ← (plain sha256 house.names world house.stop.raised).judge head length
   -- Behind the grant alone does an event name the caller + the route.
   let granted := case.told.all (·.code != "unauthorized")
@@ -150,14 +168,15 @@ def House.judge (house : House) (head : Head) (length : Nat) : IO (Held × Optio
   return ({ case with start, length, need := ← taken.get, founder, route }, refusal)
 
 def House.run (house : House) (held : Held) (body : ByteArray) : IO (Held × Reply) := do
-  let last := (← IO.monoMsNow) + patience
+  let last := (← IO.monoMsNow) + house.patience (held.request.map (·.route))
   let cause ← IO.mkRef (none : Option Value)
+  let notes ← IO.mkRef ([] : List (String × Value))
   let world : World IO := {
     file := return none
     room _ := return false
     clock := house.engine.now
     perform operation := do
-      let outcome ← house.perform (return (← IO.monoMsNow) < last) operation
+      let outcome ← house.perform (return (← IO.monoMsNow) < last) notes.set operation
       if let .failed error _ := outcome then cause.set (some error)
       return outcome }
   let (case, reply) ← try
@@ -170,8 +189,13 @@ def House.run (house : House) (held : Held) (body : ByteArray) : IO (Held × Rep
       pure ({ held.toCase with told := some told }, told.reply)
   let bundle := held.request.filter (·.route = .bundle)
   if case.told.any (!·.sound) then if let some request := bundle then
-    cause.set (some (damaged (request.captures.length = 2) "digest"))
-  return ({ held with toCase := case, cause := ← cause.get }, reply)
+    let what := if request.captures.length = 2 then "piece" else "archive"
+    cause.set (some (Giving.damaged what "digest"))
+  -- The worker is free: who asks one thing behind the other never meets his own last check.
+  let need ← held.need.mapM fun need => do
+    if need.checks then house.rooms.atomically <| modify (·.back ⟨false, false, false, true⟩)
+    return { need with checks := false }
+  return ({ held with toCase := case, need, cause := ← cause.get, notes := ← notes.get }, reply)
 
 private def optional {α : Type} (name : String) (value : Option α) (as : α → Value) :
     List (String × Value) :=
@@ -191,6 +215,7 @@ def House.settle (house : House) (held : Held) (sent : Bool) : IO Unit := do
     optional "caller_id" held.founder (.str ·.caller) ++
     optional "credential_id" held.founder (.str ·.id) ++
     (if held.told.any (·.code == "internal") then optional "cause" held.cause id else []) ++
+    held.notes ++
     [("us", .int (((← IO.monoNanosNow) - held.start) / 1000)), ("body_bytes", .int held.length),
       ("reply_bytes", .int ((held.told.map (·.reply.body.size)).getD 0)), ("sent", .bool sent)])
 

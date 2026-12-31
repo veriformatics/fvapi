@@ -2,7 +2,7 @@ import FvapiProof.Lookup.Lists
 
 /-! What an answer says (`Fvapi.Lookup.Plan.reply`; contract `docs/contracts/U5-lookup.md` L3) = the
 reviewed text. -/
-open private Fvapi.Lookup.bundle Fvapi.Lookup.shows from Fvapi.Lookup
+open private Fvapi.Lookup.shows from Fvapi.Lookup
 
 namespace FvapiProof.Lookup.Reply
 

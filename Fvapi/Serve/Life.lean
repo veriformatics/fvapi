@@ -16,6 +16,8 @@ structure Options where
   /-- Where the events go; standard error without one. -/
   events : Option String := none
   ready : Option String := none
+  /-- How many seconds a check's certificate may take; 0 = none is made. -/
+  certificate : Nat := 60
 
 /-- `127.0.0.1:PORT`. -/
 def portOf (text : String) : Option UInt16 := do
@@ -29,7 +31,8 @@ def Options.read (args : List String) : Option Options := do
     | [] => some []
     | flag :: value :: rest => do
       let rest ← pairs rest
-      if flag ∈ ["--state", "--listen", "--events", "--ready-file"] ∧ rest.lookup flag = none ∧
+      if flag ∈ ["--state", "--listen", "--events", "--ready-file", "--certificate-seconds"] ∧
+          rest.lookup flag = none ∧
           value ≠ "" ∧ ¬value.startsWith "--" then some ((flag, value) :: rest)
       else none
     | _ => none
@@ -37,8 +40,13 @@ def Options.read (args : List String) : Option Options := do
   let port ← match given.lookup "--listen" with
     | none => some 0
     | some text => portOf text
+  let certificate ← match given.lookup "--certificate-seconds" with
+    | none => some 60
+    | some text => do
+      let seconds ← text.toNat?
+      if seconds ≤ 120 ∧ toString seconds = text then some seconds else none
   return { state := ← given.lookup "--state", port, events := given.lookup "--events"
-           ready := given.lookup "--ready-file" }
+           ready := given.lookup "--ready-file", certificate }
 
 /-! ## How it ends -/
 
@@ -164,6 +172,7 @@ threads that serve: nobody waits for the pulse, which may hang. -/
 private def finish (house : House) (tasks : List (Task (Except IO.Error Unit)))
     (ready : Option String) : IO End := do
   house.events.tell "stopping"
+  house.bench.stop
   Net.notify "STOPPING=1"
   discard <| aside (clear ready)
   let start ← IO.monoMsNow
@@ -195,15 +204,19 @@ private def live (options : Options) (events : Events) (outside : Engine.Outside
   let began ← IO.monoMsNow
   events.tell "start" [("version", .str version)]
   step "ready file" (clear options.ready)
-  if let some path := options.ready then discard <| numbered "ready file" (Net.forget path)
+  discard <| numbered "ready file" (Net.forget options.ready)
   let some founder := (← step "key file" (KeyFile.read options.state)).bind Founder.read
     | throw ⟨"key file", []⟩
+  -- Before there is anything to copy: a `fork` stops every thread while it copies (U10 D5).
+  let bench ← step "workers" (Bench.start events options.state)
   let engine ← opened options.state founder outside
+  step "workers" (Bench.sweep options.state)
   let stop ← numbered "signals" Net.signals
   let (listener, port) ← numbered "port" (Net.listen options.port)
   events.tell "listening" [("port", .int port)]
   let house : House := {
-    engine, stop, events, state := options.state, names := (founder.caller, founder.store)
+    engine, stop, events, bench, state := options.state
+    names := (founder.caller, founder.store), budget := options.certificate * 1000
     rooms := ← Std.Mutex.new {}, usable := ← IO.mkRef true }
   let door : Door := {
     listener, stop, turn := ← Std.Mutex.new (), trouble := ← IO.mkRef none

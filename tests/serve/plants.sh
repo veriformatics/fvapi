@@ -12,8 +12,8 @@ KEEP=
 if [ "${1:-}" = --keep ]; then KEEP=$2 && shift 2 && mkdir -p "$KEEP"; fi
 CHOSEN=("$@")
 MA=Fvapi/Http/Machine.lean HE=Fvapi/Http/Head.lean CO=Fvapi/Serve/Core.lean HO=Fvapi/Serve/House.lean LI=Fvapi/Serve/Life.lean
-LN=Fvapi/Serve/Link.lean NE=Fvapi/Sys/Net.lean SH=c/fvapi_net.c LK=Fvapi/Lookup.lean
-FILES=("$MA" "$HE" "$CO" "$HO" "$LI" "$LN" "$NE" "$SH" "$LK")
+LN=Fvapi/Serve/Link.lean NE=Fvapi/Sys/Net.lean SH=c/fvapi_net.c LK=Fvapi/Lookup.lean BE=Fvapi/Serve/Bench.lean
+FILES=("$MA" "$HE" "$CO" "$HO" "$LI" "$LN" "$NE" "$SH" "$LK" "$BE")
 BUILD=(fvapi fvapi-serve-loops) PROGRAMS=(fvapi fvapi-serve-loops)
 PROOF=(FvapiProof.Http.Claims FvapiProof.Serve.Claims)
 seen() {
@@ -48,6 +48,8 @@ plant echo 'blind:^http\.minimal$ proof' "$MA" \
   '  else (lead false reply.kind reply.status reply.body.size close).toByteArray ++ reply.body' \
   '  else (ascii "HTTP/1.1 200 " ++ method ++
     (lead false reply.kind reply.status reply.body.size close).drop 15).toByteArray ++ reply.body'
+plant any-length loops "$BE" '  if Check.longest < ended.bytes then return Option.none
+' ''
 plant wrong-me 'blind:^access\.fields$ proof' "$CO" \
   '.tell 200 (.obj [("caller_id", .str founder.caller)])' '.tell 200 (.obj [("caller_id", .str founder.store)])'
 plant unchecked proof "$CO" \
@@ -71,7 +73,8 @@ plant patient-send 'loops blind:^time\.write-60$' "$NE" \
   '    | .ok ready => if ready.socket then go offset since else wait offset since' \
   '    | .ok ready => if ready.socket then go offset (← system.now) else wait offset since'
 plant kept-file 'blind:^life\.broken$' "$LI" \
-  '  if let some path := options.ready then discard <| numbered "ready file" (Net.forget path)' '  pure ()'
+  '  discard <| numbered "ready file" (Net.forget options.ready)' '  discard <| numbered "ready file" (Net.forget none)'
+plant waiting-exit 'blind:^life\.(broken|no-memory)$' "$SH" '    _exit(status);' '    (void)status;'
 plant slow-body loops "$LN" \
   '            if waited = kind phase then pure deadline' \
   '            if waited = kind phase ∧ waited ≠ 2 then pure deadline'
@@ -84,7 +87,7 @@ plant any-piece transfers "$LK" \
 plant unhashed 'transfers proof' "$CO" \
   'request.captures.getLast? = some (ascii (hash bytes).hex) then' '(hash bytes).hex.length = 64 then'
 plant kept-transfer 'transfers loops' "$HO" \
-  '    rooms.transfers - need.transfer.toNat⟩' '    rooms.transfers⟩'
+  '    rooms.transfers - need.transfer.toNat, rooms.checks' '    rooms.transfers, rooms.checks'
 plant leaking keep "$HO" \
   '/-- The places go back, the record of the request goes out. -/' \
   'initialize kept : IO.Ref ByteArray ← IO.mkRef .empty

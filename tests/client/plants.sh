@@ -28,8 +28,8 @@ source tests/planted.sh
 
 # --- What a pass rests on (D3-D9) ---
 plant name-unread proof "$VE" \
-  '    unless made.name = wanted.name ∧ readName wanted.name = some wanted.name.toName ∧' \
-  '    unless made.name = wanted.name ∧'
+  '    unless made.name = name ∧ readName name = some name.toName ∧' \
+  '    unless made.name = name ∧'
 # No plant in the helper's look at String.toName: Lean 4.35 reads a name literal with that very function, so no text differs.
 plant labels-in-turn 'tool:labels' "$CH" \
   '        (info.type.instantiateLevelParams info.levelParams (names.map .param))' \
@@ -54,7 +54,7 @@ plant other-orders 'proof blind:^d3\.step3-and-d7-parallel$' "$VE" \
   '    unless before.orders = (order made.name, order made.canary) ∨ true do'
 plant own-surroundings 'tool:elsewhere' "$HA" '    #["-i", s!"PATH=' '    #[s!"PATH='
 plant lean-on-path 'tool:elsewhere' "$HA" \
-  '    if let some root ← root (← told (← helper).toString #["--release"]) then return .ok root
+  '    if let some root ← builtWith then return .ok root
 ' ''
 
 # --- What comes in (B, C, D1, E) ---
@@ -78,8 +78,10 @@ plant pieces-lost 'blind:^b6\.parallel-pieces-kept$' "$OB" \
     let _ ← keepAll rest
     return some other' '  | (_, other) :: _ => return some other'
 plant path-unread proof "$RU" \
-  '    unless manifest.files.all fun one => Bundle.Archive.pathFine one.path do' \
-  '    unless manifest.files.all fun one => Bundle.Archive.pathFine one.path || true do'
+  '    let .ok () := Bundle.Archive.ruled
+        (⟨"manifest.json", .empty⟩ :: manifest.files.map fun one => ⟨one.path, .empty⟩) |
+      return .error "the manifest'"'"'s paths are not a bundle'"'"'s"
+' ''
 plant keys-unheld 'proof blind:^e1\.lookup-asked-keys$' "$RU" \
   '        hitAgrees hash bytes bundle hit && holds bundle.manifest.entry keys) with' \
   '        hitAgrees hash bytes bundle hit) with'
@@ -96,10 +98,13 @@ plant open-cache 'blind:^c3\.modes-and-key-secrecy$' "$HA" \
 plant never-swept 'blind:^c2\.run-cleanup-and-sweep$' "$HA" \
   '  if ← (folder / "lock").pathExists then return (← locked folder "lock").isSome' \
   '  if ← (folder / "lock").pathExists then return (← locked folder "lock").isSome && false'
-plant swept-link 'served:' "$HA" '(← one.path.symlinkMetadata).type == .dir' '(← one.path.metadata).type == .dir'
+plant swept-link 'served:' "$HA" 'if ranHere one.fileName ∧ (← one.path.symlinkMetadata).type == .dir' \
+  'if ranHere one.fileName ∧ (← one.path.metadata).type == .dir'
 plant swept-other 'served:' "$HA" 'if ranHere one.fileName ∧ ' 'if '
 plant loose-cache 'served:' "$HA" '    for act in [close cache, pure ()] do' '    for act in [pure (), pure ()] do'
-plant linked-run 'served:' "$HA" '    unless (← folder.symlinkMetadata).type == .dir do throw why' '    unless ← folder.isDir do throw why'
+# Two looks see to it: each start's over what lies in the cache, the one of whoever makes a directory.
+plant linked-run 'served:' "$HA" '    unless (← folder.symlinkMetadata).type == .dir do throw why' '    unless ← folder.isDir do throw why' \
+  '            (← one.path.symlinkMetadata).type == .dir do' '            (← one.path.isDir) do'
 plant swept-alive 'blind:^c2\.run-cleanup-and-sweep$' "$HA" \
   '  if ← (folder / "lock").pathExists then return (← locked folder "lock").isSome' \
   '  if ← (folder / "lock").pathExists then return (← locked folder "lock").isSome || true'

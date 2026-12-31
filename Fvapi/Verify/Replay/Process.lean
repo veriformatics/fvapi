@@ -11,7 +11,8 @@ structure ProcessResult where
 
 def ProcessResult.ok (r : ProcessResult) : Bool := !r.timedOut && r.rc == some 0
 
-private def seconds (ms : Nat) : String :=
+/-- As `timeout` takes them. -/
+def seconds (ms : Nat) : String :=
   s!"{ms / 1000}.{String.ofList (List.replicate (3 - (toString (ms % 1000)).length) '0')}" ++
     s!"{ms % 1000}s"
 

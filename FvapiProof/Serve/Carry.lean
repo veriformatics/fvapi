@@ -123,19 +123,23 @@ theorem serves_run {input told : Bytes} {moments : List Moment} {answers : List 
   cases same
   exact ⟨request, moment, more, is, target_short asked, judges⟩
 
-/-- Each lookup that it asks for is a proper one. -/
-theorem serves_proper {input : Bytes} {moments : List Moment} {answers : List Answer}
+/-- Behind each operation is a request that was let in, + what it means. -/
+theorem serves_asked {input : Bytes} {moments : List Moment} {answers : List Answer}
     {calls : List Call} {waiting : Option Admitted}
-    (shape : FvapiSpec.Store.Formats.HashShape hash)
-    (serves : Serves hash house input moments answers calls waiting)
-    (time : ∀ moment ∈ moments, moment.clock ≤ 9007199254740991) {ask : Fvapi.Lookup.Ask}
-    (inside : .perform (.lookup ask) ∈ calls) : FvapiSpec.Lookup.Proper ask := by
+    (serves : Serves hash house input moments answers calls waiting) {operation : Operation}
+    (inside : .perform operation ∈ calls) :
+    ∃ moment ∈ moments, ∃ (script : Script) (head : Head) (body : ByteArray)
+      (request : Admitted) (more : List Call) (wire : Fvapi.Wire.Request),
+      head.target.length ≤ headLimit ∧
+      Judges hash house script head body.size (.admitted request) more ∧
+      FvapiSpec.Wire.RequestOutcome request.route request.query body (.ok wire) ∧
+      Means hash request body wire moment.clock (.ask operation) := by
   have none_ {script : Script} {head : Head} {length : Nat} {verdict : Verdict}
       {more : List Call} (judges : Judges hash house script head length verdict more) :
-      .perform (.lookup ask) ∉ more := by
+      .perform operation ∉ more := by
     have entered {path : Bytes} {founder : Option Founder} {calls : List Call}
         (enters : Enters hash house script head path founder calls) :
-        .perform (.lookup ask) ∉ calls := by cases enters <;> simp
+        .perform operation ∉ calls := by cases enters <;> simp
     cases judges with
     | nobody => simp
     | nowhere _ enters | early _ enters => exact entered enters
@@ -143,11 +147,11 @@ theorem serves_proper {input : Bytes} {moments : List Moment} {answers : List An
   induction serves with
   | start => cases inside
   | refuses _ _ judges ih | letsIn _ _ judges ih =>
-    refine ih (fun moment there => time moment (List.mem_append_left _ there)) ?_
-    exact (List.mem_append.mp inside).resolve_right (none_ judges)
+    obtain ⟨moment, there, rest⟩ := ih ((List.mem_append.mp inside).resolve_right (none_ judges))
+    exact ⟨moment, List.mem_append_left _ there, rest⟩
   | @replies _ _ _ _ _ head body moment request _ before story runs ih =>
     rcases List.mem_append.mp inside with early | now
-    · exact ih time early
+    · exact ih early
     · obtain ⟨_, _, _, is, short, judges⟩ := serves_run before story
       cases is
       cases runs with
@@ -157,8 +161,7 @@ theorem serves_proper {input : Bytes} {moments : List Moment} {answers : List An
         simp only [List.mem_cons, Call.perform.injEq, List.not_mem_nil, or_false, reduceCtorEq,
           false_or] at now
         subst now
-        exact asks_proper shape judges (Nat.le_trans short (by decide)) rfl
-          (time moment (by simp)) outcome means
+        exact ⟨moment, by simp, _, head, body, _, _, _, short, judges, outcome, means⟩
 
 /-! ## The program -/
 

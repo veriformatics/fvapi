@@ -1,4 +1,5 @@
 import Fvapi.Serve.Core
+import FvapiSpec.Check.Answer
 import FvapiSpec.Serve
 import FvapiSpec.Store.Formats
 
@@ -51,7 +52,8 @@ def Dispatches : Prop :=
 whatever everything outside did: what was said + is wanted = the story of the answers that the
 reviewed text has for the requests in those bytes, one for each time that the service was wanted;
 what was called = the calls that it has for them, in their order. Of all that came 1 MiB at most is
-held, a body that is run included. Each lookup is one that the claims of domain Lookup speak of. -/
+held, a body that is run included. Each lookup is one that the claims of domain Lookup speak of,
+each check one for those of domain Check. -/
 def Carries : Prop :=
   ∀ hash house input moments asked told calls turn hand,
     Lives ⟨(Fvapi.Http.start, none), fun state => state.1.say, fun state => state.1.want,
@@ -65,7 +67,8 @@ def Carries : Prop :=
       ∀ head body, turn.want = .run head body → turn.held.size + body.size ≤ 1048576) ∧
     (FvapiSpec.Store.Formats.HashShape hash →
       (∀ moment ∈ moments, moment.clock ≤ 9007199254740991) →
-      ∀ ask, .perform (.lookup ask) ∈ calls → FvapiSpec.Lookup.Proper ask)
+      (∀ ask, .perform (.lookup ask) ∈ calls → FvapiSpec.Lookup.Proper ask) ∧
+      ∀ ask, .perform (.check ask) ∈ calls → FvapiSpec.Check.Proper hash ask)
 
 /-- What is sent is what was made where a client of the page reads it, else the service's own
 failure: each is read, with one of the page's statuses; bytes that a name stands for are read as

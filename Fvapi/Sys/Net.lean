@@ -199,9 +199,9 @@ partial def Stop.wait (stop : Stop) (milliseconds : Nat) : IO Bool := do
 /-- The process ends now, whatever its threads do. -/
 def exit (code : UInt8) : IO Unit := exitRaw code
 
-/-- The file goes where `exit(3)` ends the process, which nobody can tell the service: a store that
-is broken, a runtime without memory. -/
-def forget (path : String) : IO (Except Nat Nat) := forgetRaw path
+/-- Where `exit(3)` ends the process, which nobody can tell the service (a store that is broken, a
+runtime without memory), this file goes, then everything at once, whatever its threads do. -/
+def forget (path : Option String) : IO (Except Nat Nat) := forgetRaw (path.getD "")
 
 /-- One word to the supervisor (sd_notify(3)): `READY=1`, `WATCHDOG=1`, `STOPPING=1`. Where there is
 none nobody is told. -/

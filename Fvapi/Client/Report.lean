@@ -1,11 +1,19 @@
 import Fvapi.Client.Helper
-import Fvapi.Verify.Policy
+import Fvapi.Client.Verify
 
 /-! What a run says + its exit code (contract U9 F). -/
 namespace Fvapi.Client
 
 open Fvapi.Json (Value)
 open Fvapi.Verify (accepted accepting)
+
+/-- G6: no verdict that is not shown as he wants it, then none for a part of the specification
+alone, then the verdict. -/
+def Checked.exit (one : Checked) : UInt32 :=
+  if one.causes ≠ [] ∨
+      textAt ((one.answer.get? "verification").getD .null) "status" = "failed" then 1
+  else if textAt one.answer "coverage" ≠ "full" then 7
+  else if textAt one.answer "verdict" = "accept" then 0 else 4
 
 /-- F2. -/
 def Told.exit : Told → UInt32
@@ -16,6 +24,7 @@ def Told.exit : Told → UInt32
   | .missed _ => 3
   | .found _ _ _ none | .fetched .. => 0
   | .found _ _ _ (some judged) | .verdict judged => if judged.passed then 0 else 1
+  | .checked one => one.exit
 
 namespace Report
 
@@ -79,6 +88,36 @@ def judgedValue (build : String) (judged : Judged) : Value :=
       ("accepted_by", texts (acceptedBy judged))]) ++
     optional "manifest" (judged.said.map said) ++ optional "receipt" (receipt build judged))
 
+/-- What was checked of a checker's answer, for whoever stores it; only behind a `pass` (U10 G5). -/
+def answerReceipt (build : String) (one : Rechecked) : Option Value :=
+  match one.judged.passed, one.judged.whole, one.judged.challenge, one.judged.profile,
+      one.checker with
+  | true, some (whole, _), some challenge, some (profile, comparator), some (checker, source) =>
+    some (.object ([("build", .str build), ("verification_profile", .str profile),
+      ("comparator", .str comparator), ("kernels", .arr (one.judged.kernels.map kernel)),
+      ("at_ms", .int one.judged.atMs), ("challenge_sha256", .str challenge),
+      ("export_sha256", .str whole), ("permitted_axioms", texts one.judged.permitted),
+      ("checker", .object [("declaration", .str checker), ("export_sha256", .str source)]),
+      ("input_sha256", .str one.input), ("verdict", .str one.verdict),
+      ("output_sha256", .str one.output)] ++
+      optional "theorem" (one.judged.name.map .str) ++
+      optional "manifest" (one.judged.said.map said)))
+  | _, _, _, _, _ => none
+
+def recheckedValue (build : String) (one : Rechecked) : Value :=
+  .object ([("verdict", .str (if one.judged.passed then "pass" else "fail")),
+    ("causes", texts one.judged.causes), ("diagnostics", texts one.judged.diagnostics)] ++
+    optional "checker" (one.checker.map fun (checker, source) =>
+      .object [("declaration", .str checker), ("export_sha256", .str source)]) ++
+    (if one.judged.passed then
+      [("axioms", .object [("permitted", texts one.judged.permitted)])] else []) ++
+    optional "export" (one.judged.whole.map fun (sha256, bytes) =>
+      .object [("sha256", .str sha256), ("bytes", .int bytes)]) ++
+    (if one.judged.kernels.isEmpty then [] else
+      [("kernels", .arr (one.judged.kernels.map kernel)),
+        ("accepted_by", texts (acceptedBy one.judged))]) ++
+    optional "receipt" (answerReceipt build one))
+
 /-- `bundle` + where its archive lies on this machine. -/
 def placed (answer : Value) (path : String) : Value :=
   match answer.get? "bundle" with
@@ -95,6 +134,28 @@ def members : Value → List (String × Value)
 
 /-- What an answer has beside the service's own members (E1): none of them is the service's. -/
 def added : List String := ["bundle", "title", "claim", "terms", "licence_spdx", "verification"]
+
+/-- How the verdict is known: the service's own words while nothing speaks against them, or
+nothing but that it has no certificate (G5). A re-check that ran + failed never leaves them,
+whatever its word. -/
+def verification (one : Checked) : Value :=
+  let own := (one.answer.get? "verification").getD .null
+  if one.causes = [] then own
+  else if one.causes = ["no_certificate"] ∧ certificateOf one.answer = none then
+    .object (members own ++ [("causes", texts one.causes)])
+  else .object [("status", .str "failed"), ("label", .str "verification failed"),
+    ("causes", texts one.causes)]
+
+/-- The answer's `bundle`, with its place where the archive was taken. -/
+def bundleOf (one : Checked) : Option Value :=
+  match one.path with
+  | some path => some (placed one.answer path)
+  | none => one.answer.get? "bundle"
+
+def checkedValue (build : String) (one : Checked) : Value :=
+  .object ((members one.answer).filter (·.1 ∉ ["bundle", "verification", "recheck"]) ++
+    optional "bundle" (bundleOf one) ++ [("verification", verification one)] ++
+    optional "recheck" (one.recheck.map (recheckedValue build)))
 
 /-- F1. -/
 def value (build : String) : Told → Value
@@ -114,6 +175,7 @@ def value (build : String) : Told → Value
       words entry ++ [("bundle", placed (.object [("bundle", bundle)]) path),
         ("directory", .str folder)])
   | .verdict judged => judgedValue build judged
+  | .checked one => checkedValue build one
 
 /-! ### For a person (F2): what stands in a line may be another's text, so nothing of it moves the
 cursor, + what a reader would not see is shown by its number -/
@@ -204,6 +266,42 @@ def plainFound (answer entry : Value) (path : String) (judged : Option Judged) :
     | some judged => plainJudged judged
     | none => row "" "Nothing is checked yet: --challenge FILE with a statement of yours does that"
 
+/-- A checker's answer: never a bare verdict where it is not shown as he wants it. -/
+def plainChecked (one : Checked) : String :=
+  let text (name : String) := textAt one.answer name
+  let own := (one.answer.get? "verification").getD .null
+  let verdict := DigestAnswer.detail (text "verdict")
+  (if one.exit = 1 then
+    s!"fail: the service says {verdict}, which is not shown " ++
+      s!"({if one.causes.isEmpty then textAt own "label" else ", ".intercalate one.causes})\n"
+  else if text "coverage" ≠ "full" then
+    s!"{verdict}, of a part of the specification alone\n"
+  else verdict ++ "\n") ++
+  rowOf "entry" (one.answer.get? "entry") ++ rowOf "revision" (one.answer.get? "revision") ++
+  (if one.causes = [] then row "known by" (textAt own "label" ++ match one.recheck with
+    | some _ => ", checked on this machine"
+    | none => if textAt own "status" = "kernel_certificate" then
+        ", not checked here yet: --verify does that" else "") else "") ++
+  rowOf "input" (one.answer.get? "input_sha256") ++
+  row "output" (((one.answer.get? "output").bind fun output =>
+    String.fromUTF8? (Json.print output)).getD "") ++
+  match one.recheck with
+  | none => ""
+  | some done =>
+    String.join (done.judged.diagnostics.map (row "" ·)) ++
+      (done.checker.elim "" fun (checker, source) =>
+        row "checker" s!"{checker}, as the export {source} defines it") ++
+      (if done.judged.passed then
+        row "axioms" (namesOr "none permitted" done.judged.permitted) else "") ++
+      aboutKernels done.judged ++
+      (done.judged.whole.elim "" fun (sha256, bytes) =>
+        row "certificate" s!"{sha256}, {bytes} bytes") ++
+      (one.path.elim "" (row "bundle")) ++
+      if done.judged.passed then
+        row "" ("What this checker is worth stands in the entry's theorem: " ++
+          "fvapi lookup --challenge FILE checks that")
+      else ""
+
 /-- What goes to standard output, what to standard error. -/
 def lines : Told → String × String
   | .usage why => ("", why)
@@ -220,6 +318,7 @@ def lines : Told → String × String
       row "bundle" path ++ aboutEntry entry ++
       row "" s!"Nothing is checked yet: fvapi verify {folder} --challenge FILE does that", "")
   | .verdict judged => (plainJudged judged, "")
+  | .checked one => (plainChecked one, "")
 
 def plain (told : Told) : String × String :=
   (visible (lines told).1, visible (lines told).2)

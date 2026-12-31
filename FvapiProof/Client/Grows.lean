@@ -7,7 +7,7 @@ namespace FvapiProof.Client
 open Fvapi.Bundle (Bytes)
 open Fvapi.Client FvapiSpec.Client
 
-variable {first second : Log} {hash : Bytes → String} {args : List String}
+variable {first second : Log} {hash : Bytes → String} {args : List String} {service : Service}
 
 /-! ## What stays true -/
 
@@ -71,8 +71,8 @@ theorem Looks.mono {path : String} (looks : Looks args first path) (inside : fir
 theorem Answers.mono {service : Service} {request : Request} {status : Nat}
     {response : Fvapi.Wire.Response} (answers : Answers first service request status response)
     (inside : first ⊆ second) : Answers second service request status response := by
-  obtain ⟨runs, ends, place, run, ended, body, there, rest⟩ := answers
-  exact ⟨runs, ends, place, run, ended, body, inside there, rest⟩
+  obtain ⟨runs, ends, place, run, ended, there, rest⟩ := answers
+  exact ⟨runs, ends, place, run, ended, inside there, rest⟩
 
 theorem Answered.mono {request : Request} {status : Nat} {response : Fvapi.Wire.Response}
     (answered : Answered first request status response) (inside : first ⊆ second) :
@@ -80,11 +80,15 @@ theorem Answered.mono {request : Request} {status : Nat} {response : Fvapi.Wire.
   obtain ⟨service, set, answers⟩ := answered
   exact ⟨service, Set.mono set inside, Answers.mono answers inside⟩
 
+theorem Came.mono {name : String} {object : Bytes} (came : Came first name object)
+    (inside : first ⊆ second) : Came second name object :=
+  came.imp (inside ·) fun came => ⟨Answered.mono came.1 inside, inside came.2⟩
+
 theorem Brought.mono {archive : Bytes} {bundle : Fvapi.Bundle.Bundle}
     (brought : Brought hash first archive bundle) (inside : first ⊆ second) :
     Brought hash second archive bundle where
   named := brought.named
-  came := brought.came.imp (inside ·) fun came => ⟨Answered.mono came.1 inside, inside came.2⟩
+  came := Came.mono brought.came inside
   whole := brought.whole
   text := brought.text
 
@@ -93,39 +97,59 @@ theorem Folded.mono {said : Options} {archive : Bytes} (folded : Folded args fir
   obtain ⟨folder, text, listed, files, line, manifest, all, same⟩ := folded
   exact ⟨folder, text, listed, files, line, inside manifest, inside all, same⟩
 
+theorem Put.mono {said : Options} {one : Question} (put : one.Put args first said)
+    (inside : first ⊆ second) : one.Put args second said :=
+  { put with input := ⟨inside put.input.1, put.input.2⟩ }
+
+theorem Asked.mono {request : Request} (asked : Asked args first request)
+    (inside : first ⊆ second) : Asked args second request := by
+  cases asked with
+  | check put => exact .check (Put.mono put inside)
+  | lookup line keys some_ => exact .lookup line (Keys.mono keys inside) some_
+  | entry line other ident number => exact .entry line other ident number
+
+theorem Learnt.mono {answer : Fvapi.Json.Value} (learnt : Learnt args first answer)
+    (inside : first ⊆ second) : Learnt args second answer :=
+  let ⟨request, asked, answered⟩ := learnt
+  ⟨request, Asked.mono asked inside, Answered.mono answered inside⟩
+
 theorem Proper.mono {request : Request} (proper : Proper hash args first request)
     (inside : first ⊆ second) : Proper hash args second request := by
   cases proper with
-  | lookup line keys some_ => exact .lookup line (Keys.mono keys inside) some_
-  | entry line other ident number => exact .entry line other ident number
+  | asked asked => exact .asked (Asked.mono asked inside)
   | archive name whose =>
-    exact .archive name (whose.imp id fun ⟨request, answer, answered, same⟩ =>
-      ⟨request, answer, Answered.mono answered inside, same⟩)
+    exact .archive name (whose.imp id fun ⟨answer, learnt, same⟩ =>
+      ⟨answer, Learnt.mono learnt inside, same⟩)
   | piece whole text there each piece =>
-    exact .piece whole text (there.imp (Brought.mono · inside) fun ⟨said, folded⟩ =>
-      ⟨said, Folded.mono folded inside⟩) each piece
+    exact .piece whole text (there.imp (fun ⟨answer, learnt, refers⟩ =>
+      ⟨answer, Learnt.mono learnt inside, refers⟩) fun ⟨said, folded⟩ =>
+        ⟨said, Folded.mono folded inside⟩) each piece
 
 /-- Behind the question for his variables: that one is asked once. -/
-theorem Allowed.mono {question : Ask} (allowed : Allowed hash args first question)
+theorem Allowed.mono {question : Ask} (allowed : Allowed hash args service first question)
     (asked : ∃ variables, ⟨.environment, variables⟩ ∈ first) (inside : first ⊆ second) :
-    Allowed hash args second question := by
+    Allowed hash args service second question := by
   cases question with
   | environment =>
     obtain ⟨variables, there⟩ := asked
     exact absurd there (allowed variables)
   | wait | sums | now => trivial
+  | certify | place | clock => exact allowed
   | text path => exact Looks.mono allowed inside
   | release | start =>
     obtain ⟨variables, there, same⟩ := allowed
     exact ⟨variables, inside there, same⟩
   | send runs =>
-    exact ⟨allowed.1, fun run member =>
-      let ⟨service, request, set, proper, sends⟩ := allowed.2 run member
-      ⟨service, request, Set.mono set inside, Proper.mono proper inside, sends⟩⟩
-  | kept | forget | keep | join | manifest | files | borrow => exact allowed
+    exact ⟨allowed.1, Set.mono allowed.2.1 inside, fun run member =>
+      let ⟨request, proper, sends⟩ := allowed.2.2 run member
+      ⟨request, Proper.mono proper inside, sends⟩⟩
+  | kept | forget | keep | join | source | input | manifest | borrow => exact allowed
+  | files =>
+    exact ⟨allowed.1, let ⟨text, manifest, there, rest⟩ := allowed.2
+      ⟨text, manifest, inside there, rest⟩⟩
   | unpack content folder => exact ⟨allowed.1, allowed.2.1, inside allowed.2.2⟩
   | state file name release => exact ⟨Installed.mono allowed.1 inside, allowed.2⟩
-  | ready | check =>
+  | ready | answering | check =>
     obtain ⟨installed, command, said, others, line, chosen⟩ := allowed
     exact ⟨Installed.mono installed inside, command, said, others, line, Chosen.mono chosen inside⟩
 
@@ -155,14 +179,14 @@ theorem Shown.mono {said : Options} {id : String} {answer : Fvapi.Json.Value}
 /-! ## The whole program -/
 
 /-- Each question of the log is one that what stood before it gives the right to. -/
-def Clean (hash : Bytes → String) (args : List String) (log : Log) : Prop :=
-  ∀ before one after, log = before ++ one :: after → Allowed hash args before one.question
+def Clean (hash : Bytes → String) (args : List String) (service : Service) (log : Log) : Prop :=
+  ∀ before one after, log = before ++ one :: after → Allowed hash args service before one.question
 
-theorem Clean.nil : Clean hash args [] := fun _ _ _ same => by simp at same
+theorem Clean.nil : Clean hash args service [] := fun _ _ _ same => by simp at same
 
-theorem Clean.one {question : Ask} (clean : Clean hash args first)
-    (fine : Allowed hash args first question) (answer : question.Answer) :
-    Clean hash args (first ++ [⟨question, answer⟩]) := by
+theorem Clean.one {question : Ask} (clean : Clean hash args service first)
+    (fine : Allowed hash args service first question) (answer : question.Answer) :
+    Clean hash args service (first ++ [⟨question, answer⟩]) := by
   intro before one after same
   rcases List.append_eq_append_iff.mp same with ⟨part, rfl, rest⟩ | ⟨part, rfl, rest⟩
   · cases part with
@@ -178,9 +202,10 @@ theorem Clean.one {question : Ask} (clean : Clean hash args first)
       cases rest
       exact clean before one part rfl
 
-theorem Clean.grown {base : Log} (clean : Clean hash args first) (sub : base ⊆ first)
+theorem Clean.grown {base : Log} (clean : Clean hash args service first) (sub : base ⊆ first)
     (asked : ∃ variables, ⟨.environment, variables⟩ ∈ base)
-    (grown : Grown (Allowed hash args base) first second) : Clean hash args second := by
+    (grown : Grown (Allowed hash args service base) first second) :
+    Clean hash args service second := by
   obtain ⟨more, rfl, fine⟩ := grown
   intro before one after same
   rcases List.append_eq_append_iff.mp same with ⟨part, rfl, rest⟩ | ⟨part, rfl, rest⟩
@@ -194,58 +219,78 @@ theorem Clean.grown {base : Log} (clean : Clean hash args first) (sub : base ⊆
       cases rest
       exact clean before one part rfl
 
+/-- Questions that whatever stands behind `first` gives the right to. -/
+theorem Clean.steady {P : Ask → Prop} (clean : Clean hash args service first)
+    (fine : ∀ log, first ⊆ log → ∀ question, P question → Allowed hash args service log question)
+    (grown : Grown P first second) :
+    Clean hash args service second := by
+  obtain ⟨more, rfl, asked⟩ := grown
+  intro before one after same
+  rcases List.append_eq_append_iff.mp same with ⟨part, rfl, rest⟩ | ⟨part, rfl, rest⟩
+  · exact fine _ (List.subset_append_left _ _) _ (asked one (by simp [rest]))
+  · cases part with
+    | nil =>
+      cases rest
+      rw [List.append_nil] at fine
+      exact fine _ (fun _ h => h) _ (asked one List.mem_cons_self)
+    | cons other part =>
+      cases rest
+      exact clean before one part rfl
+
 variable {α β : Type} {now : Log}
 
 /-- How a run behind `now` is to end: each question asked by right; a value that is `F` by the whole
 log, or a plain end. -/
-def Ending (hash : Bytes → String) (args : List String) (now : Log) (F : Log → α → Prop) (log : Log)
-    (result : Except Told α) : Prop :=
-  now <+: log ∧ Clean hash args log ∧ match result with
+def Ending (hash : Bytes → String) (args : List String) (service : Service) (now : Log)
+    (F : Log → α → Prop) (log : Log) (result : Except Told α) : Prop :=
+  now <+: log ∧ Clean hash args service log ∧ match result with
     | .ok value => F log value
     | .error told => Plain told
 
 /-- Every run of the flow behind `now` ends so. -/
-def Leads (hash : Bytes → String) (args : List String) (now : Log) (flow : Flow α)
-    (F : Log → α → Prop) : Prop := After flow now (Ending hash args now F)
+def Leads (hash : Bytes → String) (args : List String) (service : Service) (now : Log)
+    (flow : Flow α) (F : Log → α → Prop) : Prop := After flow now (Ending hash args service now F)
 
 theorem Does.leads {flow : Flow α} {F : Log → α → Prop}
-    (does : Does (Allowed hash args now) flow F) (clean : Clean hash args now)
-    (asked : ∃ variables, ⟨.environment, variables⟩ ∈ now) : Leads hash args now flow F :=
+    (does : Does (Allowed hash args service now) flow F) (clean : Clean hash args service now)
+    (asked : ∃ variables, ⟨.environment, variables⟩ ∈ now) : Leads hash args service now flow F :=
   after_mono (does now) fun log result ⟨grown, holds⟩ =>
     ⟨by obtain ⟨more, rfl, -⟩ := grown; exact List.prefix_append ..,
       clean.grown (fun _ h => h) asked grown, holds⟩
 
 variable {F : Log → β → Prop}
 
-theorem leads_pure {value : β} (clean : Clean hash args now) (holds : F now value) :
-    Leads hash args now (pure value) F := after_pure.mpr ⟨List.prefix_rfl, clean, holds⟩
+theorem leads_pure {value : β} (clean : Clean hash args service now) (holds : F now value) :
+    Leads hash args service now (pure value) F := after_pure.mpr ⟨List.prefix_rfl, clean, holds⟩
 
-theorem leads_stop {told : Told} (clean : Clean hash args now) (plain : Plain told) :
-    Leads hash args now (Flow.stop told : Flow β) F :=
+theorem leads_stop {told : Told} (clean : Clean hash args service now) (plain : Plain told) :
+    Leads hash args service now (Flow.stop told : Flow β) F :=
   after_stop.mpr ⟨List.prefix_rfl, clean, plain⟩
 
 theorem leads_bind {flow : Flow α} {next : α → Flow β} {M : Log → α → Prop}
-    (one : Leads hash args now flow M)
-    (rest : ∀ log value, now <+: log → Clean hash args log → M log value →
-      Leads hash args log (next value) F) : Leads hash args now (flow >>= next) F := by
+    (one : Leads hash args service now flow M)
+    (rest : ∀ log value, now <+: log → Clean hash args service log → M log value →
+      Leads hash args service log (next value) F) :
+    Leads hash args service now (flow >>= next) F := by
   refine after_bind.mpr (after_mono one fun log result ⟨more, clean, holds⟩ => ?_)
   cases result with
   | ok value =>
-    exact after_mono (Q' := Ending hash args now F) (rest log value more clean holds)
+    exact after_mono (Q' := Ending hash args service now F) (rest log value more clean holds)
       fun last result held => ⟨more.trans held.1, held.2⟩
   | error told => exact ⟨more, clean, holds⟩
 
 theorem leads_put {question : Ask} {next : question.Answer → Flow β}
-    (fine : Allowed hash args now question) (clean : Clean hash args now)
-    (rest : ∀ answer, Clean hash args (now ++ [⟨question, answer⟩]) →
-      Leads hash args (now ++ [⟨question, answer⟩]) (next answer) F) :
-    Leads hash args now (Flow.put question >>= next) F :=
+    (fine : Allowed hash args service now question) (clean : Clean hash args service now)
+    (rest : ∀ answer, Clean hash args service (now ++ [⟨question, answer⟩]) →
+      Leads hash args service (now ++ [⟨question, answer⟩]) (next answer) F) :
+    Leads hash args service now (Flow.put question >>= next) F :=
   after_step.mpr fun answer => after_mono (rest answer (clean.one fine answer))
     fun _ _ ⟨more, others⟩ => ⟨(List.prefix_append ..).trans more, others⟩
 
-theorem Leads.mono {flow : Flow β} {F' : Log → β → Prop} (leads : Leads hash args now flow F)
+theorem Leads.mono {flow : Flow β} {F' : Log → β → Prop}
+    (leads : Leads hash args service now flow F)
     (weaker : ∀ log value, now <+: log → F log value → F' log value) :
-    Leads hash args now flow F' :=
+    Leads hash args service now flow F' :=
   after_mono leads fun log result ⟨more, clean, holds⟩ => ⟨more, clean, by
     cases result with
     | ok value => exact weaker log value more holds

@@ -1,6 +1,6 @@
-import FvapiProof.Client.Telling
+import FvapiProof.Client.Checked
 
-/-! The three commands, from the command line on (contract U9 D1, E). -/
+/-! The commands, from the command line on (contract U9 D1, E). -/
 namespace FvapiProof.Client
 
 open Fvapi.Bundle (Bytes Bundle)
@@ -8,37 +8,32 @@ open Fvapi.Json (Value)
 open Fvapi.Client FvapiSpec.Client
 
 variable {hash : Bytes → String} {args : List String} {now : Log} {settings : Settings}
-  {said : Options} {variables : Variables} {option : Option String}
-
-/-- The option `--export` is of `verify` alone. -/
-theorem no_export {command : String} {others : List String} (line : Line args command said others)
-    (other : command ≠ "verify") : said.lookup "--export" = none := by
-  cases there : said.lookup "--export" with
-  | none => rfl
-  | some path => exact absurd (export_verifies line there) other
+  {said : Options} {variables : Variables} {option : Option String} {service : Service}
 
 /-! ## A lookup -/
 
 theorem lookup_leads {keys : List (String × String)} {challenge : Option Challenge}
-    (clean : Clean hash args now) (line : Line args "lookup" said [])
-    (known : Known hash now (said.lookup "--profile") settings variables)
+    (clean : Clean hash args service now) (line : Line args "lookup" said [])
+    (known : Known hash service now (said.lookup "--profile") settings variables)
     (started : ⟨.start settings.cache, .ok ()⟩ ∈ now) (asked : Asked said challenge)
     (alone : challenge.isSome → said.lookup "--digest" = none)
     (some_ : challenge = none → keys ≠ [])
     (named : keys = [("--spec", "spec_id"), ("--sha256", "artifact_sha256"),
       ("--digest", "statement_digest")].filterMap fun (option, key) =>
         (said.lookup option).map fun text => (key, text)) :
-    Leads hash args now (lookup hash settings keys challenge) (Good hash args) := by
+    Leads hash args service now (lookup hash settings keys challenge) (Good hash args) := by
   have none_ := no_export line (by decide)
   have online : Online args := ⟨_, _, _, line, none_⟩
   rw [lookup]
   refine leads_bind ((needs_does settings).leads clean ⟨_, known.there⟩)
-    fun log service more clean is => ?_
+    fun log own_ more clean is => ?_
   replace known := known.mono more.subset
   replace started := more.subset started
+  obtain ⟨rfl, set⟩ := known.serves _ is
   refine leads_bind (statingAny_leads clean line known asked) fun log own more clean brings => ?_
   replace known := known.mono more.subset
   replace started := more.subset started
+  replace set := Set.mono set more.subset
   obtain ⟨keyed, full⟩ := keys_known asked alone some_ named brings
   dsimp only
   generalize keys ++ (own.map fun one => ("statement_digest", one.stated.digest)).toList = keys
@@ -49,17 +44,19 @@ theorem lookup_leads {keys : List (String × String)} {challenge : Option Challe
       body := some (Fvapi.Json.print (Command.keyValue keys)) } : Request) =
       Request.lookup keys := by rw [print_canonical]; rfl
   rw [same]
-  refine leads_bind ((ask_does online (known.serves service is) (.lookup line keyed full)).leads
-    clean ⟨_, known.there⟩) fun log heard more clean comes => ?_
+  refine leads_bind ((ask_does online set (.asked (.lookup line keyed full))).leads clean
+    ⟨_, known.there⟩)
+    fun log heard more clean comes => ?_
   replace known := known.mono more.subset
   replace started := more.subset started
+  replace set := Set.mono set more.subset
   replace keyed := Keys.mono keyed more.subset
   replace brings := brings.mono more.subset
   split
   · rename_i hit
     have answers := comes 200 _ rfl
-    refine leads_bind (offered_leads clean ⟨_, known.there⟩ online known.serves (.inl rfl)
-      ⟨service, known.serves service is, answers⟩) fun log out more clean holds_ => ?_
+    refine leads_bind (offered_leads clean ⟨_, known.there⟩ online known.serves
+      (.lookup line keyed full) ⟨_, set, answers⟩) fun log out more clean holds_ => ?_
     split
     · exact leads_pure clean (mismatched_good _)
     · rename_i bundle sha256
@@ -70,9 +67,8 @@ theorem lookup_leads {keys : List (String × String)} {challenge : Option Challe
         (FvapiProof.Bundle.Claims.agrees hash archive bundle hit).1.mp hit_
       have found : Found hash log said hit bundle.manifest.entry
           (objectPath settings.cache (hash archive)) archive bundle := {
-        answered := ⟨keys, Keys.mono keyed more.subset, ⟨service,
-          Set.mono (known.serves service is) more.subset, Answers.mono answers more.subset⟩,
-          holds_has has⟩
+        answered := ⟨keys, Keys.mono keyed more.subset,
+          ⟨_, Set.mono set more.subset, Answers.mono answers more.subset⟩, holds_has has⟩
         brought
         id
         revision
@@ -83,17 +79,18 @@ theorem lookup_leads {keys : List (String × String)} {challenge : Option Challe
       replace brings := brings.mono more.subset
       split
       · refine leads_pure clean ⟨⟨said, archive, bundle, line, found, ?_⟩,
-          fun _ bad => by cases bad⟩
+          fun _ bad => (by cases bad), fun _ _ bad => by cases bad⟩
         rw [show said.lookup "--challenge" = none from brings]
         rfl
       · rename_i own
         have owns : Owns log said own := brings
-        have judges_ :=
-          verifying_leads clean line known owns brought.whole brought.text (.inl brought)
+        have judges_ := verifying_leads clean line known owns brought.whole brought.text (.inl
+          ⟨hit, ⟨_, .lookup line (Keys.mono keyed more.subset) full, _, Set.mono set more.subset,
+            Answers.mono answers more.subset⟩, refers⟩)
         rw [none_] at judges_
         refine leads_bind judges_ fun last judged more clean pass => leads_pure clean
           ⟨⟨said, archive, bundle, line, Found.mono found more.subset, ?_⟩,
-            fun other is causes => ?_⟩
+            fun other is causes => ?_, fun _ _ bad => by cases bad⟩
         · rw [owns.file]
           rfl
         · cases is
@@ -104,25 +101,26 @@ theorem lookup_leads {keys : List (String × String)} {challenge : Option Challe
     split
     · rename_i misses
       obtain ⟨detail, words⟩ := miss_detail rfl answers
-      exact leads_pure clean ⟨⟨said, line, service, keys, miss, detail, known.serves service is,
-        keyed, answers, text_says misses (by decide), words, scrubbed_says words⟩,
-          fun _ bad => by cases bad⟩
-    · exact leads_stop clean (told_plain service _)
-  · exact leads_stop clean (told_plain service _)
+      exact leads_pure clean ⟨⟨said, line, _, keys, miss, detail, set, keyed, answers,
+        text_says misses (by decide), words, scrubbed_says words⟩,
+          fun _ bad => (by cases bad), fun _ _ bad => by cases bad⟩
+    · exact leads_stop clean (told_plain _ _)
+  · exact leads_stop clean (told_plain _ _)
 
 /-! ## A fetch -/
 
-theorem shown_leads {id : String} {revision : Option Nat} (clean : Clean hash args now)
-    (line : Line args "fetch" said [id]) (known : Known hash now option settings variables)
+theorem shown_leads {id : String} {revision : Option Nat} (clean : Clean hash args service now)
+    (line : Line args "fetch" said [id]) (known : Known hash service now option settings variables)
     (other : ¬ Sha256 id) (ident : FvapiSpec.Wire.ScalarDenotes .ident (.str id))
     (number : said.lookup "--revision" = revision.map toString) :
-    Leads hash args now (shown settings id revision) fun log answer =>
+    Leads hash args service now (shown settings id revision) fun log answer =>
       Shown log said id answer := by
   have online : Online args := ⟨_, _, _, line, no_export line (by decide)⟩
   rw [shown]
   refine leads_bind ((needs_does settings).leads clean ⟨_, known.there⟩)
-    fun log service more clean is => ?_
+    fun log own_ more clean is => ?_
   replace known := known.mono more.subset
+  obtain ⟨rfl, set⟩ := known.serves _ is
   dsimp only
   have same : ({
       route := .entry
@@ -135,8 +133,8 @@ theorem shown_leads {id : String} {revision : Option Nat} (clean : Clean hash ar
       simp
       rfl
   rw [same]
-  refine leads_bind ((ask_does online (known.serves service is) (.entry line other ident
-    fun text there => ?_)).leads clean ⟨_, known.there⟩) fun log heard more clean comes => ?_
+  refine leads_bind ((ask_does online set (.asked (.entry line other ident fun text there =>
+    ?_))).leads clean ⟨_, known.there⟩) fun log heard more clean comes => ?_
   · rw [number] at there
     obtain ⟨n, -, rfl⟩ := Option.map_eq_some_iff.mp there
     exact ⟨n, rfl⟩
@@ -144,15 +142,15 @@ theorem shown_leads {id : String} {revision : Option Nat} (clean : Clean hash ar
     · rename_i answer
       split
       · rename_i fine
-        refine leads_pure clean ⟨⟨service, Set.mono (known.serves service is) more.subset,
-          comes 200 _ rfl⟩, fine.1, fun text there => ?_⟩
+        refine leads_pure clean ⟨⟨_, Set.mono set more.subset, comes 200 _ rfl⟩, fine.1,
+          fun text there => ?_⟩
         rw [number] at there
         obtain ⟨n, some_, rfl⟩ := Option.map_eq_some_iff.mp there
         have fine := fine.2
         rw [some_] at fine
         exact ⟨n, rfl, of_decide_eq_true fine⟩
       · exact leads_stop clean trivial
-    · exact leads_stop clean (told_plain service _)
+    · exact leads_stop clean (told_plain _ _)
 
 /-- The archive is what he asked for. -/
 def Belongs (hash : Bytes → String) (log : Log) (said : Options) (what : String) (archive : Bytes)
@@ -162,13 +160,14 @@ def Belongs (hash : Bytes → String) (log : Log) (said : Options) (what : Strin
       (∀ name ∈ FvapiSpec.Bundle.own, answer.get? name = bundle.manifest.entry.get? name) ∧
       FvapiSpec.Bundle.Refers hash archive bundle answer
 
-theorem named_leads {what : String} {revision : Option Nat} (clean : Clean hash args now)
-    (line : Line args "fetch" said [what]) (known : Known hash now option settings variables)
+theorem named_leads {what : String} {revision : Option Nat} (clean : Clean hash args service now)
+    (line : Line args "fetch" said [what])
+    (known : Known hash service now option settings variables)
     (number : said.lookup "--revision" = revision.map toString)
     (kind : Fvapi.Wire.HasShape (.scalar .sha256) (.str what) ∧ revision = none ∨
       ¬ Fvapi.Wire.HasShape (.scalar .sha256) (.str what) ∧
         Fvapi.Wire.HasShape (.scalar .ident) (.str what)) :
-    Leads hash args now (Fvapi.Client.named hash settings what revision) fun log out =>
+    Leads hash args service now (Fvapi.Client.named hash settings what revision) fun log out =>
       ∀ bundle name, out = .ok (bundle, name) → ∃ archive, hash archive = name ∧
         Brought hash log archive bundle ∧ Belongs hash log said what archive bundle := by
   have online : Online args := ⟨_, _, _, line, no_export line (by decide)⟩
@@ -185,7 +184,11 @@ theorem named_leads {what : String} {revision : Option Nat} (clean : Clean hash 
     refine leads_bind (shown_leads clean line known other ident number)
       fun log answer more clean shown_ => ?_
     replace known := known.mono more.subset
-    refine (offered_leads clean ⟨_, known.there⟩ online known.serves (.inr rfl) shown_.1).mono
+    refine (offered_leads clean ⟨_, known.there⟩ online known.serves
+      (.entry line other ident fun text there => by
+        rw [number] at there
+        obtain ⟨n, -, rfl⟩ := Option.map_eq_some_iff.mp there
+        exact ⟨n, rfl⟩) shown_.1).mono
       fun log out more holds_ bundle name same => ?_
     obtain ⟨archive, digest, brought, agrees⟩ := holds_ bundle name same
     obtain ⟨own, refers⟩ := (FvapiProof.Bundle.Claims.agrees hash archive bundle answer).2.mp agrees
@@ -216,14 +219,16 @@ theorem told_refers (bundle : Bundle) (archive : Bytes) :
   · rw [bundleValue, FvapiProof.Bundle.get_object, FvapiProof.Bundle.unpacked_same]
     rfl
 
-theorem fetch_leads {what folder : String} {revision : Option Nat} (clean : Clean hash args now)
-    (line : Line args "fetch" said [what]) (known : Known hash now option settings variables)
+theorem fetch_leads {what folder : String} {revision : Option Nat}
+    (clean : Clean hash args service now)
+    (line : Line args "fetch" said [what])
+    (known : Known hash service now option settings variables)
     (started : ⟨.start settings.cache, .ok ()⟩ ∈ now) (there : said.lookup "-o" = some folder)
     (number : said.lookup "--revision" = revision.map toString)
     (kind : Fvapi.Wire.HasShape (.scalar .sha256) (.str what) ∧ revision = none ∨
       ¬ Fvapi.Wire.HasShape (.scalar .sha256) (.str what) ∧
         Fvapi.Wire.HasShape (.scalar .ident) (.str what)) :
-    Leads hash args now (fetch hash settings what revision folder) (Good hash args) := by
+    Leads hash args service now (fetch hash settings what revision folder) (Good hash args) := by
   rw [fetch]
   refine leads_put (.inl ⟨"fetch", said, [what], line, .inr there⟩) clean fun answer clean => ?_
   have first : now ⊆ now ++ [⟨.text folder, answer⟩] := List.subset_append_left _ _
@@ -252,14 +257,14 @@ theorem fetch_leads {what folder : String} {revision : Option Nat} (clean : Clea
           named := there
           new := inside (more.subset new)
           unpacked := last_mem }, rfl, path_lies (inside (more.subset started)) brought.named,
-            told_refers bundle archive⟩, fun _ bad => by cases bad⟩
+            told_refers bundle archive⟩, fun _ bad => (by cases bad), fun _ _ bad => by cases bad⟩
   · exact leads_stop clean trivial
 
 /-! ## A folder of his -/
 
-theorem packed_leads {folder : String} (clean : Clean hash args now)
+theorem packed_leads {folder : String} (clean : Clean hash args service now)
     (line : Line args "verify" said [folder]) :
-    Leads hash args now (packed hash folder) fun log out =>
+    Leads hash args service now (packed hash folder) fun log out =>
       ∀ bundle name, out = .ok (bundle, name) → ∃ archive, hash archive = name ∧
         Folded args log said archive ∧ FvapiSpec.Bundle.Whole hash bundle ∧
         archive.data.toList = FvapiSpec.Bundle.archive (FvapiSpec.Bundle.content bundle) := by
@@ -275,23 +280,22 @@ theorem packed_leads {folder : String} (clean : Clean hash args now)
     · rename_i manifest read_
       split
       · rename_i fine
-        refine leads_put ⟨⟨said, line⟩, fun file inside => ?_⟩ clean fun answer clean => ?_
-        · exact ((FvapiProof.Bundle.ruled_iff _).mp fine).paths ⟨file.path, .empty⟩
-            (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun one : Fvapi.Bundle.Listed =>
-              (⟨one.path, .empty⟩ : Fvapi.Bundle.File)) inside))
-        · split
+        obtain ⟨shaped, same⟩ := (FvapiProof.Bundle.Claims.manifests bytes manifest).mp read_
+        refine leads_put ⟨⟨said, line⟩, bytes, manifest, given, shaped, same, rfl,
+          (FvapiProof.Bundle.ruled_iff _).mp fine⟩ clean fun answer clean => ?_
+        split
+        · exact leads_pure clean fun _ _ bad => by cases bad
+        · rename_i files
+          dsimp only
+          split
           · exact leads_pure clean fun _ _ bad => by cases bad
-          · rename_i files
-            dsimp only
-            split
-            · exact leads_pure clean fun _ _ bad => by cases bad
-            · rename_i bundle whole
-              refine leads_pure clean fun other name same => ?_
-              cases same
-              obtain ⟨whole, text⟩ := (FvapiProof.Bundle.Claims.bundles hash _ bundle).mp whole
-              exact ⟨_, rfl, ⟨folder, bytes, manifest.files, files, line,
-                List.mem_append_left _ given, last_mem, FvapiProof.Bundle.write_words _⟩, whole,
-                  text⟩
+          · rename_i bundle whole
+            refine leads_pure clean fun other name same => ?_
+            cases same
+            obtain ⟨whole, text⟩ := (FvapiProof.Bundle.Claims.bundles hash _ bundle).mp whole
+            exact ⟨_, rfl, ⟨folder, bytes, manifest.files, files, line,
+              List.mem_append_left _ given, last_mem, FvapiProof.Bundle.write_words _⟩, whole,
+                text⟩
       · exact leads_pure clean fun _ _ bad => by cases bad
     · split
       · dsimp only
@@ -300,11 +304,11 @@ theorem packed_leads {folder : String} (clean : Clean hash args now)
         · exact leads_pure clean fun _ _ bad => by cases bad
       · exact leads_pure clean fun _ _ bad => by cases bad
 
-theorem verify_leads {folder : String} {challenge : Challenge} (clean : Clean hash args now)
+theorem verify_leads {folder : String} {challenge : Challenge} (clean : Clean hash args service now)
     (line : Line args "verify" said [folder])
-    (known : Known hash now (said.lookup "--profile") settings variables)
+    (known : Known hash service now (said.lookup "--profile") settings variables)
     (asked : Asked said (some challenge)) :
-    Leads hash args now (verify hash settings folder challenge (said.lookup "--export"))
+    Leads hash args service now (verify hash settings folder challenge (said.lookup "--export"))
       (Good hash args) := by
   rw [verify]
   refine leads_bind (packed_leads clean line) fun log out more clean holds_ => ?_
@@ -318,17 +322,33 @@ theorem verify_leads {folder : String} {challenge : Challenge} (clean : Clean ha
     replace known := known.mono more.subset
     replace folded := Folded.mono folded more.subset
     refine leads_bind (verifying_leads clean line known owns whole text (.inr ⟨said, folded⟩))
-      fun last judged more clean pass => leads_pure clean ⟨trivial, fun other is causes => ?_⟩
+      fun last judged more clean pass => leads_pure clean ⟨trivial, fun other is causes => ?_,
+        fun _ _ bad => by cases bad⟩
     cases is
     obtain ⟨case, rfl, rfl, stands, report⟩ := pass causes
     exact ⟨said, case, Folded.mono folded more.subset, stands, report⟩
 
 /-! ## One run -/
 
-theorem program_leads : Leads hash args [] (program hash args) (Good hash args) := by
+/-- The service of a run that has none. -/
+def nobody : Service := ⟨⟨"", false⟩, "", none⟩
+
+/-- How a whole run ends: one service, every question by right, + what it tells. -/
+def Finished (hash : Bytes → String) (args : List String) (log : Log) :
+    Except Told Told → Prop
+  | .ok told => (∃ service, Clean hash args service log) ∧ Good hash args log told
+  | .error told => (∃ service, Clean hash args service log) ∧ Plain told
+
+theorem Leads.finished {flow : Flow Told}
+    (leads : Leads hash args service now flow (Good hash args)) :
+    After flow now (Finished hash args) :=
+  after_mono leads fun log result ⟨_, clean, holds⟩ => by
+    cases result <;> exact ⟨⟨service, clean⟩, holds⟩
+
+theorem program_leads : After (program hash args) [] (Finished hash args) := by
   rw [program]
   split
-  · exact leads_stop .nil trivial
+  · exact Leads.finished (service := nobody) (leads_stop .nil trivial)
   · rename_i command profile read_
     have means := read_means read_
     have named : ∀ path, profile = some path → ∀ log, Looks args log path := by
@@ -344,9 +364,24 @@ theorem program_leads : Leads hash args [] (program hash args) (Good hash args) 
       | verify folder challenge whole =>
         obtain ⟨said, line, profile_, -⟩ := means
         exact .inl ⟨_, said, _, line, .inl (profile_ ▸ same)⟩
-    refine leads_bind (read_leads profile named .nil fun _ bad => by cases bad)
-      fun log settings _ clean known => ?_
-    obtain ⟨variables, known⟩ := known
+      | check one =>
+        obtain ⟨said, line, profile_, -⟩ := means
+        exact .inl ⟨_, said, _, line, .inl (profile_ ▸ same)⟩
+    have first := fun service : Service =>
+      read_leads (hash := hash) (service := service) profile named .nil fun _ bad => by cases bad
+    refine after_bind.mpr fun log result run => ?_
+    cases result with
+    | error told =>
+      obtain ⟨-, clean, plain⟩ := first nobody log _ run
+      exact ⟨⟨nobody, clean⟩, plain⟩
+    | ok settings =>
+    obtain ⟨service, own⟩ : ∃ service, ∀ own, settings.service = .ok own → own = service := by
+      cases settings.service with
+      | error => exact ⟨nobody, fun _ bad => by cases bad⟩
+      | ok service => exact ⟨service, fun _ same => by cases same; rfl⟩
+    obtain ⟨-, clean, known⟩ := first service log _ run
+    obtain ⟨variables, known⟩ := known own
+    refine Leads.finished (service := service) ?_
     refine leads_put ⟨variables, known.there, known.cache⟩ clean fun answer clean => ?_
     replace known := known.mono (List.subset_append_left _ [⟨.start settings.cache, answer⟩])
     split
@@ -363,5 +398,8 @@ theorem program_leads : Leads hash args [] (program hash args) (Good hash args) 
       | verify folder challenge whole =>
         obtain ⟨said, line, rfl, asked, rfl⟩ := means
         exact verify_leads clean line known asked
+      | check one =>
+        obtain ⟨said, line, rfl, spec, revision, id, spec_, verified, permits, certified⟩ := means
+        exact check_leads clean line known started spec revision id spec_ verified permits certified
 
 end FvapiProof.Client

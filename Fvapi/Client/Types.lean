@@ -1,6 +1,7 @@
 import Fvapi.Bundle.Types
 import Fvapi.DigestAnswer
 import Fvapi.Verify.Recheck
+import FvapiKit
 
 /-! The client (contract `docs/contracts/U9-client.md`). One run of a command = a `Flow`: questions
 to the world, with every rule that needs no world between them. `Fvapi/Client/Hands.lean` asks them
@@ -38,6 +39,16 @@ structure Wanted where
   targets : List String
   paths : List String
   deriving DecidableEq, Repr
+
+/-- What the helper is to state of a checker (contract U10 C1): its name, the bytes, what it is said
+to answer on them; the axioms that the proof may rest on, the comparator's fixed targets. -/
+structure Answering where
+  checker : String
+  input : Bytes
+  verdict : FvapiKit.Verdict
+  output : Value
+  permitted : List String
+  targets : List String
 
 /-- Why no challenge could be made (D3). -/
 inductive Unmade where
@@ -128,6 +139,8 @@ inductive Ask where
   /-- The variables that A1 names, as far as they are set to something. -/
   | environment
   | text (path : String)
+  /-- A file whose bytes a checker is to judge, up to the first one too many. -/
+  | input (path : String)
   /-- The Lean installation: the one asked for; else the one this program was built with, else
   PATH's. -/
   | release (asked : Option String)
@@ -143,12 +156,25 @@ inductive Ask where
   | forget (sha256 : String)
   /-- These objects of the cache, one behind the other, are the run's export now: its sum. -/
   | join (pieces : List String)
+  /-- These objects are the export of the run's checker now, beside the run's export: its sum. -/
+  | source (pieces : List String)
   /-- A copy of the caller's file is the run's export now: its SHA-256 + size. -/
   | borrow (path : String)
   /-- At most four at a time. -/
   | send (runs : List Sent)
   | wait (seconds : Nat)
   | ready (wanted : Wanted) (profile : Profile) (release : String)
+  /-- The same for a checker's answer: the checker as `source` defines it, the run's export = the
+  certificate (contract U10 C). -/
+  | answering (wanted : Answering) (profile : Profile) (release : String)
+  /-- What a service asks for its own certificates alone (contract U10 C, D). The maker makes one
+  too: the run's export, out of the checker as the file `source` defines it; with its sum. -/
+  | certify (wanted : Answering) (source : String) (profile : Profile) (release : String)
+  /-- The run's export has its place among the certificates of this state, by this name: the sum of
+  what was laid there. -/
+  | place (state sha256 : String)
+  /-- The machine's own clock, in milliseconds. -/
+  | clock
   | sums
   | check (order : Order)
   | unpack (content : Content) (folder : String)
@@ -157,20 +183,22 @@ inductive Ask where
 
 abbrev Ask.Answer : Ask → Type
   | .environment => List (String × String)
-  | .text _ | .manifest _ => Text
+  | .text _ | .input _ | .manifest _ => Text
   | .release _ => Except String String
   | .start _ | .unpack .. => Except String Unit
   | .keep .. | .forget _ | .wait _ => Unit
-  | .join _ => Sum
+  | .join _ | .source _ => Sum
   | .borrow _ => Except String (String × Nat)
   | .files .. => Except String Content
   | .state .. => Except (Unstated × String) Stated
   | .kept _ => Option Bytes
   | .send _ => List Ended
-  | .ready .. => Ready
+  | .ready .. | .answering .. => Ready
+  | .certify .. => Ready × Sum
+  | .place .. => Except String Sum
   | .sums => Sums
   | .check _ => Checks
-  | .now => Nat
+  | .clock | .now => Nat
 
 /-! ### What a run tells (F) -/
 
@@ -206,9 +234,24 @@ structure Judged where
 /-- D9: a pass = no cause was found. -/
 def Judged.passed (judged : Judged) : Bool := judged.causes.isEmpty
 
-/-- An entry's members that every answer repeats from its manifest. -/
-structure Entry where
-  value : Value
+/-- The re-check of a checker's answer (contract U10 G3): the judgement on its certificate; the
+checker's name + the SHA-256 of the export that defines it; the caller's bytes by their SHA-256,
+the verdict, the output's canonical text by its SHA-256. -/
+structure Rechecked where
+  judged : Judged
+  checker : Option (String × String) := none
+  input : String
+  verdict : String
+  output : String
+
+/-- What a check tells: the service's answer; why it is none that the caller can go by (`causes`:
+another input, no certificate); where the archive lies, if it was taken; the re-check, where he
+asked for one. -/
+structure Checked where
+  answer : Value
+  causes : List String := []
+  path : Option String := none
+  recheck : Option Rechecked := none
 
 inductive Told where
   | usage (why : String)
@@ -224,6 +267,7 @@ inductive Told where
   | found (answer entry : Value) (path : String) (judged : Option Judged)
   | fetched (entry : Value) (bundle : Value) (path folder : String)
   | verdict (judged : Judged)
+  | checked (one : Checked)
 
 /-! ### Flows -/
 

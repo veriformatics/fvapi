@@ -1,9 +1,9 @@
-import FvapiProof.Lookup.Command
-import FvapiProof.Lookup.Record
-import FvapiProof.Lookup.Sizes
+import FvapiProof.Serve.Context
 import FvapiProof.Serve.Run
+import FvapiSpec.Check.Answer
 
-/-! A lookup that the service asks for is always one that the claims of domain Lookup speak of. -/
+/-! A lookup that the service asks for is always one that the claims of domain Lookup speak of, a
+check one that those of domain Check do. -/
 namespace FvapiProof.Serve
 
 open Fvapi.Json Fvapi.Serve
@@ -99,149 +99,50 @@ theorem keys_proper {query body : ByteArray} {wire : Fvapi.Wire.Request} {keys :
       rw [textOf?, there] at none_
       cases none_
 
-/-! ## Who asks, when, with what -/
+/-! ## What is asked for -/
 
-private theorem token_of {n : Nat} {text : String} (hex : Fvapi.Serve.Hex n text)
-    (some' : 0 < n) (small : 4 * n ≤ 128) :
-    FvapiSpec.Store.ScalarDenotes .token (.str text) := by
-  refine ⟨⟨Nat.pos_of_ne_zero fun none => ?_, Nat.le_trans (hex_size hex) small⟩, ?_⟩
-  · rw [String.utf8ByteSize_eq_zero_iff.mp none] at hex
-    have := hex.1
-    simp at this
+theorem parts_short {target path query : Bytes} (parts : Splits target path query) :
+    path.length ≤ target.length ∧ query.toByteArray.size ≤ target.length := by
+  rw [List.size_toByteArray]
+  rcases parts.2 with is | ⟨is, rfl⟩
+  · rw [is]
+    simp only [List.length_append, List.length_cons]
     omega
-  · refine List.all_eq_true.mpr fun c inside => ?_
-    have own := List.all_eq_true.mp hex.2 c inside
-    simp only [hexDigit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at own
-    have wide : 'f' ≤ 'z' := by decide
-    have own : ('a' ≤ c ∧ c ≤ 'z') ∨ ('0' ≤ c ∧ c ≤ '9') := by
-      rcases own with own | own
-      · exact .inr own
-      · exact .inl ⟨own.1, Char.le_trans own.2 wide⟩
-    simp only [FvapiSpec.Store.unreserved, FvapiSpec.Store.lowerDigit, Bool.or_eq_true,
-      Bool.and_eq_true, decide_eq_true_eq]
-    simp [own]
+  · rw [is]
+    exact ⟨Nat.le_refl _, Nat.zero_le _⟩
+
+theorem among_short {segment : Bytes} : ∀ {segments : List Bytes}, segment ∈ segments →
+    segment.length ≤ (segments.flatMap (47 :: ·)).length
+  | first :: rest, inside => by
+    simp only [List.flatMap_cons, List.length_append, List.length_cons]
+    rcases List.mem_cons.mp inside with rfl | inside
+    · omega
+    · have := among_short inside
+      omega
+
+theorem finds_short {head : Head} {path : Bytes} {route : Route} {captures : List Bytes}
+    (finds : Finds head path (some (route, captures))) :
+    ∀ segment ∈ captures, segment.length ≤ path.length := by
+  have among {pattern : List (Option String)} {segments captures : List Bytes}
+      (fits : FvapiSpec.Serve.Fits pattern segments captures) :
+      ∀ segment ∈ captures, segment ∈ segments := by
+    induction fits with
+    | done => exact fun _ inside => inside
+    | word _ ih => exact fun segment inside => List.mem_cons_of_mem _ (ih segment inside)
+    | capture _ _ ih =>
+      intro segment inside
+      rcases List.mem_cons.mp inside with rfl | inside
+      · exact List.mem_cons_self ..
+      · exact List.mem_cons_of_mem _ (ih segment inside)
+  cases finds with
+  | found _ fits _ =>
+    obtain ⟨-, segments, fits, -, rfl⟩ := fits
+    exact fun segment inside => among_short (among fits segment inside)
 
 section
 
 variable {hash : Fvapi.Store.Hash} (shape : FvapiSpec.Store.Formats.HashShape hash)
 include shape
-
-private theorem blob_good {bytes : ByteArray} (small : bytes.size ≤ maxNumber) :
-    Denotes FvapiSpec.Store.blobSchema (Fvapi.Store.blobValue ⟨hash bytes, bytes.size⟩) :=
-  Lookup.Record.blob_denotes (reference := ⟨⟨(hash bytes).hex⟩, bytes.size⟩)
-    ⟨shape bytes small, small⟩
-
-private theorem blob_fits {d : Nat} {bytes : ByteArray} (small : bytes.size ≤ maxNumber) :
-    Fits (d + 1) (Fvapi.Store.blobValue ⟨hash bytes, bytes.size⟩) := by
-  refine object_fits ["sha256", "bytes"] rfl (by decide) (by decide) fun given inside => ?_
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
-  rcases inside with rfl | rfl
-  · exact fits_str (Nat.le_trans (Nat.le_of_eq (shape bytes small).1) (by decide))
-  · exact fits_int small
-
-private theorem blob_size {bytes : ByteArray} (small : bytes.size ≤ maxNumber) :
-    printSize (Fvapi.Store.blobValue ⟨hash bytes, bytes.size⟩) ≤ 144 := by
-  have whole := Lookup.Sizes.object_size
-    (given := [("sha256", .str (hash bytes).hex), ("bytes", .int bytes.size)])
-    ["sha256", "bytes"] rfl (by decide)
-  have one := Lookup.Sizes.hex_size (shape bytes small)
-  have two := Lookup.Sizes.number_size small
-  simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil] at whole
-  exact Nat.le_trans whole (by omega)
-
-/-- The record of what came: its digest + its size are a reference's. -/
-private theorem content_good {founder : Founder} (fine : founder.Fine) {query body : ByteArray}
-    (small : query.size ≤ maxNumber) (short : body.size ≤ maxNumber) :
-    let blob (bytes : ByteArray) := Fvapi.Store.blobValue ⟨hash bytes, bytes.size⟩
-    let content := Fvapi.Store.encodeRecord .requestContent (.object [
-      ("caller_id", .str founder.caller), ("route", .str "lookup"), ("body_mode", .str "json"),
-      ("captures", blob noCaptures), ("query", blob query), ("body", blob body)])
-    1 ≤ content.size ∧ content.size ≤ maxNumber := by
-  intro blob content
-  have caller := Lookup.Sizes.token_size (token_of fine.1 (by decide) (by decide))
-  have captures := blob_size shape (bytes := noCaptures) (by decide)
-  have query_ := blob_size shape small
-  have body_ := blob_size shape short
-  have route : printSize (.str "lookup") = 8 := by rw [Json.Size.printSize_canonical]; decide
-  have mode : printSize (.str "json") = 6 := by rw [Json.Size.printSize_canonical]; decide
-  have inner := Lookup.Sizes.object_size (given := [
-      ("caller_id", .str founder.caller), ("route", .str "lookup"), ("body_mode", .str "json"),
-      ("captures", blob noCaptures), ("query", blob query), ("body", blob body)])
-    ["caller_id", "route", "body_mode", "captures", "query", "body"] rfl (by decide)
-  have format : printSize (.str "fvapi.store.v1") = 16 := by
-    rw [Json.Size.printSize_canonical]; decide
-  have kind : printSize (.str (Fvapi.Store.kindName .requestContent)) ≤ 40 := by
-    rw [Json.Size.printSize_canonical]; decide
-  have one : printSize (.int 1) = 1 := by rw [Json.Size.printSize_canonical]; decide
-  have none_ : printSize (.arr []) = 2 := by rw [Json.Size.printSize_canonical]; decide
-  have outer := Lookup.Sizes.object_size (given := [("format", .str "fvapi.store.v1"),
-      ("kind", .str (Fvapi.Store.kindName .requestContent)), ("version", .int 1),
-      ("requires", .arr []), ("payload", .object [
-        ("caller_id", .str founder.caller), ("route", .str "lookup"),
-        ("body_mode", .str "json"), ("captures", blob noCaptures), ("query", blob query),
-        ("body", blob body)])])
-    ["format", "kind", "version", "requires", "payload"] rfl (by decide)
-  have same : content.size = printSize (Fvapi.Store.makeEnvelope .requestContent (.object [
-      ("caller_id", .str founder.caller), ("route", .str "lookup"), ("body_mode", .str "json"),
-      ("captures", blob noCaptures), ("query", blob query), ("body", blob body)])) :=
-    (Json.Size.printSize_eq _).symm
-  simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil] at inner outer
-  have limit : maxNumber = 9007199254740991 := rfl
-  constructor
-  · rw [same, Fvapi.Store.makeEnvelope, Json.Size.printSize_object]
-    omega
-  · rw [same]
-    refine Nat.le_trans outer ?_
-    simp only [blob] at inner ⊢
-    omega
-
-/-- Who asks, when it came, what came: as every command of the store wants it. -/
-theorem context_proper {founder : Founder} (fine : founder.Fine) {query body : ByteArray}
-    (small : query.size ≤ maxNumber) (short : body.size ≤ maxNumber) {now : Nat}
-    (time : now ≤ maxNumber) (keys : Value) (limit : Nat) :
-    let ask := askOf hash founder query body keys limit now
-    Denotes FvapiSpec.StoreServe.contextSchema ask.context ∧
-      FvapiSpec.Json.Valid ask.context := by
-  intro ask
-  have caller := token_of fine.1 (by decide) (by decide)
-  have id := token_of fine.2.2.1 (by decide) (by decide)
-  obtain ⟨some', fits_⟩ := content_good shape fine small short
-  have scope_ : scope.size ≤ maxNumber := by decide
-  have policy_ : policy.size ≤ maxNumber := by decide
-  constructor
-  · let names := ["actor", "received_ms", "content"]
-    let own := ["caller_id", "principal", "credential_id", "scope", "policy"]
-    exact object_denotes names names rfl rfl (by decide) (by decide) <|
-      with_field ((Lookup.at_name _ _).trans rfl)
-        (object_denotes own own rfl rfl (by decide) (by decide) <|
-          with_field ((Lookup.at_name _ _).trans rfl) caller <|
-          with_field ((Lookup.at_name _ _).trans rfl) caller <|
-          with_field ((Lookup.at_name _ _).trans rfl) id <|
-          with_field ((Lookup.at_name _ _).trans rfl) (blob_good shape scope_) <|
-          with_field ((Lookup.at_name _ _).trans rfl) (blob_good shape policy_) trivial) <|
-      with_field ((Lookup.at_name _ _).trans rfl) (Lookup.Record.number_denotes time) <|
-      with_field ((Lookup.at_name _ _).trans rfl)
-        (Lookup.Record.ref_denotes (kind := .requestContent)
-          (reference := ⟨.requestContent, ⟨(hash _).hex⟩, _⟩) rfl
-          ⟨shape _ fits_, some', fits_⟩) trivial
-  · refine fits_valid.mp (object_fits ["actor", "received_ms", "content"] rfl (by decide)
-      (by decide) fun given inside => ?_)
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
-    rcases inside with rfl | rfl | rfl
-    · refine object_fits ["caller_id", "principal", "credential_id", "scope", "policy"] rfl
-        (by decide) (by decide) fun given inside => ?_
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
-      rcases inside with rfl | rfl | rfl | rfl | rfl
-      · exact fits_str (Nat.le_trans caller.1.2 (by decide))
-      · exact fits_str (Nat.le_trans caller.1.2 (by decide))
-      · exact fits_str (Nat.le_trans id.1.2 (by decide))
-      · exact blob_fits shape scope_
-      · exact blob_fits shape policy_
-    · exact fits_int time
-    · exact Lookup.Record.ref_fits (reference := ⟨.requestContent, ⟨(hash _).hex⟩, _⟩)
-        ⟨shape _ fits_, some', fits_⟩
 
 /-- A lookup that is asked for a request which some judge let in, with the body that its head spoke
 of. -/
@@ -258,7 +159,8 @@ theorem asks_proper {house : String × String} {script : Script} {head : Head} {
   | @admitted path query founder calls route captures parts enters finds first room =>
     cases means with
     | @lookup founder' keys limit _ is own body_ limit_ low high brings =>
-      rw [brings_one brings]
+      have record := brings.record
+      rw [brings_one brings] at record ⊢
       subst is
       cases own
       cases enters with
@@ -266,17 +168,60 @@ theorem asks_proper {house : String × String} {script : Script} {head : Head} {
         have length_ : length ≤ 1048576 := by
           cases first with
           | fine _ less => exact less
-        have query_ : query.toByteArray.size ≤ maxNumber := by
-          rw [List.size_toByteArray]
-          have whole := parts.2
-          rcases whole with is | ⟨_, rfl⟩
-          · rw [is] at target
-            simp only [List.length_append, List.length_cons] at target
-            omega
-          · exact Nat.zero_le _
         obtain ⟨valid, some'⟩ := keys_proper told body_
-        exact ⟨valid, some', ⟨low, high⟩, context_proper shape granted.fine query_
-          (by rw [size]; exact Nat.le_trans length_ (by decide)) time keys limit⟩
+        exact ⟨valid, some', ⟨low, high⟩, records_proper shape granted.fine named_lookup named_json
+          (by decide) (Nat.le_trans (parts_short parts).2 target)
+          (by rw [size]; exact Nat.le_trans length_ (by decide)) time record⟩
+
+omit shape in
+/-- So with a check. -/
+theorem checks_proper {house : String × String} {script : Script} {head : Head} {length : Nat}
+    {request : Admitted} {calls : List Call} {body : ByteArray} {wire : Fvapi.Wire.Request}
+    {now : Nat} {ask : Fvapi.Check.Ask}
+    (judges : Judges hash house script head length (.admitted request) calls)
+    (target : head.target.length ≤ Fvapi.Http.headLimit) (size : body.size = length)
+    (time : now ≤ maxNumber)
+    (told : FvapiSpec.Wire.RequestOutcome request.route request.query body (.ok wire))
+    (means : Means hash request body wire now (.ask (.check ask))) :
+    FvapiSpec.Check.Proper hash ask := by
+  cases judges with
+  | @admitted path query founder calls route captures parts enters finds first room =>
+    cases means with
+    | @check founder' segment _ is own captured checks =>
+      cases is
+      cases own
+      cases captured
+      cases enters with
+      | founder _ granted =>
+        have short : body.size ≤ 65536 := by
+          cases first with
+          | fine _ less => exact size ▸ less
+        obtain ⟨path_, query_⟩ := parts_short parts
+        have segment_ := finds_short finds segment (List.mem_singleton_self _)
+        obtain ⟨⟨spec, spec_, ident⟩, revision, revision_, low, high⟩ := check_query told
+        obtain ⟨id, own, number, input, name, captures, letters, text, record⟩ := checks
+        cases spec_.symm.trans own
+        cases revision_.symm.trans number
+        cases input
+        have few : captures.size ≤ maxNumber := by
+          have whole := congrArg List.length text
+          rw [← FvapiProof.Bytes.size_toList, ← Json.Size.printSize_canonical] at whole
+          have most : printSize (FvapiSpec.Store.jsonObject _) ≤ _ :=
+            Lookup.Sizes.object_size (given := [("format", .str "fvapi.captures.v1"),
+              ("id", .str name)]) ["format", "id"] rfl (by decide)
+          have format : printSize (.str "fvapi.captures.v1") = 19 := by
+            rw [Json.Size.printSize_canonical]; decide
+          have name_ := text_size name
+          have letters := congrArg List.length letters
+          rw [List.length_map, List.length_map] at letters
+          simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil,
+            List.sum_cons, List.sum_nil] at most
+          have limit : maxNumber = 9007199254740991 := rfl
+          have head_ : Fvapi.Http.headLimit = 16384 := rfl
+          omega
+        exact ⟨fun one inside => ((id one).mp inside).2, ident, ⟨low, high⟩, short, _,
+          captures, _, now, granted.fine, time, few,
+          Nat.le_trans query_ (Nat.le_trans target (by decide)), record⟩
 
 end
 

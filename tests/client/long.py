@@ -76,17 +76,6 @@ class Long:
         return done.returncode, json.loads(done.stdout)
 
 
-def tight(work: Path, memory: int) -> Path:
-    """The shipped profile but for its programs' address space."""
-    profile = json.loads((ROOT / "verify/profile.json").read_text())
-    profile["caps"]["memory_bytes"] = memory
-    del profile["id"]
-    profile["id"] = "sha256:" + real.bundles.sha256(real.bundles.canonical(profile))
-    file = work / "tight.json"
-    file.write_text(json.dumps(profile))
-    return file
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("program", type=Path)
@@ -101,7 +90,7 @@ def main() -> int:
     failed = 0
     with tempfile.TemporaryDirectory(prefix="client-long-") as name:
         long = Long(Path(name), said)
-        more = ["--profile", str(tight(Path(name), said.memory))] if said.memory else []
+        more = ["--profile", str(real.limited(Path(name) / "tight.json", memory_bytes=said.memory))] if said.memory else []
         for run in range(said.runs):
             for jobs in said.jobs:
                 label = f"{long.label} jobs={jobs} run={run + 1}" + (f" memory={said.memory}" if said.memory else "")

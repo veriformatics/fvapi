@@ -19,20 +19,6 @@ theorem inName_apart {c : Char} (inside : inName c = true) :
 theorem lower_apart {c : Char} (lower : c.isLower = true) : c ≠ '#' ∧ c ≠ '-' := by
   refine ⟨?_, ?_⟩ <;> rintro rfl <;> revert lower <;> decide
 
-/-- What stands in a line: a space up to a tilde. -/
-def Printed (c : Char) : Prop := 32 ≤ c.toNat ∧ c.toNat < 127
-
-theorem inName_printed {c : Char} (inside : inName c = true) : Printed c := by
-  simp only [inName, Char.isLower, Char.isDigit, Bool.or_eq_true, Bool.and_eq_true,
-    decide_eq_true_eq, beq_iff_eq] at inside
-  rcases inside with ((⟨least, most⟩ | ⟨least, most⟩) | rfl) | rfl
-  · exact ⟨Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp least),
-      Nat.lt_of_le_of_lt (UInt32.le_iff_toNat_le.mp most) (by decide)⟩
-  · exact ⟨Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp least),
-      Nat.lt_of_le_of_lt (UInt32.le_iff_toNat_le.mp most) (by decide)⟩
-  · exact ⟨by decide, by decide⟩
-  · exact ⟨by decide, by decide⟩
-
 theorem named_all {name : List Char} (fine : named name = true) : ∀ c ∈ name, inName c = true := by
   cases name with
   | nil => cases fine
@@ -155,38 +141,33 @@ theorem shape_line {one : Curl.Option'} (name : named one.1.toList = true)
     · exact (fine _ h).2.2 rfl
     · exact absurd h (by decide)
 
-theorem shape_printed {one : Curl.Option'} (name : named one.1.toList = true)
-    (plain : one.2.all Curl.plain = true) : ∀ c ∈ shape one, Printed c := by
-  obtain ⟨text, value⟩ := one
-  have inside : ∀ c ∈ text.toList, Printed c := fun c h => inName_printed (named_all name c h)
-  cases value with
-  | none => exact inside
-  | some value =>
-    have fine : ∀ c ∈ value.toList, Printed c := fun c h => by
-      have := List.all_eq_true.mp (show Curl.plain value = true by simpa using plain) c h
-      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at this
-      exact this.1.1
-    intro c h
-    simp only [shape, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with h | h | h | h | h | h | h
-    · exact inside _ h
-    · exact h ▸ ⟨by decide, by decide⟩
-    · exact h ▸ ⟨by decide, by decide⟩
-    · exact h ▸ ⟨by decide, by decide⟩
-    · exact h ▸ ⟨by decide, by decide⟩
-    · exact fine _ h
-    · exact h ▸ ⟨by decide, by decide⟩
-
-theorem clear_join {all : List Curl.Option'}
+/-- What the client writes is what all releases of curl read alike. -/
+theorem lined_join {all : List Curl.Option'}
     (fine : ∀ one ∈ all, named one.1.toList = true ∧ one.2.all Curl.plain = true) :
-    Clear (String.join (all.map Curl.line)) := by
-  intro c inside
-  rw [String.toList_join, List.flatMap_map] at inside
-  obtain ⟨one, member, there⟩ := List.mem_flatMap.mp inside
-  rw [line_shape] at there
-  rcases List.mem_append.mp there with there | there
-  · exact .inr (shape_printed (fine one member).1 (fine one member).2 c there)
-  · exact .inl (List.mem_singleton.mp there)
+    Lined (String.join (all.map Curl.line)) := by
+  refine ⟨all.map fun one => (one.1.toList, one.2.map String.toList), ?_, fun line inside => ?_⟩
+  · rw [String.toList_join, List.flatMap_map, List.flatMap_map]
+    refine congrArg (List.flatMap · all) (funext fun one => ?_)
+    rw [line_shape]
+    obtain ⟨name, value⟩ := one
+    cases value <;> simp [shape]
+  · obtain ⟨one, member, rfl⟩ := List.mem_map.mp inside
+    obtain ⟨name, plain⟩ := fine one member
+    refine ⟨?_, fun c there => ?_, fun value is c there => ?_⟩
+    · cases text : one.1.toList with
+      | nil =>
+        rw [text] at name
+        cases name
+      | cons first rest =>
+        rw [text] at name
+        simp only [named, Bool.and_eq_true] at name
+        exact ⟨first, rest, rfl, name.1⟩
+    · simpa [inName, or_assoc] using named_all name c there
+    · obtain ⟨text, same, rfl⟩ := Option.map_eq_some_iff.mp is
+      rw [same] at plain
+      have := List.all_eq_true.mp (show Curl.plain text = true from plain) c there
+      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at this
+      exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
 
 theorem configuration_join {all : List Curl.Option'}
     (fine : ∀ one ∈ all, named one.1.toList = true ∧ one.2.all Curl.plain = true) :
@@ -206,7 +187,10 @@ theorem configuration_join {all : List Curl.Option'}
 theorem told_options (service : Service) (request : Request) :
     told service request = Curl.options service request := by
   obtain ⟨⟨text, secure⟩, key, authority⟩ := service
-  cases secure <;> cases authority <;> simp [told, Curl.options]
+  have media : Curl.media request.route =
+      if request.route = .check then "application/octet-stream" else "application/json" := by
+    cases request.route <;> rfl
+  cases secure <;> cases authority <;> simp [told, Curl.options, media]
 
 def optionNames : List String :=
   ["url", "proto", "http1.1", "noproxy", "tlsv1.2", "cacert", "capath", "header", "data-binary",
@@ -232,7 +216,7 @@ theorem sent_sends {service : Service} {request : Request} {run : Sent}
         named one.1.toList = true ∧ one.2.all Curl.plain = true := fun one inside =>
       ⟨names_named _ (options_names service request one inside),
         List.all_eq_true.mp plain one inside⟩
-    refine ⟨⟨_, rfl, clear_join fine, ?_⟩, rfl, rfl, rfl⟩
+    refine ⟨⟨_, rfl, lined_join fine, ?_⟩, rfl, rfl, rfl⟩
     rw [configuration_join fine, told_options]
   · cases sent
 

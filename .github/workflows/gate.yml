@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, checks, audit, blind, blind-native, client]
+        shard: [lean, checks, audit, audit-probes, probes, blind, blind-native, client]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -54,7 +54,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends shellcheck jq strace bubblewrap
 
       - name: Restore the public verifier capsule
-        if: matrix.shard == 'audit'
+        if: matrix.shard == 'audit' || matrix.shard == 'audit-probes'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/capsules

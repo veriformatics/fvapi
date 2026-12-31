@@ -1,39 +1,10 @@
-import Fvapi.Client.Verify
+import Fvapi.Client.Check
 
-/-! The three commands as flows (contract U9 D1, E). -/
+/-! The commands as flows (contract U9 D1, E). -/
 namespace Fvapi.Client
 
 open Fvapi.Bundle (Bundle Bytes Content Manifest archiveCounts entryAgrees hitAgrees)
 open Fvapi.Json (Value)
-
-/-- An answer's reference to a bundle: its name + its size. -/
-def reference (answer : Value) : String × Nat :=
-  let bundle := (answer.get? "bundle").getD .null
-  (textAt bundle "sha256", ((bundle.get? "packed_bytes").bind Value.asInt?).getD 0 |>.toNat)
-
-/-- A bundle that is not what it is said to be: no verdict on anything else (E1). -/
-def mismatched (why : String) : Told :=
-  .verdict { causes := ["bundle_mismatch"], diagnostics := [why] }
-
-/-- The archive's bytes as a bundle. What does not hold leaves the cache again (E1). -/
-def opened (hash : Bytes → String) (sha256 : String) (agrees : Bytes → Bundle → Bool) :
-    Except String Bytes → Flow (Except String (Bundle × String))
-  | .error why => return .error why
-  | .ok bytes =>
-    match Bundle.read hash bytes with
-    | .error cause => do
-      Flow.put (.forget sha256)
-      return .error s!"the archive keeps not the rules of a bundle: {repr cause}"
-    | .ok bundle => do
-      if agrees bytes bundle then return .ok (bundle, sha256)
-      Flow.put (.forget sha256)
-      return .error "the bundle is not the one that the service told of"
-
-/-- The archive that an answer speaks of, held against that answer (`Take`). -/
-def offered (hash : Bytes → String) (settings : Settings) (answer : Value)
-    (agrees : Bytes → Bundle → Bool) : Flow (Except String (Bundle × String)) := do
-  let (sha256, size) := reference answer
-  opened hash sha256 agrees (← archive settings true sha256 (archiveCounts hash size sha256))
 
 /-- Has the entry each of these keys (E1)? -/
 def holds (entry : Value) (keys : List (String × String)) : Bool :=
@@ -169,5 +140,6 @@ def program (hash : Bytes → String) (args : List String) : Flow Told :=
       | .lookup keys challenge => lookup hash settings keys challenge
       | .fetch what revision folder => fetch hash settings what revision folder
       | .verify folder challenge borrowed => verify hash settings folder challenge borrowed
+      | .check one => check hash settings one
 
 end Fvapi.Client

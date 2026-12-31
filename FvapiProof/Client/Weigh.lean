@@ -46,6 +46,40 @@ theorem forbidden_iff {ran : Ran} :
           simp [zero, big, Read.hasPlaceholder]
           split <;> simp_all <;> omega
 
+theorem mismatch_iff {ran : Ran} :
+    Replay.comparatorCause ran.exit ran.late ran.stderr = some "challenge_mismatch" ↔
+      Differs ran := by
+  obtain ⟨exit, late, stderr⟩ := ran
+  rw [Replay.comparatorCause, Differs]
+  dsimp only
+  cases exit with
+  | none => cases late <;> simp
+  | some code =>
+    cases late with
+    | true => simp
+    | false =>
+      by_cases zero : code = 0
+      · subst zero
+        simp
+      · by_cases big : 128 ≤ code
+        · simp [zero, big]
+          omega
+        · have small : ¬ (128 ≤ code) := big
+          simp [zero, big, Read.hasPlaceholder]
+          split <;> simp_all <;> omega
+
+/-- A kernel's no is never the comparator's. -/
+theorem compared_apart {exit : Option Nat} {late : Bool} {stderr : String} :
+    Replay.comparatorCause exit late stderr ≠ some "kernel_rejected" := by
+  rw [Replay.comparatorCause]
+  split
+  · exact nofun
+  · split
+    · simp
+    · split
+      · simp
+      · split <;> simp
+
 theorem canary_iff {ran : Ran} : canaryCause ran = none ↔ Refuses ran := by
   rw [← forbidden_iff, canaryCause]
   split
@@ -322,8 +356,170 @@ theorem weigh_amounts {profile : Profile} (checks : Checks) (unchanged : Bool)
     (FvapiProof.Policy.policy_exact _).mpr amounts.policy]
   rfl
 
+theorem told_same {α β γ : Type} {f : α → Option (β × Option γ)} : ∀ {items : List α}
+    {runs : List β}, items.length = runs.length →
+      (∀ pair ∈ items.zip runs, f pair.1 = some (pair.2, none)) →
+        (items.filterMap f).map (·.1) = runs
+  | [], [], _, _ => rfl
+  | [], _ :: _, bad, _ => by cases bad
+  | _ :: _, [], bad, _ => by cases bad
+  | item :: items, run :: runs, long, all => by
+    rw [List.zip_cons_cons, List.forall_mem_cons] at all
+    rw [List.filterMap_cons_some all.1, List.map_cons,
+      told_same (Nat.succ.inj long) all.2]
+
+/-- Whatever runs convince are the ones that the program reads. -/
+theorem runs_told {profile : Profile} {checks : Checks} {runs : List KernelResult}
+    (rule : FvapiSpec.Profile.RunSetOk .caller (profile.kernels.map (·.id)))
+    (convinces : Convinces profile checks runs) : runs = runsOf profile checks := by
+  obtain ⟨attempts, pass, covered, missing, kernels, tell, -⟩ := convinces.kernels
+  have proofs : proofsOf checks = attempts.filter (·.phase = .proof) := by
+    rw [proofsOf, kernels]
+    rfl
+  rw [← proofs] at tell
+  refine (told_same tell.1 fun pair inside =>
+    (reading_says rule.1 ?_).mpr (tell.2 pair inside)).symm
+  exact runCauses_none.mp (List.flatMap_eq_nil_iff.mp (runs_pass.mpr convinces.policy).1 _
+    (List.of_mem_zip inside).2)
+
+/-! ## A no -/
+
+/-- The words that say no to a theorem. -/
+def noes : List String := ["challenge_mismatch", "forbidden_axiom", "kernel_rejected"]
+
+theorem settled_mem {agreed : Bool} {judged : List String × Verdict} {word : String}
+    (one : word ∈ noes) : word ∈ settled agreed judged ↔ word ∈ judged.1 := by
+  have apart : word ≠ "profile_mismatch" ∧ word ≠ "kernel_missing" := by
+    simp only [noes, List.mem_cons, List.not_mem_nil, or_false] at one
+    rcases one with rfl | rfl | rfl <;> decide
+  obtain ⟨causes, verdict⟩ := judged
+  have last : ∀ found : List String, (word ∈ if (found.isEmpty && verdict != .pass) = true then
+      ["kernel_missing"] else found) ↔ word ∈ found := by
+    intro found
+    split
+    · rename_i none_
+      rw [List.isEmpty_iff.mp (Bool.and_eq_true_iff.mp none_).1]
+      simp [apart.2]
+    · exact Iff.rfl
+  cases agreed with
+  | true => exact last causes
+  | false => exact (last _).trans (by simp [apart.1])
+
+/-- What the program finds before it looks at the theorem says nothing of it. -/
+theorem setup_quiet {profile : Profile} {checks : Checks} {unchanged : Bool} {word : String}
+    (one : word ∈ noes) : word ∉ (factsOf profile checks unchanged).setupCauses := by
+  have apart : word ≠ "profile_mismatch" ∧ word ≠ "kernel_missing" ∧ word ≠ "canary_accepted" ∧
+      word ≠ "kernel_timeout" ∧ word ≠ "comparator_error" ∧ word ≠ "unnamed_unsupported" ∧
+      word ≠ "kernel_identity_mismatch" ∧ word ≠ "export_failed" ∧ word ≠ "sandbox_failed" := by
+    simp only [noes, List.mem_cons, List.not_mem_nil, or_false] at one
+    rcases one with rfl | rfl | rfl <;> decide
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := apart
+  simp only [factsOf, List.mem_append, not_or]
+  refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
+  · cases checks.kernels with
+    | invalid => simpa [phaseCauses] using h1
+    | infra causes =>
+      simp only [phaseCauses, List.mem_cons, List.mem_map, not_or, not_exists, not_and]
+      refine ⟨h2, fun cause _ same => ?_⟩
+      rw [infraCause] at same
+      split at same
+      · exact h7 same.symm
+      · exact h8 same.symm
+      · split at same
+        · exact h9 same.symm
+        · exact h2 same.symm
+      · exact h2 same.symm
+      · exact h2 same.symm
+    | checked attempts =>
+      simp only [phaseCauses, canaryCauses, List.mem_append, not_or]
+      refine ⟨⟨?_, ?_⟩, ?_⟩ <;> split <;> simp [h2, h3, h4]
+  · split <;> simp [h2]
+  · intro inside
+    obtain ⟨⟨run, cause⟩, there, same⟩ := List.mem_filterMap.mp inside
+    dsimp only at same
+    subst same
+    obtain ⟨attempt, -, read⟩ := List.mem_filterMap.mp there
+    exact h6 (reading_word read)
+  · intro inside
+    rw [Option.mem_toList, canaryCause] at inside
+    split at inside
+    · cases inside
+    · exact h3 (Option.some.inj inside).symm
+    · exact h5 (Option.some.inj inside).symm
+
+theorem run_word {run : KernelResult} {word : String} (one : word ∈ noes) :
+    word ∈ runCauses run ↔ word = "kernel_rejected" ∧ run.status = .reject := by
+  have apart : word ≠ "kernel_crashed" ∧ word ≠ "kernel_timeout" ∧
+      word ≠ "unnamed_unsupported" := by
+    simp only [noes, List.mem_cons, List.not_mem_nil, or_false] at one
+    rcases one with rfl | rfl | rfl <;> decide
+  rw [runCauses]
+  cases run.status with
+  | reject => simp
+  | accept | crash | timeout => simp [apart]
+  | decline feature =>
+    dsimp only
+    split <;> simp [apart]
+
+theorem causes_mem {expected : List KernelId} {facts : Replay.Facts} {runs : List KernelResult}
+    {word : String} (one : word ∈ noes) (whole : facts.snapshotOk = true)
+    (setup : word ∉ facts.setupCauses) : word ∈ causesOf expected facts runs ↔
+      facts.comparatorCause = some word ∨
+        word = "kernel_rejected" ∧ ∃ run ∈ runs, run.status = .reject := by
+  have apart : word ≠ "export_failed" ∧ word ≠ "kernel_missing" ∧
+      word ≠ "insufficient_independent_kernels" := by
+    simp only [noes, List.mem_cons, List.not_mem_nil, or_false] at one
+    rcases one with rfl | rfl | rfl <;> decide
+  have none_ : ∀ {b : Bool} {other : String}, word ≠ other →
+      word ∉ (if b = true then [] else [other]) := by
+    intro b other no
+    cases b <;> simp [no]
+  simp only [causesOf, List.mem_append, List.mem_flatMap, Option.mem_toList, whole, ↓reduceIte,
+    setup, none_ apart.1, none_ apart.2.1, none_ apart.2.2, List.not_mem_nil, false_or, or_false,
+    run_word one]
+  exact or_congr_right ⟨fun ⟨run, inside, is, no⟩ => ⟨is, run, inside, no⟩,
+    fun ⟨is, run, inside, no⟩ => ⟨run, inside, is, no⟩⟩
+
+theorem denies_iff {profile : Profile} (once : (profile.kernels.map (·.id)).Nodup)
+    {checks : Checks} {unchanged : Bool} {word : String} (one : word ∈ noes) :
+    word ∈ (weigh profile checks unchanged).1 ↔ Denies profile checks word := by
+  rw [weigh_settled, settled_mem one, judge_causes]
+  dsimp only
+  rw [List.mem_eraseDups, causes_mem one rfl (setup_quiet one)]
+  have rejects : (∃ run ∈ runsOf profile checks, run.status = .reject) ↔
+      ∃ attempt ∈ proofsOf checks, ∃ spec seen code, RunOf profile attempt spec seen code ∧
+        Says spec seen code .reject := by
+    constructor
+    · rintro ⟨run, inside, no⟩
+      obtain ⟨⟨_, cause⟩, there, rfl⟩ := List.mem_map.mp inside
+      obtain ⟨attempt, among, read⟩ := List.mem_filterMap.mp there
+      exact ⟨attempt, among, (reading_rejects once).mp ⟨_, cause, read, no⟩⟩
+    · rintro ⟨attempt, among, said⟩
+      obtain ⟨run, cause, read, no⟩ := (reading_rejects once).mpr said
+      exact ⟨run, List.mem_map.mpr ⟨_, List.mem_filterMap.mpr ⟨attempt, among, read⟩, rfl⟩, no⟩
+  have same : attemptsOf checks.kernels = attempts checks.kernels := by
+    cases checks.kernels <;> rfl
+  rw [rejects]
+  constructor
+  · rintro (compared | ⟨rfl, attempt, among, spec, seen, code, runs, says⟩)
+    · simp only [noes, List.mem_cons, List.not_mem_nil, or_false] at one
+      rcases one with rfl | rfl | rfl
+      · exact .statement (mismatch_iff.mp compared)
+      · exact .axioms (forbidden_iff.mp compared)
+      · exact absurd compared compared_apart
+    · obtain ⟨inside, phase⟩ := List.mem_filter.mp among
+      exact .proof (same ▸ inside) (of_decide_eq_true phase) runs says
+  · intro denies
+    cases denies with
+    | statement differs => exact .inl (mismatch_iff.mpr differs)
+    | axioms refuses => exact .inl (forbidden_iff.mpr refuses)
+    | proof inside phase runs says =>
+      exact .inr ⟨rfl, _, List.mem_filter.mpr ⟨same.symm ▸ inside, decide_eq_true phase⟩, _, _, _,
+        runs, says⟩
+
 theorem weighs : FvapiSelf.Client.Weighs := by
   intro profile checks unchanged rule
+  refine ⟨?_, fun word one => denies_iff rule.1 one⟩
   change _ ↔ unchanged = true ∧ Convinces profile checks (runsOf profile checks)
   rw [weigh_amounts checks unchanged rule]
   have empty : ∀ {α : Type} {items : List α} {word : String},

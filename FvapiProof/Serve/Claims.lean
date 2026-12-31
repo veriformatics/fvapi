@@ -30,7 +30,7 @@ theorem carries : FvapiSelf.Serve.Carries := by
   have story := (Http.follows run).1
   obtain ⟨few, beside⟩ := Http.holds run
   refine ⟨⟨answers, waiting, each, serves, story⟩, ⟨?_, fun head body want => ?_⟩,
-    fun shape time ask inside => serves_proper shape serves time inside⟩
+    fun shape time => ⟨fun ask inside => ?_, fun ask inside => ?_⟩⟩
   · rcases few with few | ⟨before, said, head, length, rfl, asked, short, _⟩
     · simp only at few ⊢
       omega
@@ -44,6 +44,13 @@ theorem carries : FvapiSelf.Serve.Carries := by
     have := admitted_short judges
     simp only at both ⊢
     omega
+  · obtain ⟨moment, there, _, _, _, _, _, _, short, judges, outcome, means⟩ :=
+      serves_asked serves inside
+    exact asks_proper shape judges (Nat.le_trans short (by decide)) rfl (time moment there)
+      outcome means
+  · obtain ⟨moment, there, _, _, _, _, _, _, short, judges, outcome, means⟩ :=
+      serves_asked serves inside
+    exact checks_proper judges short rfl (time moment there) outcome means
 
 theorem conforms : FvapiSelf.Serve.Conforms := by
   refine ⟨fun _ _ _ => (send_iff ..).symm, fun route made => ?_,

@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from functools import partial
 
+from TestsU7.event_schema import service_end
 from TestsU7.live import HEALTH, LOOKUP, Case, Run, launch, request, until
 from TestsU7.machine import check, same
 
@@ -105,7 +106,7 @@ def cut(r: Run) -> None:
         elapsed(start, 20)
         srv.exit()
         elapsed(start, 20, 10)
-        same(srv.log()[-1].get('cut'), 1, 'C9 count at stop')
+        same(service_end(srv.log()).get('cut'), 1, 'C9 count at stop')
 
 
 def poison(r: Run) -> None:
@@ -130,10 +131,10 @@ def close_limit(r: Run) -> None:
         srv.signal()
         srv.exit(70, 42)
         elapsed(start, 30, 11)
-        same(srv.log()[-1]['event'], 'failed', 'C9 stop deadline')
+        same(service_end(srv.log())['event'], 'failed', 'C9 stop deadline')
         # The tracer can outlive _exit. Grade the service clock too.
         rows = srv.log()
-        span = rows[-1]['at_ms'] - next(e['at_ms'] for e in rows if e['event'] == 'stopping')
+        span = service_end(rows)['at_ms'] - next(e['at_ms'] for e in rows if e['event'] == 'stopping')
         check(29000 <= span < 35000, f'C9 stop timer {span} ms')
 
 
@@ -156,7 +157,7 @@ def unread(r: Run) -> None:
         srv.signal()
         srv.exit(0, 33)
         elapsed(start, 20, 10)
-        same(srv.log()[-1].get('cut'), 1, 'C9 cut with unread reply')
+        same(service_end(srv.log()).get('cut'), 1, 'C9 cut with unread reply')
 
 
 def cases() -> Iterator[Case]:

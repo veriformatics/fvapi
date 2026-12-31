@@ -1,0 +1,51 @@
+id	clause	catches
+kit.echo	A1-A3/B2/U3 J1-J4	Reader, ordered keys, depth, J4 printing and token boundaries vs independent oracle
+kit.output	A1/B2	Program must refuse non-scalars, duplicate keys and out-of-bounds outputs without writing
+kit.readable	A1-A3/B2	Judge sees depth 32 and unsorted input; strings beyond wire cap are still reader texts
+live.route	E1-E4/E6/U7 A4,B2,C2/C08	Decision order, four retained refusals, opaque body, partial and historical revision
+live.generated	E3-E4/E6/P12/P17/C04	Random exact request bytes, both verdicts and coverage; J4 output in service and store
+live.event	E6/U7 C8	A compiled answer with N=0 still reports both numeric durations and the verification status
+live.lines	B2-B4/E3/C00	Canonical line, UTF-8, LF, verdict, depth, and 65536 canonical output bytes, not line bytes
+live.ends	B3-B4/E3	No program, status or signal after a valid line, 10s expiry and absence of audit
+live.sandbox	B3-B4	Program receives only input, empty stdin, documented limits and environment; no host sentinel or network interfaces
+live.no-sandbox	B3-B4	A sandbox startup failure is not a checker exit or an answer
+live.rooms	E1/U7 B5,C2,C7	Two heads occupy workers before body, third refused, a finished or abandoned head gives back its place
+live.disconnected	E5	Losing the peer after its complete request does not lose the record
+live.stop	D5/E5/U7 C9	Stop during a program returns busy, leaves no record, next service starts cleanly
+live.fresh	D5/U7 C9	Fresh state with no old runs directory must start both workers
+live.foreign	F1/F3/U8 C1	An export on disk, even when named by an answer of another caller, is not a grant
+live.workers	D5/E1	A dead worker loses its place permanently; no worker remains means busy until restart
+live.options	D3/U7 C9	Negative, repeated or above-120 certificate budgets are not server invocations
+live.profile	D2-D4/E6	Mismatched helper --release disables certificates until restart, not normal compiled checks
+live.rotate	E1-E3/U7 A4,C6	An accepted head retains its actor through key replacement; the next request reads a fresh grant
+live.deadline	E5/U7 C4	The 40s budget at N=0 expires before submission even if the checker already finished
+live.killed-origin	D5	Killing the origin during preflight or an order leaves no workers or committed answer
+live.failed-start	D5/U7 C9	A failed listen after worker launch cuts preflight short and ends both workers
+cli.matrix	G1-G6/api exits	All status, verdict, coverage and flag combinations; receipts, named kernels, calls and exit precedence
+cli.generated	G1-G6	Random inputs and J4 outputs cross statuses, flags, verdicts, coverage, preimage and receipt digests
+cli.usage	G1/U9 A2,D4	Before sending anything, enforce input limit, spec, revision, required arguments and caller allowlist
+cli.binding	G2/G5/api wire	Wrong entry, revision, digest, status, path and label; never fetch for an unrelated reply
+cli.retry	G1/U9 B1-B5	Only busy and pre-connection failures justify repeating a POST; speed-time 170 and key via stdin
+cli.plain	G3/G5/U9 F2	Plain verdict, label, unchecked certificate and filtered output; no control or invisible text
+cli.manifest	G3/U8 B1,D3	Archive agrees with the entry, revision, checker, spec, coverage and all matching targets share X
+cli.transfers	G3/U9 D5,E1	Unknown, shorter or corrupted archive, export, piece, certificate; missing object versus service failure
+cli.sizes	G3/C5/U9 B3	Certificate sizes zero, one, 16 MiB and 16 MiB plus one; enforce named bytes on both borders
+cli.cache	G3/U8 D1/U9 C1	Multiple pieces, warm cache, same-length certificate damage and stale piece replacement
+cli.judging	G3-G5/U9 D6-D9/U2 P1	Reject, crash, timeout, blank and named decline, missing independent acceptance, comparator and canary causes
+cli.challenge	G3/C1-C4/U9 D3,D4	Caller axioms not manifest axioms, no permit, wrong configuration, silent or malformed maker
+cli.settings	G1/G3/U9 A1,D7	Explicit caller profile, both certificate flags and a changed executable before recheck
+real.statement	A4/C1-C4	Independent elaboration of exact S: both checker forms, chunk orientation, boundaries, scalars, output and verdict
+real.identity	C1-C2	Reject wrong kit, literal constants, recursor, unsafe or partial definitions and malformed checker identities
+real.axioms	C1-C4/U9 D3,D4	A declared Init axiom may be permitted; omit it or offer a checker-private axiom: comparator must refuse
+real.owner	C2/D1-D4/E3-E6/F1-F4	Real worker pair, exact offer, no pieces of C, right hash and owner, no replacing damaged exports
+real.liar	D4/E3-E4/E6	Wrong compiled output or verdict is failed with alarm, not reject or fallback; retain both
+real.deadline	D2-D4/E3/E6	Budget expiry while waiting on the certificate turn retains a compiled result and reports a fallback
+real.turn	D3-D5/E1/E3	Two real checkers wait on the same turn, only one certifier runs at once, third check is busy
+real.killed	D3-D5/E3	Killing the certifier preserves the compiled result, releases the turn, and leaves the worker usable
+real.client	C1-C4/G3-G5	Caller checks true certificate with six kernels; different bytes, verdict, output or checker cannot pass
+plant.reader	A1-A3/B2/J1-J4	kit.echo rejects mutants permitting duplicate keys, bad scalars and numbers, wrong order or depth
+plant.chunks	A4/C2	real.statement chunk identity changes at 1023, 1025, endian swap, dropped zero or empty chunk
+plant.route	B4/E1-E4/C04/C08/P17/F1	live.route/lines/rooms and real.owner reject wrong refusal, wrong answer, missing descriptor or wrong order
+plant.events	B4/D4/E6/U7 C8	live.event rejects missing timings, body/digest leaks and a suppressed failed status
+plant.client	G2/G3/G5/G6	cli.matrix/binding/judging catch wrong verdict, precedence, cause or hidden certificate requirement
+plant.receipt	G4-G5/U2 P1	cli.matrix/real.client reject substituted challenge result, checker or export identity on a pass

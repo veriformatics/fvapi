@@ -1,0 +1,8 @@
+name = "balance"
+defaultTargets = ["Balance"]
+
+[[lean_lib]]
+name = "Balance"
+
+[[lean_lib]]
+name = "FvapiKit"

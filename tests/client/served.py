@@ -221,6 +221,7 @@ def main() -> int:
         made = bench.bundle("Lib.doubled", real.AXIOMS, "It holds Lib.doubled." + "".join(map(chr, UNSEEN)))
         sha256, entry = bundles.sha256(made.archive), made.own["id"]
         service = live.Service(stocked(work, made))
+        check("the service is ready", service.port > 0, service.events("failed"))
         log = work / "access.log"
         front = proxy.Caddy(Path(sys.argv[2]).resolve(), work,
                             FRONT.replace("LOG", str(log)).replace("ORIGIN", str(service.port)), "front")

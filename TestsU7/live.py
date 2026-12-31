@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from TestsU3B import oracle as wire
+from TestsU7.event_schema import exact
 from TestsU7.machine import check, same
 from TestsU7.reference import CONTINUE, CR, END, J, canonical, keyfile, read_key, reply
 
@@ -31,6 +32,7 @@ CATALOG = b'/v1/catalog'
 ENTRY = b'/v1/entries/'
 ROUTES = {(b'GET', HEALTH): 'health', (b'GET', ME): 'me', (b'GET', MATCHES): 'matches',
           (b'GET', CATALOG): 'catalog', (b'POST', LOOKUP): 'lookup'}
+EXIT_WAIT = 60  # Harness wait: strace follows workers beyond the server's exit.
 ENV = dict(os.environ, LEAN_NUM_THREADS='2', MIMALLOC_PURGE_DELAY='0',
            MIMALLOC_PAGE_RECLAIM_ON_FREE='-1', MIMALLOC_ALLOW_THP='0')
 ENV.pop('NOTIFY_SOCKET', None)
@@ -178,7 +180,9 @@ def until(test: Callable[[], Any], why: str, limit: float = 6) -> Any:
 def lines(text: bytes) -> list[J]:
     if text:
         check(text.endswith(b'\n'), 'C8 incomplete JSON line')
-    return [wire.decode(line) for line in text.splitlines()]
+    rows = [wire.decode(line) for line in text.splitlines()]
+    exact(rows, TOKEN[19:], SECOND[19:])
+    return rows
 
 
 class Server:
@@ -250,7 +254,7 @@ class Server:
             raise
         return Client(sock, wait)
 
-    def exit(self, rc: int = 0, timeout: float = 10) -> None:
+    def exit(self, rc: int = 0, timeout: float = EXIT_WAIT) -> None:
         code = self.proc.wait(timeout=timeout)
         same(code, rc, f'C9 exit: {self.output.read_bytes()[-260:]!r}')
         check(not self.ready.exists(), 'C9 ready file left at exit')
@@ -272,7 +276,7 @@ class Server:
                     self.signal(signal.SIGKILL)
                 except (ProcessLookupError, FileNotFoundError):
                     pass
-                self.proc.wait(timeout=8)
+                self.proc.wait(timeout=EXIT_WAIT)
         finally:
             self.notify.close()
             if self.proc.stdout:

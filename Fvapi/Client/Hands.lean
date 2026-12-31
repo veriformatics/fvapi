@@ -1,6 +1,8 @@
 import Fvapi.Bundle.Unpack
+import Fvapi.Check.Order
 import Fvapi.Client.Run
 import Fvapi.Hash.Sha256
+import Fvapi.Serve.Pieces
 import Fvapi.Verify.Host
 import Fvapi.Verify.Replay.Process
 import Std.Time
@@ -38,14 +40,27 @@ def environment : IO (List (String × String)) := do
   names.filterMapM fun name => do
     return ((← IO.getEnv name).filter (!·.isEmpty)).map fun value => (name, value)
 
-def text (path : String) : IO Text := do
-  match ← (IO.FS.readBinFile path).toBaseIO with
+private def reading (path : String) (read : IO Bytes) : IO Text := do
+  match ← read.toBaseIO with
   | .ok bytes => return .bytes bytes
   | .error (.noFileOrDirectory ..) =>
     match ← (FilePath.symlinkMetadata path).toBaseIO with
     | .ok _ => return .unreadable "a link to nothing"
     | .error _ => return .missing
   | .error why => return .unreadable (toString why)
+
+def text (path : String) : IO Text := reading path (IO.FS.readBinFile path)
+
+/-- Up to one byte more than a checker takes; a pipe will do. -/
+def input (path : String) : IO Text := reading path do
+  let most := inputLimit + 1
+  let file ← IO.FS.Handle.mk path .read
+  let mut out := ByteArray.empty
+  while out.size < most do
+    let more ← file.read (most - out.size).toUSize
+    if more.isEmpty then break
+    out := out ++ more
+  return out
 
 /-! ### Below a directory that the caller names: no link on the way (D1) -/
 
@@ -114,7 +129,7 @@ private def close (folder : FilePath) : IO Unit :=
   IO.setAccessRights folder { user := { read := true, write := true, execution := true } }
 
 /-- A directory of the client's own, made where it is missing; a link is none. -/
-private def own (folder : FilePath) : IO Unit := do
+def own (folder : FilePath) : IO Unit := do
   try IO.FS.createDir folder catch why =>
     unless (← folder.symlinkMetadata).type == .dir do throw why
   close folder
@@ -194,7 +209,7 @@ def forget (held : Run) (sha256 : String) : IO Unit := do
   try IO.FS.removeFile (← object held sha256) catch _ => pure ()
 
 /-- What the checkers read is written no more. -/
-private def settle (path : FilePath) : IO Unit :=
+def settle (path : FilePath) : IO Unit :=
   IO.setAccessRights path { user.read := true, group.read := true, other.read := true }
 
 private def pour (source : Unit → IO Bytes) (path : FilePath) : IO Unit := do
@@ -205,17 +220,22 @@ private def pour (source : Unit → IO Bytes) (path : FilePath) : IO Unit := do
     out.write bytes
   out.flush
 
-private def sum (path : FilePath) : IO Sum := do
+def sum (path : FilePath) : IO Sum := do
   try return some (Hash.hex (← Hash.sha256File path), (← path.metadata).byteSize.toNat)
   catch _ => return none
 
-def join (held : Run) (pieces : List String) : IO Sum := do
-  let whole := (← held.get).folder / "export"
+/-- These objects of the cache, one behind the other, as this file of the run. -/
+private def joined (held : Run) (name : String) (pieces : List String) : IO Sum := do
+  let whole := (← held.get).folder / name
   let out ← IO.FS.Handle.mk whole .write
   for piece in pieces do out.write (← IO.FS.readBinFile (← object held piece))
   out.flush
   settle whole
   sum whole
+
+def join (held : Run) (pieces : List String) : IO Sum := joined held "export" pieces
+
+def source (held : Run) (pieces : List String) : IO Sum := joined held "source" pieces
 
 def borrow (held : Run) (path : String) : IO (Except String (String × Nat)) := do
   let whole := (← held.get).folder / "export"
@@ -290,28 +310,36 @@ def send (held : Run) (runs : List Sent) : IO (List Ended) := do
 
 private def helper : IO FilePath := return ((← IO.appPath).parent.getD ".") / "fvapi-digest"
 
+/-- Its own name, where a Lean installation lies at this path. -/
+private def installation (path : String) : IO (Option String) := do
+  try
+    let root ← IO.FS.realPath path
+    return if ← (root / "bin" / "lean").pathExists then some root.toString else none
+  catch _ => return none
+
+/-- The one that a program tells of. -/
+private def toldBy (command : String) (args : Array String) : IO (Option String) := do
+  try installation (← IO.Process.output { cmd := command, args }).stdout.trimAscii.toString
+  catch _ => return none
+
+/-- The one that the helper was built with. -/
+def builtWith : IO (Option String) := do toldBy (← helper).toString #["--release"]
+
 /-- The one that is asked for; else the one that this program was built with, else PATH's. -/
 def release (asked : Option String) : IO (Except String String) := do
-  let root (path : String) : IO (Option String) := do
-    try
-      let root ← IO.FS.realPath path
-      return if ← (root / "bin" / "lean").pathExists then some root.toString else none
-    catch _ => return none
-  let told (command : String) (args : Array String) : IO String := do
-    try return (← IO.Process.output { cmd := command, args }).stdout.trimAscii.toString
-    catch _ => return ""
   match asked with
   | some path =>
-    return ((← root path).map .ok).getD
+    return ((← installation path).map .ok).getD
       (.error s!"FVAPI_LEAN_SYSROOT: {path} is no Lean installation")
   | none =>
-    if let some root ← root (← told (← helper).toString #["--release"]) then return .ok root
-    if let some root ← root (← told "lean" #["--print-prefix"]) then return .ok root
+    if let some root ← builtWith then return .ok root
+    if let some root ← toldBy "lean" #["--print-prefix"] then return .ok root
     return .error "FVAPI_LEAN_SYSROOT is not set, and there is no lean on PATH"
 
 private def spoiled (exit : UInt32) : String :=
-  s!"the helper ended with status {exit} and no valid answer: code in the file may have written " ++
-    "to standard output"
+  if exit = 124 ∨ exit = 137 then "the helper was stopped: it took more than its limits allow"
+  else s!"the helper ended with status {exit} and no valid answer: code in the file may have " ++
+    "written to standard output"
 
 def state (held : Run) (file : String) (name : Option String) (release : String) :
     IO (Except (Unstated × String) Stated) := do
@@ -336,16 +364,20 @@ def state (held : Run) (file : String) (name : Option String) (release : String)
       if exit = cause.exit then return .error (cause, why)
     return .error (.digest .internal, spoiled exit)
 
-private def challenge (held : Run) (wanted : Wanted) : IO (Except (Unmade × String) Made) := do
-  let { folder, helper := some helper, .. } ← held.get
-    | return .error (.failed, "the helper is gone")
+/-- The helper's last word on this order. Nothing may come behind it, + nobody waits for who writes
+on: the pipe is full before he ends. -/
+private def made (held : Run) (helper : Helping) (order : Bytes) :
+    IO (Except (Unmade × String) Made) := do
+  let folder := (← held.get).folder
   try
-    helper.stdin.write (Helper.order { wanted, whole := (folder / "export").toString })
+    helper.stdin.write order
     helper.stdin.flush
     let line ← helper.stdout.getLine
+    let last := (← helper.stdout.read 1).isEmpty
+    unless last do try helper.kill catch _ => pure ()
     let exit ← helper.wait
     held.modify ({ · with helper := none })
-    match Helper.readLast line.toUTF8, exit with
+    match (Helper.readLast line.toUTF8).filter fun _ => last, exit with
     | some (.ok made), 0 =>
       for name in ["challenge", "canary", "challenge.json", "canary.json"] do
         if ← (folder / name).pathExists then settle (folder / name)
@@ -354,13 +386,52 @@ private def challenge (held : Run) (wanted : Wanted) : IO (Except (Unmade × Str
     | _, _ => return .error (.failed, spoiled exit)
   catch why => return .error (.failed, toString why)
 
+private def challenge (held : Run) (wanted : Wanted) : IO (Except (Unmade × String) Made) := do
+  let { folder, helper := some helper, .. } ← held.get
+    | return .error (.failed, "the helper is gone")
+  made held helper (Helper.order { wanted, whole := (folder / "export").toString })
+
+/-- The helper's third mode (U10 C), over `input` in the run's directory. It runs no code of anybody
+else, but a service wrote what it reads, + a type there can keep Lean's kernel busy without an end:
+so it has the comparator's limits; in the foreground, for an interrupt from the terminal ends it
+too. -/
+def asked (held : Run) (one : Check.Asked) (profile : Profile) (release : String) :
+    IO (Except (Unmade × String) Made) := do
+  let folder := (← held.get).folder
+  let path ← helper
+  unless ← path.pathExists do return .error (.failed, s!"{path} is missing")
+  try
+    let child ← IO.Process.spawn {
+      cmd := "timeout"
+      args := #["--foreground", "-k", "1", Verify.Replay.seconds profile.comparatorMs, "prlimit",
+        s!"--as={profile.memoryBytes}", path.toString, "--certificate", folder.toString]
+      env := #[("FVAPI_LEAN_SYSROOT", some release)]
+      stdin := .piped
+      stdout := .piped }
+    held.modify ({ · with helper := some child })
+    made held child one.line
+  catch why => return .error (.failed, s!"{path}: {why}")
+
+private def stated (held : Run) (wanted : Answering) (certificate : Option String)
+    (source : String) (profile : Profile) (release : String) :
+    IO (Except (Unmade × String) Made) := do
+  IO.FS.writeBinFile ((← held.get).folder / "input") wanted.input
+  asked held {
+    axioms := wanted.permitted
+    certificate
+    declaration := wanted.checker
+    source
+    output := wanted.output
+    targets := wanted.targets
+    verdict := wanted.verdict } profile release
+
 /-! ### The host (D7) -/
 
 /-- What the checks start by name. -/
 def programs : List String :=
   ["bash", "bwrap", "env", "git", "kill", "prlimit", "setsid", "sha256sum", "timeout"]
 
-private def host (held : Run) (wanted : Wanted) (profile : Profile) (release : String) :
+def host (held : Run) (permitted : List String) (profile : Profile) (release : String) :
     IO (List Problem × List String) := do
   let lacking ← programs.filterM fun name => return (← FvaRecheck.findTool name).isNone
   unless lacking.isEmpty do
@@ -373,16 +444,48 @@ private def host (held : Run) (wanted : Wanted) (profile : Profile) (release : S
     held.modify ({ · with tools := some tools })
     try
       let problems ← Verify.checkHost release profile true
-      let pins := Recheck.pinProblems profile (declared wanted.permitted)
+      let pins := Recheck.pinProblems profile (declared permitted)
       let causes ← Verify.hostCauses release profile problems
       return (problems ++ pins, causes ++ if pins.isEmpty then [] else ["profile_mismatch"])
     catch why => return ([⟨"toolchain", toString why⟩], ["profile_mismatch"])
 
-def ready (held : Run) (wanted : Wanted) (profile : Profile) (release : String) : IO Ready := do
-  let host ← IO.asTask (host held wanted profile release) .dedicated
-  let made ← challenge held wanted
+/-- The helper's work beside the look at the host. -/
+private def beside (held : Run) (permitted : List String) (profile : Profile) (release : String)
+    (work : IO (Except (Unmade × String) Made)) : IO Ready := do
+  let host ← IO.asTask (host held permitted profile release) .dedicated
+  let made ← work
   let (problems, causes) ← IO.ofExcept (← IO.wait host)
   return { made, problems, causes }
+
+def ready (held : Run) (wanted : Wanted) (profile : Profile) (release : String) : IO Ready :=
+  beside held wanted.permitted profile release (challenge held wanted)
+
+def answering (held : Run) (wanted : Answering) (profile : Profile) (release : String) :
+    IO Ready := do
+  let folder := (← held.get).folder
+  beside held wanted.permitted profile release
+    (stated held wanted (some (folder / "export").toString) (folder / "source").toString profile
+      release)
+
+/-- A worker has looked at the host when it began (U10 D2): its sandbox alone is found here. -/
+def certify (held : Run) (wanted : Answering) (source : String) (profile : Profile)
+    (release : String) : IO (Ready × Sum) := do
+  let made ← stated held wanted none source profile release
+  let whole := (← held.get).folder / "export"
+  if made matches .ok _ then settle whole
+  match ← FvaRecheck.Tools.resolve (Recheck.modeOf profile.recheck.mode) with
+  | .error why =>
+    return ({ made, problems := [⟨"sandbox", why⟩], causes := ["sandbox_failed"] }, ← sum whole)
+  | .ok tools =>
+    held.modify ({ · with tools := some tools })
+    return ({ made, problems := [], causes := [] }, ← sum whole)
+
+/-- U10 F2. -/
+def place (held : Run) (state sha256 : String) : IO (Except String Sum) := do
+  let bytes ← IO.FS.readBinFile ((← held.get).folder / "export")
+  match ← Serve.Pieces.put state Serve.Pieces.certificates sha256 bytes with
+  | none => return .ok (some (Verify.sha256Hex bytes, bytes.size))
+  | some why => return .error why
 
 /-! ### The checkers (D6, D8) -/
 
@@ -455,6 +558,7 @@ def check (held : Run) (order : Order) : IO Checks := do
 def answer (held : Run) : (question : Ask) → IO question.Answer
   | .environment => environment
   | .text path => text path
+  | .input path => input path
   | .release asked => release asked
   | .start cache => start held cache
   | .manifest folder => manifest folder
@@ -464,10 +568,15 @@ def answer (held : Run) : (question : Ask) → IO question.Answer
   | .keep sha256 object => keep held sha256 object
   | .forget sha256 => forget held sha256
   | .join pieces => join held pieces
+  | .source pieces => source held pieces
   | .borrow path => borrow held path
   | .send runs => send held runs
   | .wait seconds => IO.sleep (1000 * seconds).toUInt32
   | .ready wanted profile release => ready held wanted profile release
+  | .answering wanted profile release => answering held wanted profile release
+  | .certify wanted source profile release => certify held wanted source profile release
+  | .place state sha256 => place held state sha256
+  | .clock => IO.monoMsNow
   | .sums => sums held
   | .check order => check held order
   | .unpack content folder => Bundle.Unpack.run content folder

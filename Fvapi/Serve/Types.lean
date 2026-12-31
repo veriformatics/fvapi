@@ -1,5 +1,5 @@
+import Fvapi.Check.Answer
 import Fvapi.Http.Types
-import Fvapi.Lookup
 import Fvapi.Wire.Decide
 
 /-! What the service is about: the words that its program + the reviewed text of `FvapiSpec.Serve`
@@ -67,6 +67,7 @@ def routes : List (String × List (Option String) × Route) := [
   ("GET", [some "v1", some "bundles", none], .bundle),
   ("GET", [some "v1", some "bundles", none, some "pieces", none], .bundle),
   ("POST", [some "v1", some "lookup"], .lookup),
+  ("POST", [some "v1", some "check", none], .check),
   ("GET", [some "v1", some "lookup", some "matches"], .matches)]
 
 /-! ## What is told (C3) -/
@@ -92,6 +93,8 @@ def explained : Failure → String
   | .busy => "there is no room for it now"
   | .missingEntry => "there is no such entry"
   | .missingBundle => "there is no such bundle or piece of one"
+  | .noChecker => "the entry has no checker"
+  | .checkerBindingMismatch => "the entry has no such revision, or its checker is another one"
   | _ => "the service failed"
 
 /-- A failure as the route's own error. -/
@@ -122,6 +125,8 @@ structure Need where
   reads : Bool
   /-- Its reply is a file. -/
   transfer : Bool
+  /-- A checker's program runs for it. -/
+  checks : Bool
   deriving DecidableEq
 
 inductive Operation where
@@ -130,8 +135,10 @@ inductive Operation where
   | entry (id : String) (revision : Option Nat)
   | lookup (ask : Fvapi.Lookup.Ask)
   | matches (caller cursor : String) (limit : Nat)
-  /-- An archive by its name, or the piece of this name that its manifest speaks of. -/
-  | bundle (archive : String) (piece : Option String)
+  /-- An archive by its name, or the piece of this name that its manifest speaks of; or a
+  certificate behind an answer of this caller. -/
+  | bundle (caller archive : String) (piece : Option String)
+  | check (ask : Check.Ask)
 
 /-- What became of an operation. -/
 inductive Outcome where
@@ -150,7 +157,8 @@ inductive Step where
   | ask (operation : Operation)
 
 def needOf (route : Route) (length : Nat) : Need :=
-  ⟨65536 < length, route ∈ [.catalog, .entry, .lookup, .matches], route = .bundle⟩
+  ⟨65536 < length, route ∈ [.catalog, .entry, .lookup, .matches], route = .bundle,
+    route = .check⟩
 
 structure World (m : Type → Type) where
   /-- The file of the state, read anew. -/
@@ -173,7 +181,7 @@ inductive Verdict where
   | admitted (request : Admitted)
   | refused (told : Told)
 
-/-! ## What a lookup records of its request (C6) -/
+/-! ## What a lookup + a check record of their request (C6) -/
 
 /-- The founder may do everything. -/
 def scope : ByteArray := "{\"format\":\"fvapi.scope.v1\",\"role\":\"founder\"}".toUTF8
@@ -188,22 +196,41 @@ def noCaptures : ByteArray := "{\"format\":\"fvapi.captures.v1\"}".toUTF8
 def textOf? (value : Value) (name : String) : Option String :=
   (value.get? name).bind Value.asStr?
 
-/-- The bytes that came + who sent them, when; `keys` = the body as the route reads it. -/
-def askOf (hash : Store.Hash) (founder : Founder) (query body : ByteArray) (keys : Value)
-    (limit now : Nat) : Fvapi.Lookup.Ask :=
+/-- The bytes that came + who sent them, when: a command's `context`, what it names. -/
+def recordOf (hash : Store.Hash) (founder : Founder) (route mode : String)
+    (captures query body : ByteArray) (now : Nat) : Value × List Store.Session.Source :=
   let blob (bytes : ByteArray) := Store.blobValue ⟨hash bytes, bytes.size⟩
   let content := Store.encodeRecord .requestContent (.object [("caller_id", .str founder.caller),
-    ("route", .str "lookup"), ("body_mode", .str "json"), ("captures", blob noCaptures),
+    ("route", .str route), ("body_mode", .str mode), ("captures", blob captures),
     ("query", blob query), ("body", blob body)])
-  { keys := ⟨textOf? keys "spec_id", textOf? keys "artifact_sha256",
-      textOf? keys "statement_digest"⟩
-    limit
-    context := .object [
+  (.object [
       ("actor", .object [("caller_id", .str founder.caller), ("principal", .str founder.caller),
         ("credential_id", .str founder.id), ("scope", blob scope), ("policy", blob policy)]),
       ("received_ms", .int now),
-      ("content", Store.refValue ⟨.requestContent, hash content, content.size⟩)]
-    sources := [.blob body, .blob scope, .blob policy, .blob noCaptures, .blob query,
-      .record .requestContent content] }
+      ("content", Store.refValue ⟨.requestContent, hash content, content.size⟩)],
+    [.blob body, .blob scope, .blob policy, .blob captures, .blob query,
+      .record .requestContent content])
+
+/-- `keys` = the body as the route reads it. -/
+def askOf (hash : Store.Hash) (founder : Founder) (query body : ByteArray) (keys : Value)
+    (limit now : Nat) : Fvapi.Lookup.Ask :=
+  let (context, sources) := recordOf hash founder "lookup" "json" noCaptures query body now
+  { keys := ⟨textOf? keys "spec_id", textOf? keys "artifact_sha256",
+      textOf? keys "statement_digest"⟩
+    limit, context, sources }
+
+/-- What stands in the path is on record as it came, an entry's name or not. -/
+def capturesOf (id : String) : ByteArray :=
+  print (.object [("format", .str "fvapi.captures.v1"), ("id", .str id)])
+
+/-- `segment` = the path's, `id` = it where it can be an entry's name; `wire` = the query as the
+route reads it. -/
+def checkOf (hash : Store.Hash) (founder : Founder) (segment : String) (id : Option String)
+    (query body : ByteArray) (wire : Value) (now : Nat) : Check.Ask :=
+  let (context, sources) :=
+    recordOf hash founder "check" "bytes" (capturesOf segment) query body now
+  { id, input := body, context, sources
+    spec := (textOf? wire "spec").getD ""
+    revision := (((wire.get? "revision").bind Value.asInt?).getD 0).toNat }
 
 end Fvapi.Serve

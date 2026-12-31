@@ -114,10 +114,12 @@ def entryTable : Schema := row [
   must "licence_spdx" (.scalar .spdx), must "terms" (.scalar (.text 1 1024)),
   may "code" FvapiSpec.Wire.code, may "checker" FvapiSpec.Wire.checker]
 
+/-- A path is any text that the profile has, 65,536 bytes at most: the archive has the rules for its
+files' paths (A1), + they are its own (`Whole.files`). -/
 def manifestTable : Schema := row [
   must "format" (.scalar (.oneOf ["fvapi.bundle.v1"])),
   must "entry" entryTable,
-  must "files" (many 0 4095 (row [must "path" (.scalar (.text 1 100)),
+  must "files" (many 0 4095 (row [must "path" (.scalar (.text 0 65536)),
     must "bytes" (.scalar .nat), must "sha256" (.scalar .sha256)])),
   must "profile" (.scalar .profileId),
   must "proofs" (many 1 256 (row [must "axioms" (many 0 256 (.scalar .leanName)),
@@ -125,7 +127,7 @@ def manifestTable : Schema := row [
   must "exports" (many 1 256 (row [must "axioms" (many 0 256 (.scalar .leanName)),
     must "bytes" (.scalar .pos), must "pieces" (many 1 10000 (.scalar .sha256)),
     must "sha256" (.scalar .sha256)])),
-  may "third_party" (many 1 4095 (row [must "path" (.scalar (.text 1 100)),
+  may "third_party" (many 1 4095 (row [must "path" (.scalar (.text 0 65536)),
     must "licence_spdx" (.scalar .spdx), must "source" (.scalar (.text 1 1024))]))]
 
 private def texts (items : List String) : Value := .arr (items.map .str)
@@ -180,8 +182,9 @@ structure Fine (manifest : Manifest) : Prop where
   apart : (manifest.exports.map Export.sha256).Nodup
   holds : ∀ each ∈ manifest.exports, each.axioms.Pairwise (· < ·) ∧
     each.pieces.length = (each.bytes + 4194303) / 4194304
-  /-- Files of the list, in its order. -/
+  /-- Files of the list, in its order, each once. -/
   foreign : (manifest.foreign.map Foreign.path).Sublist (manifest.files.map Listed.path)
+  once : (manifest.foreign.map Foreign.path).Nodup
 
 /-! ## B2 The whole -/
 

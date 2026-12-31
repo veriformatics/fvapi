@@ -429,6 +429,15 @@ blind_helper() {
 }
 plant_u9_helper() { sed -i 's/  if env.header.isModule then/  if env.header.isModule \&\& false then/' FvapiLean/Challenge.lean; }
 probe tests-u9-helper plant_u9_helper "FAIL real.d2.module-prelude-sorry-canary" blind_helper
+# tests-u10: a time that nobody took is left out of the event, + a case that the inventory does not list.
+blind_check() {
+    lake build fvapi «fvapi-digest» >/dev/null 2>&1 &&
+        python3 -I -B TestsU10/suite.py .lake/build/bin/fvapi .lake/build/bin/fvapi-digest --case '^live\.event$'
+}
+plant_u10_red() { sed -i 's/^      ("certificate_ms", \.int ((tried\.map (·\.ms))\.getD 0))\]$/      ("certificate_us", .int 0)]/' Fvapi/Serve/Checking.lean; }
+probe tests-u10-red plant_u10_red "FAIL live.event" blind_check
+plant_u10_unlisted() { sed -i '/^live\.event\t/d' TestsU10/cases.tsv; }
+probe tests-u10-unlisted plant_u10_unlisted "cases.tsv" blind_check
 # client: a statement that is no target's goes to the checkers; the proxy's root is not named to curl; another false theorem.
 client_real() { lake build fvapi «fvapi-digest» >/dev/null 2>&1 && python3 -I tests/client/real.py .lake/build/bin/fvapi other; }
 plant_client_real() { sed -i 's/textAt target "statement_digest" == digest$/textAt target "statement_digest" == digest || true/' Fvapi/Client/Verify.lean; }
@@ -443,6 +452,24 @@ plant_client_served() { sed -i 's/, ("capath", some "none")\] else \[\])/] else 
 probe client-served plant_client_served "FAIL his authority alone" client_served
 plant_client_canary() { sed -i 's/"ie":20}$/"ie":21}/' Fvapi/Client/canary.ndjson; }
 probe client-canary plant_client_canary "differ" bash -c 'source tools/gate.sh; canary_text'
+# check: the constants that a literal needs without naming them left out of the comparison; another coverage than the
+# manifest's; whichever revision an entry has.
+check_part() {
+    local what="$1"
+    shift
+    lake build fvapi «fvapi-digest» >/dev/null 2>&1 && python3 -I "tests/check/$what.py" .lake/build/bin/fvapi "$@"
+}
+check_service() {
+    local caddy
+    caddy="$(bash -c 'source tools/gate.sh; pinned caddy')" || return 1
+    check_part service "$caddy" refusals
+}
+plant_check_maker() { sed -i 's/#\[\] #\[\] (checker :: targets)\.toArray then/#[] #[] #[checker] then/' FvapiLean/Certificate.lean; }
+probe check-maker plant_check_maker "FAIL another" check_part maker another
+plant_check_caller() { sed -i 's/ ∨ textAt checker "coverage" ≠ coverage then/ ∨ textAt checker "coverage" ≠ coverage ∧ coverage = "" then/' Fvapi/Client/Check.lean; }
+probe check-caller plant_check_caller "FAIL another coverage" check_part caller "another coverage"
+plant_check_service() { sed -i 's/SealedRoot\.revision? root id (some ask\.revision) with/SealedRoot.revision? root id none with/' Fvapi/Check/Answer.lean; }
+probe check-service plant_check_service "FAIL refusals: another revision" check_service
 # compat: a con kernel's decline read off any line of what it says (U2 L4); another file than the pinned one.
 compat_case() { lake build fvapi >/dev/null 2>&1 && python3 -I tests/client/compat.py .lake/build/bin/fvapi forged-decline; }
 plant_compat_decline() { sed -i 's/ ((text\.splitOn "\\n")\.headD "")$/ text/' Fvapi/Verify/Recheck.lean; }
@@ -534,6 +561,10 @@ plant_helper_import() { sed -i '1i import FvapiSpec.Hash' FvapiLean/Digest/Direc
 probe imports-helper plant_helper_import "import FvapiSpec.Hash" bash tools/check-imports.sh
 plant_self_audit_import() { sed -i '1i import Fvapi.Verify.Recheck' Fvapi/Verify/Profile.lean; }
 probe imports-self-audit plant_self_audit_import "self-audit surface" bash tools/check-imports.sh
+
+# imports: the kit of a checker, which lies in an entry's package by itself, asks for more than Init.
+plant_kit_import() { sed -i '1i import Std' FvapiKit.lean; }
+probe imports-kit plant_kit_import "FvapiKit.lean:1: import Std" bash tools/check-imports.sh
 
 # imports: a module that is no maker of commands hands one to the store's writer.
 plant_submit() { printf '\ndef planted (engine : Fvapi.Store.Engine) := engine.submit\n' >>Fvapi/Cli.lean; }
@@ -712,6 +743,10 @@ plant_fuzz_bundle() {
 }
 probe fuzz-bundle-read plant_fuzz_bundle "bundle-read: an archive that the writer does not make" \
     fuzz_target bundle-read
+# \b is read as a tab.
+plant_fuzz_kit() { sed -i 's/bif b.beq 98 then some (.text (8 :: s))/bif b.beq 98 then some (.text (9 :: s))/' FvapiKit.lean; }
+probe fuzz-kit plant_fuzz_kit "kit: another value" \
+    fuzz_target kit
 probe fuzz-sha256 plant_native_overread "rc 134 at tests/fuzz/sha256/" fuzz_target sha256
 plant_fuzz_asan() {
     sed -i '/^int fvapi_sha256_raw(/a\    (void)((const volatile uint8_t *)in)[n];' c/fvapi_sha256_core.c

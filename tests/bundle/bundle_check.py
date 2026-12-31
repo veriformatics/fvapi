@@ -139,8 +139,22 @@ def readers(where: Path) -> None:
     print(f"bundle readers: {' '.join(sorted(seen))}; not here: {' '.join(absent) or 'none'}")
 
 
+def alone(probe: Probe, where: Path) -> None:
+    """A manifest without its archive: any text is a path in it (the archive has the rules for these); what comes from others is
+    named once for each file, in the files' order."""
+    own, unit, said = entry(random.Random(2), 1), export(b"x", []), where / "alone.json"
+    for files, parts, want in [
+            (["a" * 101], [], True), ([""], [], True), (["../a", "\u0001"], ["\u0001"], True), (["b", "a"], ["b", "a"], True),
+            (["a", "a"], ["a"], True), (["a", "a"], ["a", "a"], False), (["a"], ["a", "a"], False), (["a", "b"], ["b", "a"], False),
+            (["a"], ["b"], False)]:
+        said.write_bytes(canonical(manifest(own, [(path, b"") for path in files], [unit], None,
+                                            [{"path": path, "licence_spdx": "MIT", "source": "x"} for path in parts])))
+        same("cause" not in probe.ask("manifest", said), want, f"a manifest alone, files {files}, of others {parts}")
+
+
 def wholes(probe: Probe, rng: random.Random, count: int, where: Path) -> None:
     """Whole bundles: taken, sized, pieces found; the client's tests hold for the right objects + for no spoiled one."""
+    alone(probe, where)
     held, said = where / "whole.tar", where / "said.json"
     for number in range(count):
         made, files, texts = some(rng)
@@ -223,6 +237,8 @@ def hostile() -> dict[str, bytes]:
         "escapes": b'"' + b"\\u0001" * ((LIMIT - 2) // 6) + b'"',
         "depth": b"[" * (LIMIT // 2) + b"]" * (LIMIT // 2),
         "files": canonical(manifest(own, [(name, b"") for name in names], [unit])),
+        "of others": canonical(manifest(own, [(name, b"") for name in names], [unit], None,
+                                        [{"path": name, "licence_spdx": "MIT", "source": "x"} for name in names])),
         "wide": canonical(manifest(wide, [(name, b"") for name in names], [{**pieces, "sha256": f"{place:064x}"} for place in range(140)],
                                    [min(place, 139) for place in range(256)])),
     }
@@ -256,7 +272,7 @@ def costs(program: Path, where: Path) -> None:
         held.write_bytes(text)
         said, seconds, size = cost(program, canonical(["manifest", str(held)]) + b"\n")
         taken = "cause" not in json.loads(said)
-        if taken != (name in ("a good one", "files", "wide", "axioms")):
+        if taken != (name in ("a good one", "files", "of others", "wide", "axioms")):
             fail(f"{name}: {said[:200]}")
         worst.append(f"{name}: {len(text)} B {seconds:.2f} s {size >> 20} MiB")
         if seconds > SECONDS or size > BYTES:

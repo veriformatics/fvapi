@@ -19,8 +19,8 @@ def main():
         parser.error("The output directory is not empty. Use a new directory.")
     snapshot = destination / "expected-source"
     snapshot.mkdir()
-    roots = {"lakefile.lean", "lake-manifest.json", "lean-toolchain", "Fvapi.lean", "FvapiLean.lean",
-             "Main.lean"}
+    roots = {"lakefile.lean", "lake-manifest.json", "lean-toolchain", "Fvapi.lean", "FvapiKit.lean",
+             "FvapiLean.lean", "Main.lean"}
     prefixes = ("Fvapi/", "FvapiRef/", "FvapiLean/", "FvapiSpec/", "FvapiSelf/", "c/", "vendor/")
     paths = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],

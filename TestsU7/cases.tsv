@@ -260,6 +260,7 @@ life.retry	D3	interrupted, transient and resource-refused accept
 store.pages	C4/L1–L10	wrong revision, order, cross-target, miss rows, page context or restart
 store.record	A4/A6/C5/C6	key changes during body; audit, timing and exact content after reopen
 events.content	C8	closed schema, verdict metadata and no request bytes
+events.extensions	C8/U8 C1/U10 E2/E6	bundle and check refusal metadata or request bytes in events
 events.stopped	C8	terminal cut count when nothing was cut
 events.malformed	C8	missing event or metrics on malformed head
 events.combined	C8	request followed by a framing refusal loses an event or counts a body

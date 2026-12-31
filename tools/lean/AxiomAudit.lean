@@ -39,9 +39,11 @@ def approvedNames (text : String) : List Name :=
     | _ :: thm :: _ => if thm.isEmpty then none else some thm.toName
     | _ => none
 
-/-- The modules whose files lie under PREFIX's directory. -/
+/-- The modules whose files lie under PREFIX's directory; PREFIX itself where it is one file. -/
 def modulesUnder (dir : Name) : IO (Array Name) := do
-  let files ← System.FilePath.walkDir (dir.toString.replace "." "/")
+  let path : System.FilePath := dir.toString.replace "." "/"
+  unless ← path.isDir do return #[dir]
+  let files ← path.walkDir
   return files.filterMap fun file => if file.extension != some "lean" then none else
     some ((file.withExtension "").components.foldl .str .anonymous)
 

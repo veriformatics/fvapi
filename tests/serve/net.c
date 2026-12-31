@@ -141,6 +141,12 @@ static void *client(void *seed) {
     return NULL;
 }
 
+/* As the service has one for each of its workers. */
+static void *reader(void *stream) {
+    MUST(fgetc(stream) == EOF);
+    return NULL;
+}
+
 /* The file named goes with the process (net.sh looks). */
 int main(int count, char **names) {
     lean_initialize_runtime_module();
@@ -177,5 +183,11 @@ int main(int count, char **names) {
     (void)number(fvapi_net_close(listener), &error);
     MUST(error == 0);
     printf("net: served=%d ended=%d\n", atomic_load(&served), atomic_load(&ended));
-    return 0;
+    MUST(fflush(stdout) == 0);
+    /* glibc's exit waits for each stream that a thread reads: this process ends all the same. */
+    int held[2];
+    pthread_t reads;
+    MUST(pipe(held) == 0 && pthread_create(&reads, NULL, reader, fdopen(held[0], "r")) == 0);
+    (void)usleep(100000);
+    exit(0);
 }

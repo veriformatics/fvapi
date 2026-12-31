@@ -114,12 +114,16 @@ def stepOf (hash : Store.Hash) (request : Admitted) (wire : Wire.Request) (body 
   | .entry, some _, _ => match named? request.captures with
     | some id => .ask (.entry id (numberOf? wire.query "revision"))
     | none => let (status, value) := refusal .entry .missingEntry; .tell status value
-  | .bundle, some _, _ => match request.captures.map digest? with
-    | [some archive] => .ask (.bundle archive none)
-    | [some archive, some piece] => .ask (.bundle archive (some piece))
+  | .bundle, some founder, _ => match request.captures.map digest? with
+    | [some archive] => .ask (.bundle founder.caller archive none)
+    | [some archive, some piece] => .ask (.bundle founder.caller archive (some piece))
     | _ => let (status, value) := refusal .bundle .missingBundle; .tell status value
   | .lookup, some founder, .json keys =>
     .ask (.lookup (askOf hash founder request.query body keys limit now))
+  | .check, some founder, _ =>
+    let segment := String.ofList (charsOf (request.captures.headD []))
+    .ask (.check (checkOf hash founder segment (named? request.captures) request.query body
+      wire.query now))
   | .matches, some founder, _ => .ask (.matches founder.caller (cursor.getD "") limit)
   | route, _, _ => let (status, value) := refusal route .internal; .tell status value
 

@@ -252,7 +252,8 @@ def replies(work: Path) -> None:
     check("the new key", service.ask("GET", "/v1/me", new).status == 200)
     check("the end", service.stop() == 0)
     check("no ready file", not service.ready.exists())
-    names = [event["event"] for event in service.events() if event["event"] != "request"]
+    # A worker's word comes when it comes.
+    names = [event["event"] for event in service.events() if event["event"] not in ("request", "certificates")]
     check("the events", names == ["start", "listening", "ready", "stopping", "stopped"], names)
     text = service.log.read_text()
     check("events without content", "x.y" not in text and key.split("_")[2] not in text)

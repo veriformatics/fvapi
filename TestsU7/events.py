@@ -8,59 +8,11 @@ import socket
 from collections.abc import Iterator
 from pathlib import Path
 
+from TestsU7.event_schema import MARKER, exact, lifecycle, service_end
 from TestsU7.live import (ENTRY, HEALTH, LOOKUP, ME, TOKEN, Case, Run, launch,
                           lines, request)
 from TestsU7.machine import check, same
-from TestsU7.reference import J, canonical, read_key
-
-MARKER = b'not-for-events'
-FIXED = {'start': {'version'}, 'listening': {'port'}, 'ready': {'ms'}, 'keys': {'usable'},
-         'reply': set(), 'trouble': {'errno'}, 'stopping': set(), 'stalled': set()}
-
-
-def exact(rows: list[J], *markers: bytes) -> None:
-    for e in rows:
-        kind = e['event']
-        for marker in markers:
-            check(marker not in canonical(e), 'C8 marker escaped into ' + kind)
-        keys = {'event', 'at_ms'}
-        if 'lost' in e:
-            check(type(e['lost']) is int and e['lost'] > 0, 'C8 lost is a positive count')
-            keys.add('lost')
-        if kind == 'request':
-            keys |= {'body_bytes', 'reply_bytes', 'sent', 'us'}
-            if 'status' in e:
-                keys |= {'status', 'code'}
-                if e['status'] == 500:
-                    keys.add('cause')
-            else:
-                check(not e['sent'], 'C8 sent without a status')
-            if 'route' in e:
-                check(e['route'] in ('health', 'me', 'lookup', 'matches', 'catalog', 'entry'), 'C8 route')
-                keys.add('route')
-            if 'caller_id' in e:
-                keys |= {'caller_id', 'credential_id'}
-            check(type(e['sent']) is bool, 'C8 sent must be a bool')
-        elif kind == 'stopped':
-            if 'cut' in e:
-                keys.add('cut')
-        elif kind == 'failed':
-            keys |= {'what'} | ({'errno', 'error', 'detail'} & set(e))
-            check(e['what'] in ('events file', 'ready file', 'key file', 'store', 'signals', 'port', 'accept',
-                                'thread', 'poisoned', 'close', 'exception'), 'C8 failure code')
-        else:
-            keys |= FIXED[kind]
-        for k in {'at_ms', 'ms', 'us', 'body_bytes', 'reply_bytes', 'cut', 'port'} & set(e):
-            check(type(e[k]) is int and 0 <= e[k] <= 2**53 - 1, 'C8 natural ' + k)
-        same(set(e), keys, 'C8 ' + kind + ' members')
-
-
-def lifecycle(rows: list[J]) -> None:
-    kinds = [e['event'] for e in rows]
-    same(kinds[:3], ['start', 'listening', 'ready'], 'C8 launch order')
-    # Finishing a begun request can itself produce events after stopping (C9).
-    same(kinds[-1], 'stopped', 'C8 last event')
-    same([k for k in kinds if k != 'request'], ['start', 'listening', 'ready', 'stopping', 'stopped'], 'C8 multiplicity')
+from TestsU7.reference import J, canonical, read_key, sha
 
 
 def content(r: Run) -> None:
@@ -93,13 +45,37 @@ def content(r: Run) -> None:
     events = srv.log()
     exact(events, MARKER, TOKEN[19:], initial['key_sha256'].encode())
     lifecycle(events)
-    same(events[1]['port'], srv.port, 'C8 listening port')
+    same(next(e['port'] for e in events if e['event'] == 'listening'), srv.port, 'C8 listening port')
     records = [e for e in events if e['event'] == 'request']
     same(len(records), len(expected) + 1, 'C8 verdict count')
     for full, short in zip(records, expected, strict=False):
         same({k: v for k, v in full.items() if k not in ('at_ms', 'us', 'event')}, short, 'C8 request')
     unfinished = records[-1]
     same((unfinished.get('status'), unfinished['body_bytes'], unfinished['sent']), (None, 61, False), 'C8 abandoned')
+
+
+def extensions(r: Run) -> None:
+    # U8 C1 + U10 E2: no admitted entry needed. A refusal has no check answer (E6).
+    archive, piece = sha(b'archive').encode(), sha(b'piece').encode()
+    bundle = b'/v1/bundles/' + archive
+    with launch(r) as srv, srv.connect() as c:
+        owner = read_key(r.keys.read_bytes())
+        assert owner
+        expected = []
+        for target, route, code, body in [
+            (bundle, 'bundle', 'unknown_bundle', b''),
+            (bundle + b'/pieces/' + piece, 'bundle', 'unknown_bundle', b''),
+            (b'/v1/check/' + MARKER + b'?spec=' + MARKER + b'&revision=1', 'check', 'unknown_entry', MARKER),
+        ]:
+            c.send(request(target, method=b'POST' if body else b'GET', body=body))
+            answer = c.receive(404, route, code)
+            expected.append(dict(route=route, caller_id=owner['caller_id'], credential_id=owner['id'],
+                                 status=404, code=code, sent=True, body_bytes=len(body), reply_bytes=len(canonical(answer))))
+    rows = srv.log()
+    exact(rows, archive, piece, sha(MARKER).encode(), owner['key_sha256'].encode())
+    lifecycle(rows)
+    records = [{k: v for k, v in e.items() if k not in ('event', 'at_ms', 'us')} for e in rows if e['event'] == 'request']
+    same(records, expected, 'C8 bundle and check refusals')
 
 
 def malformed_event(r: Run) -> None:
@@ -129,6 +105,34 @@ def combined(r: Run) -> None:
          [(200, 0, True), (400, 0, True)], 'C8 two replies in order, possibly sent together')
 
 
+def lost_counts(rows: list[J], expected: int) -> None:
+    # C8 counts dropped *lines*. Either D2 report can itself be dropped.
+    # Three fills in one process guarantee at least one exact request-only
+    # total. The other two share the remaining report budget; none may undercount.
+    totals = []
+    seen = lost = reports = 0
+    for e in rows:
+        lost += e.get('lost', 0)
+        check(e['event'] not in ('certificate', 'worker'), 'C8 check alarm in health/me fills')
+        if e['event'] == 'certificates':
+            reports += 1
+        if e['event'] == 'request':
+            same((e.get('status'), e.get('sent')), (200, True), 'C8 saturation reply')
+            if e.get('route') == 'health':
+                seen += 1
+                continue
+            same(e.get('route'), 'me', 'C8 fill boundary')
+        elif e['event'] != 'stopped':
+            continue
+        check(lost > 0 and 0 < seen < expected, 'expected a full event list and missing requests')
+        totals.append(seen + lost)
+        seen = lost = 0
+    same(len(totals), 3, 'C8 disjoint fills')
+    same(min(totals), expected, 'C8 lost counts')
+    # A report behind stopped can itself count a lost report.
+    check(reports + lost + sum(total - expected for total in totals) <= 2, 'D2 too many visible + dropped reports')
+
+
 def sink(r: Run, kind: str) -> None:
     fifo = r.home / 'sink'
     if kind == 'fifo':
@@ -149,26 +153,28 @@ def sink(r: Run, kind: str) -> None:
                 os.close(wr)
                 wr = None
             with srv.connect() as c:
-                n = 1400 if kind == 'lost' else 120
-                for _ in range(n):
-                    c.ask(HEALTH)
                 drained = bytearray()
-                if kind == 'lost':
-                    while select.select([rd], [], [], .5)[0]:
-                        part = os.read(rd, 65536)
-                        check(part, 'event pipe ended during requests')
-                        drained.extend(part)
-                    c.ask(HEALTH)
+                if kind != 'lost':
+                    for _ in range(120):
+                        c.ask(HEALTH)
+                else:
+                    for i in range(3):
+                        for _ in range(1400):
+                            c.ask(HEALTH)
+                        while select.select([rd], [], [], .5)[0]:
+                            part = os.read(rd, 65536)
+                            check(part, 'event pipe ended during requests')
+                            drained.extend(part)
+                        c.ask(HEALTH)
+                        if i != 2:
+                            c.ask(ME)  # an acknowledged boundary on the same connection
             srv.stop()
             if kind == 'lost':
                 while part := os.read(rd, 65536):
                     drained.extend(part)
                 rows = lines(bytes(drained))
-                exact(rows)
                 lifecycle(rows)
-                lost = sum(e.get('lost', 0) for e in rows)
-                check(lost > 0, 'expected a full event list')
-                same(sum(e['event'] == 'request' for e in rows) + lost, n + 1, 'C8 lost counts')
+                lost_counts(rows, 1401)
     finally:
         if wr is not None:
             os.close(wr)
@@ -181,13 +187,14 @@ def stopped(r: Run) -> None:
     # positive cut count and from the tests of ordering at a normal stop.
     with launch(r) as srv:
         srv.stop()
-    event = srv.log()[-1]
+    event = service_end(srv.log())
     same(event['event'], 'stopped', 'C8 terminal')
     same(event.get('cut'), 0, 'C8 zero cut count')
 
 
 def cases() -> Iterator[Case]:
     yield Case('events.content', 'C8', 'closed schema, verdict metadata and no request bytes', content)
+    yield Case('events.extensions', 'C8/U8 C1/U10 E2/E6', 'bundle and check refusal metadata or request bytes in events', extensions)
     yield Case('events.stopped', 'C8', 'terminal cut count when nothing was cut', stopped)
     yield Case('events.malformed', 'C8', 'missing event or metrics on malformed head', malformed_event)
     yield Case('events.combined', 'C8', 'request followed by a framing refusal loses an event or counts a body', combined)

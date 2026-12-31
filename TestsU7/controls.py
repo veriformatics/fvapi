@@ -8,11 +8,12 @@ import threading
 from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from itertools import product
 from pathlib import Path
 
 from TestsU3B import oracle as wire
 from TestsU7 import capacity, events, life, machine, routes
-from TestsU7.live import CALLER, LOOKUP, STORE, TOKEN, Client, Run, request
+from TestsU7.live import CALLER, LOOKUP, STORE, TOKEN, Client, Run, lines, request
 from TestsU7.machine import Stream, same
 from TestsU7.reference import CONTINUE, END, J, canonical, keyfile, parse, reply, split, values
 
@@ -134,6 +135,8 @@ class Substitute:
                         body = dict(status='ok', version='v', toolchain='t', profile='sha256:' + 'a' * 64, catalog_revision=0)
                 event: J = dict(event='request', at_ms=1, body_bytes=h.length, reply_bytes=len(canonical(body)),
                                 sent=True, status=status, code=code or 'ok', us=1)
+                if code == 'unknown_route':
+                    event.update(caller_id=CALLER, credential_id=TOKEN[6:18].decode())
                 if self.plant == 'content':
                     event['route'] = h.target.decode()
                 self.events.append(event)
@@ -208,6 +211,139 @@ def exercise(what: str, plant: bool, generated: bool) -> None:
             s.close()
 
 
+def event_controls() -> int:
+    """C8 sensitivity: a good line first, then one independent change."""
+    start: J = dict(event='start', at_ms=0, version='v')
+    yes: J = dict(event='certificates', at_ms=1, usable=True, causes=[])
+    no: J = dict(yes, usable=False, causes=['tool_missing'])
+    refusal: J = dict(event='certificate', at_ms=1, why='refused', causes=['kernel_rejected'])
+    fallback: J = dict(refusal, why='late', causes=['late'])
+    worker: J = dict(event='worker', at_ms=1, why='lost')
+    checker: J = dict(event='checker', at_ms=1, why='signal')
+    damaged: J = dict(event='damaged', at_ms=1, what='certificate', why='digest')
+    failed: J = dict(event='failed', at_ms=1, what='workers')
+    answer: J = dict(event='request', at_ms=1, route='check', caller_id=CALLER, credential_id='0123456789ab',
+                     body_bytes=2, reply_bytes=12, us=1, sent=True, status=200, code='ok',
+                     verification='kernel_certificate', program_ms=0, certificate_ms=2**53 - 1)
+    normal: list[J] = [start, dict(event='listening', at_ms=1, port=80), dict(event='ready', at_ms=1, ms=1),
+                       dict(event='stopping', at_ms=1), dict(event='stopped', at_ms=1, cut=0)]
+    caught = 0
+
+    def read(rows: list[J]) -> list[J]:
+        return lines(b''.join(canonical(e) + b'\n' for e in rows))
+
+    def reject(rows: list[J], why: str, *, saturation: bool = False) -> None:
+        nonlocal caught
+        try:
+            parsed = read(rows)
+            if saturation:
+                events.lost_counts(parsed, 4)
+        except (AssertionError, wire.JsonFailure):
+            caught += 1
+            return
+        raise AssertionError('undetected C8 variant: ' + why)
+
+    for row, changes in (
+        (yes, [dict(usable=1), dict(causes=[1]), dict(causes=['lost'])]),
+        (no, [dict(causes=[]), dict(causes='lost'), dict(causes=[events.MARKER.decode()])]),
+        (refusal, [dict(why='late'), dict(causes=['late']), dict(causes=[None])]),
+        (fallback, [dict(why=1), dict(causes=[]), dict(causes=['late', 'forbidden_axiom'])]),
+        (worker, [dict(why=False), dict(why=''), dict(why=events.MARKER.decode())]),
+        (checker, [dict(why='exit'), dict(why=1)]),
+        (damaged, [dict(what='file'), dict(why='checksum'), dict(why=[])]),
+        (failed, [dict(what='worker'), dict(errno=True), dict(error={'tag': 'closed', 'extra': 1})]),
+        (answer, [dict(route='checks'), dict(route='lookup'), dict(verification='accepted'), dict(status=True),
+                  dict(program_ms=False), dict(certificate_ms=-1), dict(program_ms=2**53), dict(code='done')]),
+    ):
+        read([start, row])
+        for field in row:
+            reject([start, {k: v for k, v in row.items() if k != field}], row['event'] + ' missing ' + field)
+        reject([start, dict(row, extra=0)], row['event'] + ' extra')
+        for change in changes:
+            reject([start, {**row, **change}], row['event'] + ' ' + str(change))
+    for why in ('missing', 'time', 'signal', 'status', 'output', 'sandbox'):
+        read([start, dict(checker, why=why)])
+    for what in ('archive', 'piece', 'certificate'):
+        for why in ('missing', 'kind', 'io', 'size', 'digest', 'form'):
+            read([start, dict(damaged, what=what, why=why)])
+    for cause in ('kernel_rejected', 'forbidden_axiom', 'challenge_mismatch'):
+        read([start, dict(refusal, causes=['late', cause]), dict(answer, verification='failed')])
+    read([start, dict(fallback, why='certificate_damaged', causes=['certificate_damaged']),
+          dict(answer, verification='compiled_evaluation')])
+    read([start, worker, worker])
+    reject([start, worker, worker, worker], 'third worker')
+    reject([start, dict(yes, event='unknown')], 'unknown kind')
+    for row in (yes, no, refusal, fallback, worker, checker, damaged):
+        reject([row, *normal], 'before start')
+        for end in (normal[-1], failed, dict(event='stalled', at_ms=1)):
+            if row['event'] in ('certificates', 'certificate', 'worker'):
+                # A cut trace needs no complete request pairs. Normal pairs below.
+                last = dict(end, cut=1) if end['event'] == 'stopped' else end
+                read([start, last, row])
+                reject([start, last, dict(row, extra=0)], 'malformed late worker word')
+            else:
+                reject([start, end, row], f"after {end['event']}")
+    # Complete, lossless traces under D3's default budget.
+    compiled = dict(answer, verification='compiled_evaluation')
+    error: J = dict(event='request', at_ms=1, route='check', caller_id=CALLER, credential_id='0123456789ab',
+                    body_bytes=0, reply_bytes=12, us=1, sent=True, status=500, code='internal', cause=dict(tag='unavailable'))
+    for alarm, result in ((checker, error), (damaged, dict(error, route='bundle')), (fallback, compiled),
+                          (refusal, dict(answer, verification='failed'))):
+        events.lifecycle(read([*normal[:3], alarm, result, *normal[3:]]))
+        reject([*normal[:3], alarm, alarm, result, *normal[3:]], 'extra ' + str(alarm['event']))
+        reject([*normal[:3], alarm, answer, *normal[3:]], 'unrelated ' + str(alarm['event']))
+    lost = dict(fallback, why='lost', causes=['lost'])
+    events.lifecycle(read([*normal[:3], worker, lost, dict(compiled, certificate_ms=0), *normal[3:]]))
+    events.lifecycle(read([*normal[:3], dict(compiled, certificate_ms=0), *normal[3:], worker, lost]))
+    reject([*normal[:3], dict(compiled, certificate_ms=1), *normal[3:], worker, lost], 'late E6 lost worker time')
+    reject([*normal, dict(no, causes=[events.MARKER.decode()])], 'late content')
+    reject([*normal[:3], worker, lost, dict(compiled, certificate_ms=1), *normal[3:]], 'E6 lost worker time')
+    reject([*normal[:3], lost, dict(compiled, certificate_ms=0), *normal[3:]], 'D5 unreported worker loss')
+    reject([*normal[:3], compiled, *normal[3:]], 'silent fallback')
+    reject([*normal[:3], fallback, dict(answer, verification='failed'), *normal[3:]], 'no refusal')
+    reject([*normal[:3], worker, *normal[3:]], 'unordered worker loss')
+    # Exhaust all slots for 0, 1 and 2 reports, even after stopped.
+    events.lifecycle(read(normal))
+    for i in range(1, len(normal) + 1):
+        one = [*normal[:i], no, *normal[i:]]
+        events.lifecycle(read(one))
+        for j in range(1, len(one) + 1):
+            two = [*one[:j], yes, *one[j:]]
+            events.lifecycle(read(two))
+            reject([start, yes, *two[1:]], 'third worker report')
+    # Each worker independently: not heard, visible (possibly reporting a
+    # loss), or dropped in fill 0, 1 or 2. One shared pair across all fills.
+    def fills(extra: list[int], visible: int) -> list[J]:
+        health: J = dict(event='request', at_ms=1, route='health', status=200, code='ok',
+                         body_bytes=0, reply_bytes=12, us=1, sent=True)
+        boundary = dict(health, route='me', caller_id=CALLER, credential_id='0123456789ab')
+        rows = normal[:3]
+        for i, excess in enumerate(extra):
+            rows.append(health)
+            if i < visible:
+                rows.extend((dict(no, lost=2 + excess), health))
+            else:
+                rows.append(dict(health, lost=2 + excess))
+            if i != 2:
+                rows.append(boundary)
+        return rows + normal[3:]
+
+    for schedule in product(range(5), repeat=2):
+        stream = read(fills([schedule.count(i) for i in range(3)], schedule.count(3)))
+        events.lifecycle(stream)
+        events.lost_counts(stream, 4)
+    for wrong, visible in (([-1, 0, 0], 0), ([1, 1, 1], 0), ([2, 1, 0], 0), ([1, 1, 0], 1), ([1, 0, 0], 2)):
+        reject(fills(wrong, visible), 'lost counts', saturation=True)
+    late = fills([0, 0, 0], 0)
+    events.lost_counts(read([*late, dict(no, lost=1)]), 4)
+    reject([*late, dict(no, lost=2)], 'visible + dropped reports after stopped', saturation=True)
+    missing = fills([0, 0, 0], 0)
+    del missing[5]  # first boundary
+    reject(missing, 'missing fill boundary', saturation=True)
+    print('caught C8', caught, 'certificates certificate worker checker damaged failed request + order')
+    return caught
+
+
 def verify() -> int:
     for wrong in MACHINE:
         fixed = witness(((n, s) for n, _, _, s in machine.named()), wrong)
@@ -224,4 +360,4 @@ def verify() -> int:
             raise AssertionError('undetected live variant: ' + name)
         print('caught TCP', name, fixed, '+ generated' if n == 2 else '')
     same(len(MACHINE) + len(LIVE), 23, 'plant count')
-    return len(MACHINE) + len(LIVE)
+    return len(MACHINE) + len(LIVE) + event_controls()

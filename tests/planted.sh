@@ -13,12 +13,14 @@ BIN=.lake/build/bin
 declare -A CLEAN=()
 restore() {
   local each
-  for each in "${FILES[@]}"; do cmp -s "$T/clean/$each" "$each" || cp "$T/clean/$each" "$each"; done
+  for each in "${FILES[@]}"; do
+    cmp -s "$T/clean/$each" "$each" || cp "$T/clean/$each" "$each" || { echo "restore: $each"; failed=1; }
+  done
 }
 trap 'restore; rm -rf "$T"' EXIT
 build() { lake build "$@" >"$T/build.log" 2>&1; }
 sums() { (cd "$BIN" && sha256sum "${PROGRAMS[@]}"); }
-for each in "${FILES[@]}"; do mkdir -p "$T/clean/${each%/*}" && cp "$each" "$T/clean/$each"; done
+for each in "${FILES[@]}"; do mkdir -p "$T/clean/$(dirname "$each")" && cp "$each" "$T/clean/$each" || exit 1; done
 build "${BUILD[@]}" "${PROOF[@]}" || { tail -n 20 "$T/build.log"; exit 1; }
 mkdir "$T/programs"
 for each in "${PROGRAMS[@]}"; do cp "$BIN/$each" "$T/programs/"; done

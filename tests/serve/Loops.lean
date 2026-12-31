@@ -1,7 +1,8 @@
 import Fvapi.Serve.House
 
 /-! The adapter's loops over a system that the test scripts, the record of events over a sink that
-it holds (contract `docs/contracts/U7-server.md` B9, B10, C7, C8, D1, F). `fvapi-serve-loops`. -/
+it holds (contract `docs/contracts/U7-server.md` B9, B10, C7, C8, D1, F), what is read of a worker
+(`docs/contracts/U10-check.md` D5). `fvapi-serve-loops`. -/
 open Fvapi.Http Fvapi.Serve Fvapi.Sys Fvapi.Json
 
 /-! ## A scripted system -/
@@ -219,21 +220,31 @@ def conversations : IO Unit := do
 /-! ## Places, events, the key file -/
 
 def places : IO Unit := do
-  let long : Need := ⟨true, false, false⟩
-  let reader : Need := ⟨false, true, false⟩
-  let both : Need := ⟨true, true, false⟩
-  let transfer : Need := ⟨false, false, true⟩
+  let nothing : Need := ⟨false, false, false, false⟩
+  let long := { nothing with body := true }
+  let reader := { nothing with reads := true }
+  let both := { long with reads := true }
+  let transfer := { nothing with transfer := true }
+  let asked := { nothing with checks := true }
+  let most := Rooms.most 2
   let take (need : Need) (count : Nat) (rooms : Rooms) : Option Rooms :=
-    (List.replicate count need).foldlM Rooms.take rooms
+    (List.replicate count need).foldlM most.take rooms
   check "four long bodies" ((take long 4 {}).isSome ∧ (take long 5 {}).isNone)
   check "sixteen readers" ((take reader 16 {}).isSome ∧ (take reader 17 {}).isNone)
   check "eight transfers" ((take transfer 8 {}).isSome ∧ (take transfer 9 {}).isNone)
-  check "all or none" (((take long 4 {}).bind (·.take both)).isNone)
-  check "the others go on" (((take long 4 {}).bind (·.take reader)).isSome ∧
-    ((take transfer 8 {}).bind (·.take reader)).isSome)
-  let back := ((take both 4 {}).bind (·.take transfer)).map fun rooms =>
-    ((rooms.back both).bodies, (rooms.back both).readers, (rooms.back transfer).transfers)
-  check "given back" (back = some (3, 3, 0))
+  check "two checks" ((take asked 2 {}).isSome ∧ (take asked 3 {}).isNone)
+  let fewer := Rooms.most 1
+  check "one worker is left" ((take asked 1 {}).any (fewer.take · asked |>.isNone) ∧
+    (fewer.take {} asked).isSome ∧ (take asked 2 {}).any (fewer.take · reader |>.isSome) ∧
+    ((Rooms.most 0).take {} asked).isNone)
+  check "all or none" (((take long 4 {}).bind (most.take · both)).isNone)
+  check "the others go on" (((take long 4 {}).bind (most.take · reader)).isSome ∧
+    ((take transfer 8 {}).bind (most.take · reader)).isSome)
+  let full := ((take both 4 {}).bind (most.take · transfer)).bind (most.take · asked)
+  let back := full.map fun rooms =>
+    ((rooms.back both).bodies, (rooms.back both).readers, (rooms.back transfer).transfers,
+      (rooms.back asked).checks)
+  check "given back" (back = some (3, 3, 0, 0))
 
 /-- A sink that takes lines while its gate is open + fails for those that name `bad`. -/
 def sinkOf (gate : IO.Ref Bool) (lines : IO.Ref (List String)) : IO.FS.Stream where
@@ -294,6 +305,20 @@ def keyFiles : IO Unit := IO.FS.withTempDir fun folder => do
   IO.FS.createDir path
   check "a directory" ((← KeyFile.read state).isNone)
 
+/-- A worker's word decides how much is read of it: no room is taken for what counts for nothing. -/
+def workersWords : IO Unit := IO.FS.withTempDir fun folder => do
+  let path := folder / "word"
+  let told (bytes : Nat) (line : ByteArray) : IO (Option (Nat × Nat)) := do
+    IO.FS.writeBinFile path ((Fvapi.Check.Ended.line ⟨none, bytes, 1⟩) ++ line)
+    let heard ← Bench.told (← IO.FS.Handle.mk path .read)
+    return heard.map fun (ended, line) => (ended.bytes, line.size)
+  let most := Fvapi.Check.longest
+  check "a worker's line" ((← told 3 (bytes 5)) = some (3, 3))
+  check "the longest" ((← told most (bytes most)) = some (most, most))
+  check "a line that ends early" ((← told 5 (bytes 3)).isNone)
+  check "one more than counts" ((← told (most + 1) (bytes (most + 1))).isNone)
+  check "more than a machine has" ((← told (2 ^ 50) .empty).isNone)
+
 def main : IO UInt32 := do
   receives
   sends
@@ -301,6 +326,7 @@ def main : IO UInt32 := do
   places
   eventsKept
   keyFiles
+  workersWords
   let failed ← failed.get
   IO.println s!"serve loops failed={failed}"
   (← IO.getStdout).flush

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import random
 import re
@@ -9,8 +10,9 @@ import shlex
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -44,10 +46,29 @@ def inventory() -> str:
     return 'id\tclause\tdefect\n' + ''.join(f'{c.name}\t{c.clause}\t{c.why}\n' for c in cases())
 
 
+@contextmanager
+def workspace(prefix: str) -> Generator[Path, None, None]:
+    temp = tempfile.TemporaryDirectory(prefix=prefix)
+    try:
+        yield Path(temp.name)
+    finally:
+        # U10 D5: a starting worker can still create STATE/runs
+        # before it sees EOF on its orders, after the service has exited.
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                temp.cleanup()
+                break
+            except OSError as e:
+                if e.errno != errno.ENOTEMPTY or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.02)
+
+
 def run_one(case: Case, exe: Path) -> str:
-    with tempfile.TemporaryDirectory(prefix='u7-') as directory:
+    with workspace('u7-') as directory:
         try:
-            case.fn(Run(exe, Path(directory)))
+            case.fn(Run(exe, directory))
         except Exception as e:
             return f'{type(e).__name__}: {str(e)[:450]}'
     return ''
@@ -111,10 +132,10 @@ def main() -> int:
     if args.controls:
         from TestsU7.controls import verify
         controls = verify()
-    with tempfile.TemporaryDirectory(prefix='u7-tcp-') as tmp, ThreadPoolExecutor(5) as pool:
+    with workspace('u7-tcp-') as tmp, ThreadPoolExecutor(5) as pool:
         tasks: dict[Any, tuple[str, str]] = {}
         jobs = [(n, p) for n, s in streams for p in (machine.partitions(s) if n.startswith('gen.stream') else (s,))]
-        tcp = pool.submit(network, Run(exe, Path(tmp)), args.seed, jobs) if jobs else None
+        tcp = pool.submit(network, Run(exe, tmp), args.seed, jobs) if jobs else None
         for c in sorted(named, key=lambda c: (not c.slow, c.name.startswith('http.'))):
             tasks[pool.submit(run_one, c, exe)] = c.name, c.clause
         for name, part in jobs:

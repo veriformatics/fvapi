@@ -262,3 +262,4 @@ import FvapiProof.Bundle.Plan
 import FvapiProof.Bundle.Take
 import FvapiProof.Bundle.Witness
 import FvapiProof.Client.Claims
+import FvapiProof.Check.Claims

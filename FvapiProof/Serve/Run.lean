@@ -136,8 +136,9 @@ theorem judge_iff {head : Head} {length : Nat} {verdict : Verdict} {calls : List
 /-! ## What is let in -/
 
 theorem listed {row : String × List (Option String) × Route} (inside : row ∈ routes) :
-    row.2.2 ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle] ∧
+    row.2.2 ∈ [.health, .me, .catalog, .entry, .lookup, .matches, .bundle, .check] ∧
       (row.2.2 = .entry → row.2.1 = [some "v1", some "entries", none]) ∧
+      (row.2.2 = .check → row.2.1 = [some "v1", some "check", none]) ∧
       (row.2.2 = .bundle → row.2.1 = [some "v1", some "bundles", none] ∨
         row.2.1 = [some "v1", some "bundles", none, some "pieces", none]) := by
   revert row
@@ -155,7 +156,7 @@ theorem admitted_fine {head : Head} {length : Nat} {request : Admitted} {calls :
     cases finds with
     | @found before after row captures all fits earlier =>
       have inside : row ∈ routes := by rw [all]; simp
-      obtain ⟨own, entry, bundle⟩ := listed inside
+      obtain ⟨own, entry, check, bundle⟩ := listed inside
       refine ⟨own, fun other => ?_, fun is => ?_, fun is => ?_⟩
       · cases enters with
         | founder _ _ => exact ⟨_, rfl⟩
@@ -172,7 +173,10 @@ theorem admitted_fine {head : Head} {length : Nat} {request : Admitted} {calls :
             cases same
             exact earlier _ (by simp) _ (health_row get)
       · obtain ⟨_, segments, fits, _⟩ := fits
-        rw [entry is] at fits
+        have pattern : ∃ word, row.2.1 = [some "v1", some word, none] :=
+          is.elim (fun is => ⟨_, entry is⟩) fun is => ⟨_, check is⟩
+        obtain ⟨_, pattern⟩ := pattern
+        rw [pattern] at fits
         cases fits with
         | word fits => cases fits with
           | word fits => cases fits with

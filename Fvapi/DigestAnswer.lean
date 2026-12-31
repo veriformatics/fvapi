@@ -90,7 +90,7 @@ def Answer.value : Answer → Json.Value
 
 /-- The words by which this program asks the helper for more than a digest (`docs/contracts/
 U9-client.md` E3): on a caller's command line they are what any other word with a dash is. -/
-def reserved : List String := ["--challenge", "--release"]
+def reserved : List String := ["--certificate", "--challenge", "--release"]
 
 def unknownOption (word : String) : String :=
   s!"unknown option {word} (a file of that name is ./{word})"

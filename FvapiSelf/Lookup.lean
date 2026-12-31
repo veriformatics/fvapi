@@ -50,7 +50,7 @@ def Notes : Prop :=
     ∀ pick others, order (toKeys ask.keys) = pick :: others → ∃ entry offered bytes,
       entryAt (toState root.state) pick = some entry ∧
       made.sources = ask.sources ++ [.record .deliveryReceipt bytes] ∧
-      Offers (Convert.hash hash) ask (toState root.state) entry offered made.command
+      Offers (Convert.hash hash) ask.context [] (toState root.state) entry offered made.command
         (toBytes bytes) ∧
       Records (Convert.hash hash) ask (toState root.state) (some pick) (some offered) made.command
 

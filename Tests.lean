@@ -676,6 +676,22 @@ def main : IO UInt32 := do
         told 400 [("error", .str "malformed"), ("detail", .str key)]].all fun
           | .unsupported why | .refused _ why => (why.splitOn key).length == 1
           | _ => false
+    -- What the founder hears of a check (docs/contracts/U10-check.md D4).
+  , check "check D4: no answer without a certificate is silent where one was wanted" fun _ =>
+      let line := "{\"output\":null,\"verdict\":\"accept\"}\n".toUTF8
+      let hex := String.ofList (List.replicate 64 'a')
+      let heard (wanted : Bool) (why : Option String) (tried : Option Fvapi.Check.Tried) :=
+        Fvapi.Serve.Checking.heard wanted (.ran ⟨why, line.size, 1⟩ line tried)
+      let none_ (why : String) (causes : List String) : List (String × List (String × Value)) :=
+        [("certificate", [("why", .str why), ("causes", .arr (causes.map .str))])]
+      heard true none (some ⟨[], some hex, 1⟩) == [] && heard false none none == [] &&
+        heard true none none == none_ "none" ["lost"] &&
+        heard true none (some ⟨["late"], none, 1⟩) == none_ "none" ["late"] &&
+        heard true none (some ⟨["late", "kernel_rejected"], some hex, 1⟩) ==
+          none_ "refused" ["late", "kernel_rejected"] &&
+        [none, some "", some (hex ++ "a"), some (hex.map Char.toUpper)].all (fun name =>
+          heard true none (some ⟨[], name, 1⟩) == none_ "none" ["nameless"]) &&
+        heard true (some "time") none == [("checker", [("why", .str "time")])]
   ].mapM id
   let failed := (results.filter (!·.ok)).length
   match results.foldl (fun acc r => if r.ms ≥ acc.ms then r else acc) ⟨"", true, 0⟩ with

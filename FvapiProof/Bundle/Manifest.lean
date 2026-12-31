@@ -127,12 +127,12 @@ theorem fine_iff (manifest : Manifest) :
     ascending_iff, List.isSublist_iff_sublist, FvapiProof.Json.valid_iff,
     FvapiProof.Wire.shape_denotation, FvapiProof.Wire.known_denotation, used_same]
   constructor
-  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨shape, known⟩, valid⟩, targets⟩, proofs⟩, rests⟩, uses⟩, apart⟩, holds⟩,
-      foreign⟩, size⟩
-    exact ⟨shape, known, valid, size, targets, proofs, rests, uses, apart, holds, foreign⟩
-  · rintro ⟨shape, known, valid, size, targets, proofs, rests, uses, apart, holds, foreign⟩
-    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨shape, known⟩, valid⟩, targets⟩, proofs⟩, rests⟩, uses⟩, apart⟩, holds⟩,
-      foreign⟩, size⟩
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨shape, known⟩, valid⟩, targets⟩, proofs⟩, rests⟩, uses⟩, apart⟩, holds⟩,
+      foreign⟩, once⟩, size⟩
+    exact ⟨shape, known, valid, size, targets, proofs, rests, uses, apart, holds, foreign, once⟩
+  · rintro ⟨shape, known, valid, size, targets, proofs, rests, uses, apart, holds, foreign, once⟩
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨shape, known⟩, valid⟩, targets⟩, proofs⟩, rests⟩, uses⟩, apart⟩, holds⟩,
+      foreign⟩, once⟩, size⟩
 
 end FvapiProof.Bundle
 

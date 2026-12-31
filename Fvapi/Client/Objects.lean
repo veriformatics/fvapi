@@ -20,12 +20,15 @@ inductive Given where
   | lacking (why : String)
   | ended (told : Told)
 
-/-- `promised`: the service itself has named this object, so to have none breaks its word. -/
-def Given.of (service : Service) (promised : Bool) (fits : Bytes → Bool) : Heard → Given
+/-- `promised`: the service itself has named this object, so to have none breaks its word; `short`:
+to have a longer one than there can be breaks it too. -/
+def Given.of (service : Service) (promised short : Bool) (fits : Bytes → Bool) : Heard → Given
   | .answer 200 (.bytes bytes) =>
     if fits bytes then .whole bytes else .lacking "the service sent other bytes than the name says"
   | heard@(.answer 404 _) =>
     if promised then .lacking "the service has no such object" else .ended (heard.told service)
+  | heard@(.long most) =>
+    if short then .lacking (Heard.tooLong most) else .ended (heard.told service)
   | heard => .ended (heard.told service)
 
 /-- What the cache has under a name that says something else is deleted (C1). -/
@@ -33,8 +36,8 @@ def cleared (sha256 : String) (kept : Option Bytes) : Flow Unit :=
   if kept.isSome then Flow.put (.forget sha256) else return ()
 
 /-- An archive by its name, or why the service's word does not hold. -/
-def archive (settings : Settings) (promised : Bool) (sha256 : String) (fits : Bytes → Bool) :
-    Flow (Except String Bytes) := do
+def archive (settings : Settings) (promised : Bool) (sha256 : String) (fits : Bytes → Bool)
+    (short : Bool := false) : Flow (Except String Bytes) := do
   let kept ← Flow.put (.kept sha256)
   match kept.filter fits with
   | some bytes => return .ok bytes
@@ -43,7 +46,7 @@ def archive (settings : Settings) (promised : Bool) (sha256 : String) (fits : By
     let service ← settings.needs
     let heard ← ask service
       { route := .bundle, path := "/v1/bundles/" ++ sha256, most := Archive.limit }
-    match Given.of service promised fits heard with
+    match Given.of service promised short fits heard with
     | .whole bytes =>
       Flow.put (.keep sha256 bytes)
       return .ok bytes
@@ -91,21 +94,25 @@ def fetchPieces (hash : Bytes → String) (service : Service) (sha256 : String) 
       { route := .bundle, path := "/v1/bundles/" ++ sha256 ++ "/pieces/" ++ name place,
         most := Manifest.piece })
     let given := (batch.zip heard).map fun (place, heard) =>
-      (name place, Given.of service true (pieceCounts hash each place) heard)
+      (name place, Given.of service true false (pieceCounts hash each place) heard)
     match ← keepAll given with
     | none => fetchPieces hash service sha256 each batches
     | some (.ended told) => .stop told
     | some (.lacking why) => return some why
     | some (.whole _) => return some "a piece was lost"
 
+/-- The cache has all pieces of this export of the archive `sha256` now; or why not. -/
+def gathered (hash : Bytes → String) (settings : Settings) (sha256 : String) (each : Export) :
+    Flow (Option String) := do
+  let missing ← absent hash each (List.range each.pieces.length)
+  if missing.isEmpty then return none
+  let service ← settings.needs
+  fetchPieces hash service sha256 each (fours missing)
+
 /-- X lies in one piece in the run's directory now: its sum; or why not. -/
 def exported (hash : Bytes → String) (settings : Settings) (sha256 : String) (each : Export) :
     Flow (Except String Sum) := do
-  let missing ← absent hash each (List.range each.pieces.length)
-  let failed ← if missing.isEmpty then pure none else do
-    let service ← settings.needs
-    fetchPieces hash service sha256 each (fours missing)
-  match failed with
+  match ← gathered hash settings sha256 each with
   | some why => return .error why
   | none => return .ok (← Flow.put (.join each.pieces))
 
