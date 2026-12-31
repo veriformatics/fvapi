@@ -395,7 +395,8 @@ shell() {
 secrets() {
     local rc=0 leaks
     leaks="$(pinned betterleaks)" || return 1
-    "$leaks" git --config .betterleaks.toml --no-banner --redact --verbose . || rc=1
+    # HEAD's own history: a runner's clone has every branch, whose finds are their own runs'.
+    "$leaks" git --config .betterleaks.toml --no-banner --redact --verbose --log-opts HEAD . || rc=1
     git ls-files -co --exclude-standard -z |
         xargs -0 -r "$leaks" dir --config .betterleaks.toml --no-banner --redact --verbose || rc=1
     return $rc

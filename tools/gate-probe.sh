@@ -602,6 +602,25 @@ plant_secrets_field() {
     sed -i -E 's/^( *)"source_key": ("[0-9a-f]{64}"),$/&\n\1"api_key": \2,/' vendor/fvaRecheck/lock.json
 }
 probe secrets-allowlist plant_secrets_field "generic-api-key" secrets_stage
+# secrets: a key that a later commit took away fires while its commit is in HEAD's history (planted),
+# not where it stands on a branch beside it.
+secrets_history() {
+    local rc base
+    base="$(git rev-parse HEAD)" || return 2
+    git checkout -q --detach &&
+        printf '{"api_key": "%s"}\n' "$(printf 'a key of the past' | sha256sum | cut -c1-64)" >past.json &&
+        git add past.json &&
+        git -c user.name=probe -c user.email=probe@invalid commit -q -m 'a key' &&
+        git rm -q past.json &&
+        git -c user.name=probe -c user.email=probe@invalid commit -q -m 'taken away' &&
+        git branch -f beside || return 2
+    [[ -e .planted ]] || git checkout -q --detach "$base" || return 2
+    secrets_stage
+    rc=$?
+    git checkout -q --detach "$base" && git branch -q -D beside || return 2
+    return "$rc"
+}
+probe secrets-history plant_marker "generic-api-key" secrets_history
 
 # renovate: a manager that stops matching; a half-applied version bump.
 plant_manager() { sed -i 's/leanprover\/lean4:v(?<currentValue>/leanprover\/lean5:v(?<currentValue>/' renovate.json; }
