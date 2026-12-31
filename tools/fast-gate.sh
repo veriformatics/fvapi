@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Iteration gate: FAST_STAGES from tools/gate.sh — the independent checks in parallel, then the
-# incremental Lean build + the stages that consume it. Never the claim: the stages it skips (the
+# Iteration gate: FAST_STAGES from tools/gate.sh — the independent checks in parallel, beside them
+# the stages that run lake or what it built, one after the other. Never the claim: the stages it skips (the
 # registry minus FAST_STAGES) run in tools/gate.sh alone and are printed. Each stage's row lands in
 # the step ledger (kind `fast`). rc 0 iff every selected stage returned 0 + the ledger took every
 # row. Run on vflab: tools/vflab-run bash tools/fast-gate.sh
@@ -14,10 +14,15 @@ registry_ok || exit 2
 start="$(stamp)"
 ledger_begin fast
 
-sequential=(lean-build lean-test cli)
+# Two runs of lake in one workspace take each other's files away while they build.
+sequential=()
 parallel=()
 for name in $FAST_STAGES; do
-    [[ " ${sequential[*]} " == *" $name "* ]] || parallel+=("$name")
+    if declare -f "${name//-/_}" | grep -qE 'lake (build|test|exe)|\.lake/build'; then
+        sequential+=("$name")
+    else
+        parallel+=("$name")
+    fi
 done
 
 log="$(mktemp -d)"

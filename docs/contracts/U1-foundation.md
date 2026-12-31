@@ -38,7 +38,7 @@ Identity = numeric UID + primary GID + absolute HOME from the SSH login. Probe f
 
 ## Fast gate + timings
 
-- F1 `tools/fast-gate.sh` runs `FAST_STAGES` (declared in `tools/gate.sh`): independent checks in parallel, then `lean-build` → `lean-test` → `cli`; waits for and reports every selected stage; appends each stage's G5 row (kind `fast`); rc 0 iff all returned 0 and the ledger took every row; prints the selected stages and the skipped ones (registry minus `FAST_STAGES`); never claims full-gate green.
+- F1 `tools/fast-gate.sh` runs `FAST_STAGES` (declared in `tools/gate.sh`): independent checks in parallel, beside them, one after the other, every stage that runs lake or what it built (`lean-build` → `lean-proofs` → `lean-test` → `cli`: two runs of lake in one workspace take each other's files away); waits for and reports every selected stage; appends each stage's G5 row (kind `fast`); rc 0 iff all returned 0 and the ledger took every row; prints the selected stages and the skipped ones (registry minus `FAST_STAGES`); never claims full-gate green.
 - F2 Recorded in the commit body + `.claude/rules/gate.md`: end-to-end caller wall-clock + in-gate time on vflab for cold (fresh workspace + build + tool caches), warm (populated caches, previous HEAD), no-op (immediate byte-identical rerun) and one content-changing Lean edit.
 
 ## Probes (`tools/gate-probe.sh`, gate stage `probes`)
