@@ -6,7 +6,7 @@ namespace Fvapi
 def version : String := "0.1.0"
 
 /-- `lean-toolchain`: the release that this program + the library's proofs are checked with. -/
-def toolchain : String := "leanprover/lean4:v4.35.0"
+def toolchain : String := "leanprover/lean4:v4.37.1"
 
 /-- `verify/profile.json`: what a proof is checked by before it enters the library. -/
 def profile : String :=
