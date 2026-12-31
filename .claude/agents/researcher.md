@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: "Reading the lead would only condense: web research, vendor docs, changelogs, papers, forums or social posts (authenticated where your environment allows), a large unfamiliar codebase or log set → sourced table. Fit = an answer needing more than a few sources or files. Fan-out = wide: one per question, angle, source class + candidate; a missed source costs more than an overlapping teammate."
+description: "Reading the lead would only condense: web research, vendor docs, changelogs, papers, forums or social posts (authenticated where your environment allows), a large unfamiliar codebase or log set → sourced table. Fit = an answer needing more than a few sources or files that Gemini web cannot give (host file): it needs tools in the repo, or sources behind the user's sign-ins. Fan-out = wide: one per question, angle, source class + candidate; a missed source costs more than an overlapping teammate."
 color: blue
 ---
 
